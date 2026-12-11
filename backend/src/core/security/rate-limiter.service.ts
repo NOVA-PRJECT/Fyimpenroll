@@ -1,4 +1,4 @@
-﻿import { Injectable, Logger } from '@nestjs/common'
+import { Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { Ratelimit } from '@upstash/ratelimit'
 import { Redis } from '@upstash/redis'
@@ -12,6 +12,7 @@ export class RateLimiterService {
   public readonly timetableGenerateLimiter: Ratelimit
   public readonly registrationSubmitLimiter: Ratelimit
   public readonly passwordChangeLimiter: Ratelimit
+  public readonly emailRecoveryLimiter: Ratelimit
   public readonly campusSignInLimiter: Ratelimit
   private readonly isConfigured: boolean
   private readonly redis: Redis | null = null
@@ -20,7 +21,7 @@ export class RateLimiterService {
   private localLimit(limiter: Ratelimit, identifier: string) {
     const now = Date.now()
     const [limit, duration] = limiter === this.loginLimiter ? [10, 900000]
-      : limiter === this.emailLoginLimiter || limiter === this.passwordChangeLimiter ? [5, 900000]
+      : limiter === this.emailLoginLimiter || limiter === this.passwordChangeLimiter || limiter === this.emailRecoveryLimiter ? [5, 900000]
       : limiter === this.adminCrudLimiter ? [30, 10000]
       : limiter === this.timetableGenerateLimiter ? [3, 60000] : [5, 60000]
     let windows = this.localWindows.get(limiter)
@@ -94,6 +95,12 @@ export class RateLimiterService {
       redis: redisClient,
       limiter: Ratelimit.slidingWindow(5, '15 m'),
       prefix: 'ratelimit:password_change',
+    })
+
+    this.emailRecoveryLimiter = new Ratelimit({
+      redis: redisClient,
+      limiter: Ratelimit.slidingWindow(5, '15 m'),
+      prefix: 'ratelimit:email_recovery',
     })
 
     this.campusSignInLimiter = new Ratelimit({

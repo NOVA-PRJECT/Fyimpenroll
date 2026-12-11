@@ -7,7 +7,7 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import PortalHeader from '@/components/portal/PortalHeader'
 import PortalFooter from '@/components/portal/PortalFooter'
-import { supabase } from '@/core/supabase/client'
+import { requestRecoveryEmail } from '@/core/security/password-recovery'
 import { AlertCircle, ArrowLeft, ArrowRight, CircleCheck, Info, KeyRound, LoaderCircle, Mail } from 'lucide-react'
 
 function ResetPasswordForm() {
@@ -37,16 +37,14 @@ function ResetPasswordForm() {
 
     setLoading(true)
 
+    setLoading(true)
+
     try {
-      const redirectTo = `${window.location.origin}/reset-password/confirm`
-      await supabase.auth.resetPasswordForEmail(trimmedEmail, {
-        redirectTo,
-      })
-    } catch (err) {
-      console.error('Password reset dispatch handled:', err)
-      // Never reveal whether the email exists or if an error occurred
-    } finally {
+      await requestRecoveryEmail(trimmedEmail)
       setSent(true)
+    } catch (err: unknown) {
+      setError((err instanceof Error ? err.message : '') || 'Unable to process your request right now. Please try again.')
+    } finally {
       setLoading(false)
     }
   }

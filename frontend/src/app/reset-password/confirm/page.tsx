@@ -7,21 +7,28 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import PortalHeader from '@/components/portal/PortalHeader'
 import PortalFooter from '@/components/portal/PortalFooter'
-import { supabase } from '@/core/supabase/client'
-import { requestPasswordRecovery } from '@/core/security/password-recovery'
+import {
+  checkRecoverySession,
+  confirmRecoveryToken,
+  isValidRecoveryTokenFormat,
+  retryRecoveryProfileSync,
+  submitRecoveredPassword,
+} from '@/core/security/password-recovery'
 import {
   getChecks,
   getPasswordLevel,
   validatePassword,
 } from '@/core/validation/passwordValidation'
-import { AlertCircle, ArrowLeft, ArrowRight, Circle, CircleCheck, CircleX, Eye, EyeOff, Info, KeyRound, Link2Off, LoaderCircle, Lock, LockKeyhole, X } from 'lucide-react'
+import { AlertCircle, ArrowLeft, ArrowRight, Circle, CircleCheck, CircleX, Eye, EyeOff, Info, KeyRound, Link2Off, LoaderCircle, Lock, LockKeyhole, ShieldCheck, X } from 'lucide-react'
 
 function ConfirmResetForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
 
-  const [status, setStatus] = useState<'checking' | 'ready' | 'error'>('checking')
+  const [status, setStatus] = useState<'checking' | 'confirm_link' | 'ready' | 'error'>('checking')
   const [errorMessage, setErrorMessage] = useState('')
+  const [confirmError, setConfirmError] = useState('')
+  const [verifying, setVerifying] = useState(false)
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -29,35 +36,93 @@ function ConfirmResetForm() {
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
   const [canRetrySync, setCanRetrySync] = useState(false)
-  const [tokenHash] = useState(() => searchParams.get('token_hash') || '')
+  const tokenHash = searchParams.get('token_hash') || ''
+  const typeParam = searchParams.get('type') || ''
+  const linkStatus = searchParams.get('status') || ''
 
   useEffect(() => {
-    // Never accept a pre-existing login session or consume the token on a GET/email preview.
-    if (/^[a-fA-F0-9]{64}$/.test(tokenHash)) {
-      setStatus('ready')
-      window.history.replaceState(window.history.state, '', window.location.pathname)
-    } else {
-      setStatus('error')
-      setErrorMessage('Request a new password reset link. This link does not contain valid recovery proof.')
+    let active = true
+
+    async function initialize() {
+      // Idempotent cookie check supports page reloads & React StrictMode without consuming the token.
+      const { authenticated } = await checkRecoverySession()
+      if (!active) return
+
+      if (authenticated) {
+        setStatus('ready')
+        if (window.location.search.includes('token_hash')) {
+          window.history.replaceState(window.history.state, '', `${window.location.pathname}?verified=1`)
+        }
+        return
+      }
+
+      if (linkStatus === 'invalid' || linkStatus === 'expired') {
+        setStatus('error')
+        setErrorMessage('Request a new password reset link. This link is invalid, expired, or has already been used.')
+        return
+      }
+
+      if (isValidRecoveryTokenFormat(tokenHash) && (!typeParam || typeParam === 'recovery')) {
+        setStatus('confirm_link')
+      } else {
+        setStatus('error')
+        setErrorMessage('Request a new password reset link. This link does not contain valid recovery proof.')
+      }
     }
-  }, [tokenHash])
+
+    initialize()
+    return () => {
+      active = false
+    }
+  }, [tokenHash, typeParam, linkStatus])
 
   const checks = getChecks(password)
   const passwordLevel = getPasswordLevel(password)
 
+  async function handleConfirmLink() {
+    if (verifying) return
+    setConfirmError('')
+    setVerifying(true)
+    try {
+      const res = await confirmRecoveryToken(tokenHash, typeParam || 'recovery')
+      const data = await res.json().catch(() => ({}))
+      if (res.ok && data.verified) {
+        window.history.replaceState(window.history.state, '', `${window.location.pathname}?verified=1`)
+        setStatus('ready')
+        return
+      }
+      if (res.status === 400 || res.status === 401) {
+        setStatus('error')
+        setErrorMessage(data.message || 'This recovery link is invalid, expired, or has already been used.')
+        return
+      }
+      setConfirmError(data.message || 'Unable to verify recovery link right now. Please try again.')
+    } catch (err: unknown) {
+      setConfirmError((err instanceof Error ? err.message : '') || 'Unable to verify recovery link right now. Please try again.')
+    } finally {
+      setVerifying(false)
+    }
+  }
+
   async function handleRetrySync() {
+    if (submitting) return
     setSubmitting(true)
     setSubmitError('')
     try {
-      const syncRes = await requestPasswordRecovery(supabase, '/api/auth/sync-password-status')
+      const syncRes = await retryRecoveryProfileSync()
       const syncData = await syncRes.json().catch(() => ({}))
+      if (syncRes.status === 401) {
+        setStatus('error')
+        setErrorMessage(syncData.message || 'Your password recovery session has expired. Please request a new reset link.')
+        setSubmitting(false)
+        return
+      }
       if (!syncRes.ok || syncData.success === false) {
         setSubmitError(syncData.message || 'Synchronization retry failed. Please try again.')
         setSubmitting(false)
         return
       }
 
-      await supabase.auth.signOut().catch(() => {})
       router.replace(
         '/login?message=Password%20updated%20successfully.%20Please%20log%20in%20with%20your%20new%20password.',
       )
@@ -69,6 +134,7 @@ function ConfirmResetForm() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (submitting) return
     setSubmitError('')
     setCanRetrySync(false)
 
@@ -85,31 +151,26 @@ function ConfirmResetForm() {
     setSubmitting(true)
 
     try {
-      // The backend owns the password update and its recoverable profile sync.
-      // Recovery uses its explicit session, independently of an older portal logout.
-      const resetRes = await requestPasswordRecovery(supabase, '/api/auth/complete-password-reset', { newPassword: password, token_hash: tokenHash })
-
+      const resetRes = await submitRecoveredPassword(password)
       const resetData = await resetRes.json().catch(() => ({}))
 
-      if (resetData.canRetrySync && resetData.token && resetData.refreshToken) {
-        const { error } = await supabase.auth.setSession({ access_token: resetData.token, refresh_token: resetData.refreshToken })
-        if (error) throw new Error('Password updated; request a new recovery link to finish account synchronization.')
+      if (resetRes.status === 401) {
+        setStatus('error')
+        setErrorMessage(resetData.message || 'Your password recovery session has expired. Request a new password reset link.')
+        setSubmitting(false)
+        return
       }
-      // Step F.4: F10 fix - If backend synchronization fails, do NOT show false success or redirect
+
       if (!resetRes.ok || resetData.success === false) {
         const errorMsg =
           resetData.message ||
-          'Password updated in authentication system, but student account synchronization failed. Please retry synchronization below.'
+          'Password update could not be completed. Please try again.'
         setSubmitError(errorMsg)
         setCanRetrySync(resetData.canRetrySync === true)
         setSubmitting(false)
         return
       }
 
-      // Explicit sign out so student logs in explicitly
-      await supabase.auth.signOut().catch(() => {})
-
-      // Step F.5: Redirect to /login with success message
       router.replace(
         '/login?message=Password%20updated%20successfully.%20Please%20log%20in%20with%20your%20new%20password.',
       )
@@ -135,6 +196,66 @@ function ConfirmResetForm() {
             <p className="text-xs text-[color:var(--portal-info-text,#dce9ff)] max-w-xs mx-auto leading-relaxed">
               Validating your security session with Kannur University...
             </p>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // ── Scanner-Safe Confirmation Step (requires explicit POST action) ─────────
+  if (status === 'confirm_link') {
+    return (
+      <div className="w-full max-w-[460px] flex flex-col items-center">
+        <div className="w-full bg-[color:var(--portal-surface,white)] rounded-xl shadow-md overflow-hidden relative border border-[color:var(--portal-strong-border,#E2E8F0)]">
+          <div className="bg-[color:var(--portal-primary,#082042)] py-7 px-8 text-center">
+            <div className="w-10 h-10 rounded-full bg-white/10 mx-auto mb-3.5 flex items-center justify-center">
+              <ShieldCheck size={20} className="text-[color:var(--portal-warning-text,#f7bd40)] shrink-0" aria-hidden="true" />
+            </div>
+            <h1 className="font-serif text-2xl text-white font-medium tracking-tight">
+              Confirm Password Reset
+            </h1>
+            <div className="w-12 h-0.5 bg-[#E0A92C] mx-auto my-3 rounded-full" />
+            <p className="text-xs text-[color:var(--portal-info-text,#dce9ff)] max-w-xs mx-auto leading-relaxed">
+              Click below to verify your single-use recovery link and continue to set a new password.
+            </p>
+          </div>
+
+          <div className="p-6 md:p-8 space-y-5 bg-[color:var(--portal-surface,white)]">
+            {confirmError && (
+              <div className="rounded-lg p-3.5 flex items-start gap-3 text-xs bg-[color:var(--portal-danger-bg,#ffdad6)] border border-[color:var(--portal-danger-border,#ba1a1a)]/30 text-[color:var(--portal-danger-text,#93000a)]">
+                <AlertCircle size={18} className="text-[color:var(--portal-danger-text,#ba1a1a)] mt-0.5 shrink-0" aria-hidden="true" />
+                <span className="flex-1 leading-relaxed">{confirmError}</span>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={handleConfirmLink}
+              disabled={verifying}
+              className="w-full h-11 bg-[color:var(--portal-primary,#082042)] hover:bg-[color:var(--portal-primary,#0B192C)] text-white text-xs font-semibold uppercase tracking-wider rounded-lg transition-colors flex items-center justify-center gap-2 shadow-sm active:scale-[0.99] cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed"
+            >
+              {verifying ? (
+                <>
+                  <LoaderCircle size={16} className="animate-spin shrink-0" aria-hidden="true" />
+                  <span>Verifying Reset Link...</span>
+                </>
+              ) : (
+                <>
+                  <span>Continue to Reset Password</span>
+                  <ArrowRight size={16} className="shrink-0" aria-hidden="true" />
+                </>
+              )}
+            </button>
+
+            <div className="pt-1 text-center">
+              <Link
+                href="/login"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[color:var(--portal-muted,#44474e)] hover:text-[color:var(--portal-brand-text,#082042)] transition-colors py-1"
+              >
+                <ArrowLeft size={16} className="shrink-0" aria-hidden="true" />
+                <span>Back to Sign In</span>
+              </Link>
+            </div>
           </div>
         </div>
       </div>

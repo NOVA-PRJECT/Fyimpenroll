@@ -1,10 +1,17 @@
 import { Injectable, BadRequestException, InternalServerErrorException, UnauthorizedException } from '@nestjs/common'
+import type { Request, Response } from 'express'
 import { SupabaseService } from '../database/supabase.service'
 import { AuthUser, Role } from '../auth/types'
 import { assertAuthProviderAvailable, authProviderCall } from '../auth/provider-error'
 import { AuditLoggerService } from '../logging/audit-logger.service'
 import { assertPasswordNotCompromised } from './password-security'
-import { RecoveryPasswordSchema, ChangePasswordSchema } from '@fyimp/contracts'
+import { getPrimaryFrontendOrigin } from './origin'
+import {
+  RecoveryConfirmSchema,
+  RecoveryRequestSchema,
+  RecoveryUpdatePasswordSchema,
+  ChangePasswordSchema,
+} from '@fyimp/contracts'
 @Injectable()
 export class AccountPasswordService {
   constructor(private readonly supabase: SupabaseService, private readonly auditLogger: AuditLoggerService) {}
@@ -116,29 +123,103 @@ export class AccountPasswordService {
     }
   }
 
-  // ── Password Reset Flow (F09, F10, R02) ─────────────────────────────────────
+  // ── Password Reset Flow (PKCE + SSR Cookie Session) ─────────────────────────
 
-  async completePasswordReset(_untrustedUserId: string | undefined, body?: { newPassword?: string; token_hash?: string }) {
-    const parsed = RecoveryPasswordSchema.safeParse(body)
-    if (!parsed.success) throw new BadRequestException('A valid recovery link and new password are required.')
-    // Screen before consuming the single-use provider token. Ordinary login JWTs are never recovery proof.
-    await assertPasswordNotCompromised(parsed.data.newPassword)
-    const { data: recovered, error: recoveryError } = await authProviderCall(this.supabase.createAuthClient().auth.verifyOtp({
-      token_hash: parsed.data.token_hash, type: 'recovery',
-    }))
+  async requestPasswordRecovery(req: Request | undefined, res: Response | undefined, body: unknown) {
+    const parsed = RecoveryRequestSchema.safeParse(body)
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.issues[0]?.message || 'Please enter a valid email address.')
+    }
+
+    const email = parsed.data.email.trim().toLowerCase()
+    const recoveryClient = this.supabase.createRecoveryServerClient(req, res)
+    const redirectTo = `${getPrimaryFrontendOrigin()}/reset-password/confirm`
+
+    const { error } = await authProviderCall(
+      recoveryClient.auth.resetPasswordForEmail(email, { redirectTo }),
+    )
+    assertAuthProviderAvailable(error)
+
+    return {
+      success: true,
+      message: 'If an account is registered for that email, a password reset link has been sent.',
+    }
+  }
+
+  async verifyRecoveryToken(req: Request | undefined, res: Response | undefined, body: unknown) {
+    const parsed = RecoveryConfirmSchema.safeParse(body)
+    if (!parsed.success) {
+      throw new BadRequestException('A valid recovery token and type=recovery are required.')
+    }
+
+    const serverClient = this.supabase.createRecoveryServerClient(req, res)
+    const { data: recovered, error: recoveryError } = await authProviderCall(
+      serverClient.auth.verifyOtp({
+        token_hash: parsed.data.token_hash,
+        type: 'recovery',
+      }),
+    )
     assertAuthProviderAvailable(recoveryError)
-    if (recoveryError || !recovered?.user || !recovered.session) throw new UnauthorizedException('The recovery link has expired or has already been used. Request a new link.')
-    const userId = recovered.user.id
-    const authUser = recovered.user
-    const role = (authUser.app_metadata?.role as Role) || 'student'
-    const recoverySession = { token: recovered.session.access_token, refreshToken: recovered.session.refresh_token }
-    const { error: pwError } = await authProviderCall(this.supabase.admin.auth.admin.updateUserById(userId, {
-      password: parsed.data.newPassword,
-      app_metadata: { ...(authUser.app_metadata || {}), must_change_password: true, pending_profile_sync: true },
-    }))
-    assertAuthProviderAvailable(pwError)
-    if (pwError) throw new BadRequestException('Password update failed. Request a new recovery link before retrying.')
-    // 2. Clear must_change_password in database tables if student
+
+    if (recoveryError || !recovered?.user || !recovered.session) {
+      this.supabase.clearRecoveryCookies(req, res)
+      throw new UnauthorizedException({
+        code: 'RECOVERY_TOKEN_INVALID',
+        message: 'This recovery link is invalid, expired, or has already been used. Request a new link.',
+      })
+    }
+
+    return { verified: true }
+  }
+
+  async hasActiveRecoverySession(req: Request | undefined, res: Response | undefined) {
+    if (!this.supabase.hasRecoveryCookies(req)) {
+      return { authenticated: false }
+    }
+
+    const serverClient = this.supabase.createRecoveryServerClient(req, res)
+    const { data, error } = await authProviderCall(serverClient.auth.getUser())
+    assertAuthProviderAvailable(error)
+
+    if (error || !data?.user) {
+      this.supabase.clearRecoveryCookies(req, res)
+      return { authenticated: false }
+    }
+
+    return { authenticated: true }
+  }
+
+  private async getVerifiedRecoveryUser(req: Request | undefined, res: Response | undefined) {
+    if (!this.supabase.hasRecoveryCookies(req)) {
+      throw new UnauthorizedException({
+        code: 'RECOVERY_SESSION_EXPIRED',
+        message: 'Your password recovery session has expired. Request a new password reset link.',
+      })
+    }
+
+    const serverClient = this.supabase.createRecoveryServerClient(req, res)
+    const { data, error } = await authProviderCall(serverClient.auth.getUser())
+    assertAuthProviderAvailable(error)
+
+    if (error || !data?.user) {
+      this.supabase.clearRecoveryCookies(req, res)
+      throw new UnauthorizedException({
+        code: 'RECOVERY_SESSION_EXPIRED',
+        message: 'Your password recovery session has expired. Request a new password reset link.',
+      })
+    }
+
+    return { serverClient, user: data.user }
+  }
+
+  private async syncRecoveredAccountFlags(
+    userId: string,
+    role: Role,
+    appMetadata: Record<string, any>,
+  ): Promise<{ success: boolean; code?: string; canRetrySync?: boolean; message?: string }> {
+    const needsMetadataReset =
+      appMetadata.must_change_password === true || appMetadata.pending_profile_sync === true
+
     if (role === 'student') {
       const { error: studentError } = await this.supabase.admin
         .from('students')
@@ -146,26 +227,119 @@ export class AccountPasswordService {
         .eq('id', userId)
 
       if (studentError) {
+        await this.supabase.admin.auth.admin
+          .updateUserById(userId, {
+            app_metadata: { ...appMetadata, must_change_password: true, pending_profile_sync: true },
+          })
+          .catch(() => {})
         return {
           success: false,
           code: 'SYNC_FAILED',
-          message: 'Password was updated in auth system, but student profile synchronization failed. Please retry synchronization.',
-          canRetrySync: true, ...recoverySession,
+          canRetrySync: true,
+          message: 'Password was updated in authentication system, but student profile synchronization failed. Please retry synchronization.',
         }
       }
     }
 
-    // 3. Database synchronization succeeded: clear must_change_password and pending_profile_sync
-    const { error: metadataError } = await this.supabase.admin.auth.admin.updateUserById(userId, {
-      app_metadata: {
-        ...(authUser.app_metadata || {}),
-        must_change_password: false,
-        pending_profile_sync: false,
-      },
-    })
+    if (needsMetadataReset) {
+      const { error: metadataError } = await this.supabase.admin.auth.admin.updateUserById(userId, {
+        app_metadata: {
+          ...appMetadata,
+          must_change_password: false,
+          pending_profile_sync: false,
+        },
+      })
 
-    if (metadataError) return { success: false, code: 'SYNC_FAILED', canRetrySync: true, ...recoverySession, message: 'Password updated; authentication metadata synchronization needs retry.' }
-    return { success: true, ...recoverySession }
+      if (metadataError) {
+        return {
+          success: false,
+          code: 'SYNC_FAILED',
+          canRetrySync: true,
+          message: 'Password updated; authentication metadata synchronization needs retry.',
+        }
+      }
+    }
+
+    return { success: true }
+  }
+
+  async updatePasswordFromRecoverySession(req: Request | undefined, res: Response | undefined, body: unknown) {
+    const parsed = RecoveryUpdatePasswordSchema.safeParse(body)
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.issues[0]?.message || 'A valid new password of 8–256 characters is required.')
+    }
+
+    await assertPasswordNotCompromised(parsed.data.newPassword)
+
+    const { serverClient, user } = await this.getVerifiedRecoveryUser(req, res)
+    const userId = user.id
+    const appMetadata = { ...(user.app_metadata || {}) }
+    const role = (appMetadata.role as Role) || 'student'
+
+    const { error: updateError } = await authProviderCall(
+      serverClient.auth.updateUser({ password: parsed.data.newPassword }),
+    )
+    assertAuthProviderAvailable(updateError)
+
+    if (updateError) {
+      if (updateError.status === 401 || updateError.status === 403 || updateError.code === 'session_not_found') {
+        this.supabase.clearRecoveryCookies(req, res)
+        throw new UnauthorizedException({
+          code: 'RECOVERY_SESSION_EXPIRED',
+          message: 'Your password recovery session has expired. Request a new password reset link.',
+        })
+      }
+      const code =
+        updateError.code === 'same_password'
+          ? 'PASSWORD_UNCHANGED'
+          : updateError.code === 'weak_password'
+            ? 'PASSWORD_TOO_WEAK'
+            : 'NEW_PASSWORD_REJECTED'
+      const message =
+        code === 'PASSWORD_UNCHANGED'
+          ? 'Your new password must be different from your current password.'
+          : code === 'PASSWORD_TOO_WEAK'
+            ? 'Choose a stronger new password. Avoid common or previously leaked passwords.'
+            : 'The new password was not accepted. Choose a different password and try again.'
+      throw new BadRequestException({ code, field: 'new_password', message })
+    }
+
+    const syncResult = await this.syncRecoveredAccountFlags(userId, role, appMetadata)
+    if (!syncResult.success) {
+      return syncResult
+    }
+
+    await serverClient.auth.signOut({ scope: 'local' }).catch(() => {})
+    this.supabase.clearRecoveryCookies(req, res)
+
+    await this.auditLogger
+      .log({
+        eventType: 'password_reset',
+        userId,
+        userRole: role,
+        action: 'user reset password via recovery',
+        resourceType: 'user',
+        resourceId: userId,
+        status: 'success',
+        ipAddress: req?.ip || req?.socket?.remoteAddress || 'recovery_session',
+      })
+      .catch(() => {})
+
+    return { success: true, message: 'Password updated successfully.' }
+  }
+
+  async syncRecoveryPasswordStatus(req: Request | undefined, res: Response | undefined) {
+    const { serverClient, user } = await this.getVerifiedRecoveryUser(req, res)
+    const result = await this.syncPasswordStatus(user.id)
+    if (result.success) {
+      await serverClient.auth.signOut({ scope: 'local' }).catch(() => {})
+      this.supabase.clearRecoveryCookies(req, res)
+    }
+    return result
+  }
+
+  async completePasswordReset(_untrustedUserId: string | undefined, _body?: { newPassword?: string; token_hash?: string }) {
+    throw new BadRequestException('Direct password reset submission is disabled. Verify your recovery link via /api/auth/recovery/confirm first.')
   }
 
   async syncPasswordStatus(userId: string) {

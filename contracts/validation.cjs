@@ -10,7 +10,11 @@ const Password = z.string().min(8).max(256)
 const UniqueIds = z.array(Uuid).max(10000).refine(ids => new Set(ids).size === ids.length, 'Duplicate student IDs are not allowed')
 const ChangePasswordSchema = z.object({ current_password: z.string().min(1).max(256), new_password: Password,
   confirm_password: Password.optional() }).refine(value => value.confirm_password === undefined || value.confirm_password === value.new_password, 'Passwords do not match')
-const RecoveryPasswordSchema = z.object({ newPassword: Password, token_hash: z.string().regex(/^[a-fA-F0-9]{64}$/) }).strict()
+const RecoveryTokenHash = z.string().regex(/^(?:pkce_)?[a-fA-F0-9]{40,128}$/, 'Invalid recovery token')
+const RecoveryRequestSchema = z.object({ email: z.string().trim().email('Please enter a valid email address').max(254) }).strict()
+const RecoveryConfirmSchema = z.object({ token_hash: RecoveryTokenHash, type: z.literal('recovery') }).strict()
+const RecoveryUpdatePasswordSchema = z.object({ newPassword: Password }).strict()
+const RecoveryPasswordSchema = z.object({ newPassword: Password, token_hash: RecoveryTokenHash }).strict()
 const SubmitAttendanceSchema = z.object({
   timetable_slot_id: Uuid, attendance_date: CalendarDate.optional(),
   absent_student_ids: UniqueIds.default([]), present_student_ids: UniqueIds.optional(),
@@ -51,7 +55,8 @@ const BlueprintUpdateSchema = z.object({ semester: z.coerce.number().int().min(1
       name: z.string().max(200).optional(), slot: z.number().int().min(1).max(8).optional() })).min(1).max(8),
   })).max(100).optional().default([]),
 }).refine(value => value.min_credits <= value.max_credits, 'Minimum credits cannot exceed maximum credits')
-module.exports = { Uuid, Revision, CalendarDate, Password, UniqueIds, ChangePasswordSchema, RecoveryPasswordSchema,
+module.exports = { Uuid, Revision, CalendarDate, Password, UniqueIds, ChangePasswordSchema, RecoveryTokenHash,
+  RecoveryRequestSchema, RecoveryConfirmSchema, RecoveryUpdatePasswordSchema, RecoveryPasswordSchema,
   SubmitAttendanceSchema, CopyPracticalSchema, AttendanceExportSchema, AcademicYear, CreditRangeSchema,
   CohortRequestSchema, SettingsUpdateSchema, RegistrationSubmitSchema, SlotUpdateSchema,
   TeacherProvisioningSchema, StudentProvisioningSchema, FacultyProvisioningSchema, BlueprintUpdateSchema }

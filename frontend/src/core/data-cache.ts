@@ -62,10 +62,10 @@ export async function cachedDataFetch(input: RequestInfo | URL, init: RequestIni
   const url = canonicalDataUrl(parsed.href)
   const headers = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined))
   const method = (init?.method || (input instanceof Request ? input.method : 'GET')).toUpperCase()
-  if (/\/auth\/(login|logout|complete-password-reset)$/.test(parsed.pathname) && method !== 'GET') clearDataCache()
+  if (/\/auth\/(login|logout|complete-password-reset|recovery\/(?:confirm|update-password))$/.test(parsed.pathname) && method !== 'GET') clearDataCache()
   if (method !== 'GET') {
     const response = await network(input, init)
-    if (response.ok && /\/auth\/(login|logout|complete-password-reset)$/.test(parsed.pathname)) window.dispatchEvent(new Event('fyimp:account-transition'))
+    if (response.ok && /\/auth\/(login|logout|complete-password-reset|recovery\/(?:confirm|update-password))$/.test(parsed.pathname)) window.dispatchEvent(new Event('fyimp:account-transition'))
     if (response.ok && parsed.pathname !== '/api/timetable/manual/preview') {
       await invalidateData(dataChangeDomains(url))
     }

@@ -1,5 +1,5 @@
 import { dataScope } from '../../core/auth/data-scope'
-import { ChangePasswordSchema, RecoveryPasswordSchema } from '@fyimp/contracts'
+import { ChangePasswordSchema, RecoveryConfirmSchema, RecoveryPasswordSchema } from '@fyimp/contracts'
 import {
   BadRequestException,
   Body,
@@ -8,6 +8,7 @@ import {
   HttpCode,
   HttpStatus,
   Post,
+  Query,
   Req,
   Res,
   UseGuards,
@@ -23,6 +24,27 @@ import { RateLimitGuard } from '../../core/security/rate-limit.guard'
 import { RateLimit } from '../../core/security/rate-limit.decorator'
 import { Optional } from '@nestjs/common'
 import { DashboardEntryService } from './dashboard-entry.service'
+import { assertAllowedMutatingOrigin } from '../../core/security/origin'
+
+function sanitizeRecoveryRedirect(nextParam?: string): string {
+  if (typeof nextParam !== 'string') return '/reset-password/confirm'
+  const trimmed = nextParam.trim()
+  if (trimmed === '/reset-password/confirm') return trimmed
+  return '/reset-password/confirm'
+}
+
+function setNoStoreHeaders(res: Response) {
+  res.setHeader?.('Cache-Control', 'private, no-store, no-cache, must-revalidate')
+  res.setHeader?.('Pragma', 'no-cache')
+  res.setHeader?.('Expires', '0')
+}
+
+function clearPortalAuthCookies(res: Response) {
+  res.clearCookie?.('auth_token', { path: '/' })
+  res.clearCookie?.('refresh_token', { path: '/' })
+  res.clearCookie?.('user_role', { path: '/' })
+  res.clearCookie?.('session_ended', { path: '/' })
+}
 
 const LoginSchema = z.object({
   email: z.string().email('Invalid email address'),
@@ -225,6 +247,108 @@ export class AuthController {
       }
     }
 
+    return result
+  }
+
+  @Post('recovery/request')
+  @UseGuards(RateLimitGuard)
+  @RateLimit('password_change')
+  @HttpCode(HttpStatus.OK)
+  async requestRecovery(
+    @Body() body: unknown,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStoreHeaders(res)
+    return this.authService.requestPasswordRecovery(req, res, body)
+  }
+
+  /**
+   * Scanner-safe confirmation landing: validates format and forwards to the
+   * frontend confirmation step without calling verifyOtp on GET.
+   */
+  @Get('recovery/confirm')
+  @UseGuards(RateLimitGuard)
+  @RateLimit('admin')
+  async confirmRecoveryLink(
+    @Query('token_hash') tokenHash: string | undefined,
+    @Query('type') type: string | undefined,
+    @Query('next') next: string | undefined,
+    @Res() res: Response,
+  ) {
+    setNoStoreHeaders(res)
+    res.setHeader?.('Referrer-Policy', 'no-referrer')
+
+    const parsed = RecoveryConfirmSchema.safeParse({ token_hash: tokenHash, type })
+    if (!parsed.success) {
+      return res.redirect(303, '/reset-password/confirm?status=invalid')
+    }
+
+    const safeNext = sanitizeRecoveryRedirect(next)
+    return res.redirect(
+      303,
+      `${safeNext}?token_hash=${encodeURIComponent(parsed.data.token_hash)}&type=recovery`,
+    )
+  }
+
+  @Post('recovery/confirm')
+  @UseGuards(RateLimitGuard)
+  @RateLimit('password_change')
+  @HttpCode(HttpStatus.OK)
+  async verifyRecoveryToken(
+    @Body() body: unknown,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    assertAllowedMutatingOrigin(req)
+    setNoStoreHeaders(res)
+    const result = await this.authService.verifyRecoveryToken(req, res, body)
+    clearPortalAuthCookies(res)
+    return result
+  }
+
+  @Get('recovery/session')
+  @HttpCode(HttpStatus.OK)
+  async getRecoverySession(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStoreHeaders(res)
+    return this.authService.hasActiveRecoverySession(req, res)
+  }
+
+  @Post('recovery/update-password')
+  @UseGuards(RateLimitGuard)
+  @RateLimit('password_change')
+  @HttpCode(HttpStatus.OK)
+  async updateRecoveredPassword(
+    @Body() body: unknown,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    assertAllowedMutatingOrigin(req)
+    setNoStoreHeaders(res)
+    const result = await this.authService.updatePasswordFromRecoverySession(req, res, body)
+    if (result.success) {
+      clearPortalAuthCookies(res)
+    }
+    return result
+  }
+
+  @Post('recovery/sync-status')
+  @UseGuards(RateLimitGuard)
+  @RateLimit('password_change')
+  @HttpCode(HttpStatus.OK)
+  async syncRecoveredStatus(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    assertAllowedMutatingOrigin(req)
+    setNoStoreHeaders(res)
+    const result = await this.authService.syncRecoveryPasswordStatus(req, res)
+    if (result.success) {
+      clearPortalAuthCookies(res)
+    }
     return result
   }
 

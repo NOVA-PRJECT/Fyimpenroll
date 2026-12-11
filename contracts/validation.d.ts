@@ -5,6 +5,10 @@ export const CalendarDate: z.ZodType<string>
 export const Password: z.ZodString
 export const UniqueIds: z.ZodType<string[]>
 export const ChangePasswordSchema: z.ZodType<{ current_password: string; new_password: string; confirm_password?: string }>
+export const RecoveryTokenHash: z.ZodType<string>
+export const RecoveryRequestSchema: z.ZodType<{ email: string }>
+export const RecoveryConfirmSchema: z.ZodType<{ token_hash: string; type: 'recovery' }>
+export const RecoveryUpdatePasswordSchema: z.ZodType<{ newPassword: string }>
 export const RecoveryPasswordSchema: z.ZodType<{ newPassword: string; token_hash: string }>
 export const SubmitAttendanceSchema: z.ZodType<{
   timetable_slot_id: string; attendance_date?: string; absent_student_ids: string[]; present_student_ids?: string[];

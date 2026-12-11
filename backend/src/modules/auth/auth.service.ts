@@ -548,6 +548,28 @@ export class AuthService {
   changePassword(currentPassword: string, newPassword: string, user: AuthUser) {
     return this.passwords.changePassword(currentPassword, newPassword, user)
   }
+  async requestPasswordRecovery(req: any, res: any, body: unknown) {
+    const rawEmail = typeof (body as any)?.email === 'string' ? (body as any).email.trim().toLowerCase() : ''
+    if (rawEmail && this.rateLimiter?.emailRecoveryLimiter) {
+      const limit = await this.rateLimiter.checkLimit(this.rateLimiter.emailRecoveryLimiter, rawEmail)
+      if (!limit.success) {
+        throw new HttpException('Too many password reset attempts. Please try again later.', HttpStatus.TOO_MANY_REQUESTS)
+      }
+    }
+    return this.passwords.requestPasswordRecovery(req, res, body)
+  }
+  verifyRecoveryToken(req: any, res: any, body: unknown) {
+    return this.passwords.verifyRecoveryToken(req, res, body)
+  }
+  hasActiveRecoverySession(req: any, res: any) {
+    return this.passwords.hasActiveRecoverySession(req, res)
+  }
+  updatePasswordFromRecoverySession(req: any, res: any, body: unknown) {
+    return this.passwords.updatePasswordFromRecoverySession(req, res, body)
+  }
+  syncRecoveryPasswordStatus(req: any, res: any) {
+    return this.passwords.syncRecoveryPasswordStatus(req, res)
+  }
   completePasswordReset(userId: string | undefined, body?: { newPassword?: string; token_hash?: string }) {
     return this.passwords.completePasswordReset(userId, body)
   }
