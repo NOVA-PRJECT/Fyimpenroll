@@ -1,4 +1,4 @@
-﻿import { Injectable, Logger } from '@nestjs/common'
+import { Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { Optional } from '@nestjs/common'
 import { DataCacheService } from '../cache/data-cache.service'
@@ -19,6 +19,7 @@ export class SupabaseService {
   private readonly supabaseServiceRoleKey: string
   private readonly supabaseAnonKey: string
   private adminClientInstance: SupabaseClient
+  private storageClientInstance: SupabaseClient
 
   constructor(private readonly configService: ConfigService, @Optional() cache?: DataCacheService) {
     this.supabaseUrl = this.configService.get<string>('SUPABASE_URL') || process.env.SUPABASE_URL || ''
@@ -41,10 +42,28 @@ export class SupabaseService {
         persistSession: false,
       },
     })
+
+    // Dedicated service-role client without databaseFetch's text() wrapper for binary Storage ops.
+    this.storageClientInstance = createClient(this.supabaseUrl, this.supabaseServiceRoleKey, {
+      global: {
+        fetch: boundedFetch,
+        headers: {
+          Authorization: `Bearer ${this.supabaseServiceRoleKey}`,
+        },
+      },
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false,
+      },
+    })
   }
 
   get admin(): SupabaseClient {
     return this.adminClientInstance
+  }
+
+  get storage(): SupabaseClient['storage'] {
+    return this.storageClientInstance.storage
   }
 
   createAuthClient(signal?: AbortSignal): SupabaseClient {

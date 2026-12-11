@@ -78,6 +78,7 @@ export class AuthController {
         userId: result.userId, email: parsed.data.email, role: result.role,
         department_id: result.department_id, campus_id: result.campus_id,
         must_change_password: result.must_change_password, consent: result.consent,
+        profile_photo: result.profile_photo,
       }, result.redirectTo)
       : undefined
 
@@ -91,6 +92,7 @@ export class AuthController {
       refreshToken: result.refreshToken,
       must_change_password: result.must_change_password,
       consent: result.consent,
+      profile_photo: result.profile_photo,
     }
   }
 
@@ -104,6 +106,7 @@ export class AuthController {
       role: user.role,
       must_change_password: !!user.must_change_password,
       consent: user.consent,
+      profile_photo: user.profile_photo ?? { eligible: false, required: false, completed: true },
     }
   }
 

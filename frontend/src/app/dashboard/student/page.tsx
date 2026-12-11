@@ -12,6 +12,7 @@ import styles from './student-dashboard.module.css'
 import NavigationLink from '@/components/NavigationLink'
 import LoadingState, { ProfilePlaceholder } from '@/components/LoadingState'
 import { sessionRedirect } from '@/core/security/session-response'
+import { ProfilePhotoStatus } from '@/core/profile-photo'
 
 interface StudentInfo {
   id?: string
@@ -55,6 +56,7 @@ export default function StudentDashboardPage() {
   const [enrolledCourses, setEnrolledCourses] = useState<EnrolledCourse[]>([])
   const [totalRegisteredCredits, setTotalRegisteredCredits] = useState(0)
   const [registrationWindow, setRegistrationWindow] = useState<RegistrationWindow | null>(null)
+  const [profilePhoto, setProfilePhoto] = useState<ProfilePhotoStatus | null>(null)
   const [loading, setLoading] = useState(true)
 
   const [summaryError, setSummaryError] = useState('')
@@ -69,6 +71,7 @@ export default function StudentDashboardPage() {
         const data = await res.json().catch(() => ({}))
         const destination = sessionRedirect(res.status, data)
         if (destination) { router.replace(destination); return }
+        if (data?.profile_photo?.required) { router.replace('/profile-photo'); return }
         if (!res.ok || !data.studentInfo) throw new Error('Your dashboard data couldn’t be loaded. Please try again.')
         setSummaryError('')
         setStudentInfo(data.studentInfo)
@@ -78,6 +81,7 @@ export default function StudentDashboardPage() {
         setEnrolledCourses(data.enrolledCourses || [])
         setTotalRegisteredCredits(data.totalRegisteredCredits || 0)
         setRegistrationWindow(data.registrationWindow || null)
+        setProfilePhoto(data.profile_photo || null)
 
       } catch (error) {
         if (!controller.signal.aborted) setSummaryError(error instanceof Error ? error.message : 'Your dashboard data couldn’t be loaded. Please try again.')
@@ -150,6 +154,7 @@ export default function StudentDashboardPage() {
       enrolledCourses={enrolledCourses}
       totalRegisteredCredits={totalRegisteredCredits}
       registrationWindow={registrationWindow}
+      profilePhoto={profilePhoto}
     />
     </>
   )

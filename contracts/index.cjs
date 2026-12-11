@@ -20,7 +20,7 @@ const DATA_DOMAINS = ['catalogue', 'people', 'settings', 'enrollment', 'assignme
 module.exports.DATA_DOMAINS = Object.freeze(DATA_DOMAINS)
 module.exports.dataReadDomains = input => {
   const path = String(input).split('?')[0].replace(/\/+$/, '')
-  if (/\/export(?:\/|-)|\/health|\/auth\/(?!profile$)|\/consent\//.test(path) || /\/progress$/.test(path)) return []
+  if (/\/export(?:\/|-)|\/health|\/auth\/(?!profile$)|\/consent\/|\/student\/profile-photo/.test(path) || /\/progress$/.test(path)) return []
   if (/\/auth\/profile$/.test(path)) return ['people']
   if (/\/admin\/logs$/.test(path)) return ['logs']
   if (/\/admin\/(campuses|departments)$/.test(path)) return ['catalogue', 'settings']
@@ -44,6 +44,7 @@ module.exports.dataReadDomains = input => {
 module.exports.dataChangeDomains = input => {
   const path = String(input).split('?')[0]
   if (/\/auth\/|\/consent\//.test(path)) return []
+  if (/\/student\/profile-photo/.test(path)) return ['people']
   if (/promote-students|graduate-students|\/admin\/(campuses|departments)/.test(path)) return DATA_DOMAINS.slice()
   if (/\/hod\/courses|\/hod\/blueprint/.test(path)) return ['catalogue']
   if (/\/hod\/(students|bulk-students)|\/admin\/faculty|\/hod\/teachers/.test(path)) return ['people', 'enrollment', 'assignments', 'timetable']

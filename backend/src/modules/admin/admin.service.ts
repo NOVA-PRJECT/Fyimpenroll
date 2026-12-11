@@ -6,8 +6,11 @@ import {
   Injectable,
   InternalServerErrorException,
   NotFoundException,
+  Optional,
 } from '@nestjs/common'
 import { SupabaseService } from '../../core/database/supabase.service'
+import { StorageCleanupService } from '../../core/database/storage-cleanup.service'
+import { PROFILE_PHOTO_BUCKET } from '../student/profile-photo-eligibility'
 import { assertPasswordNotCompromised } from '../../core/security/password-security'
 import { AuditLoggerService, AuditEvents } from '../../core/logging/audit-logger.service'
 import { ServerLoggerService } from '../../core/logging/server-logger.service'
@@ -19,6 +22,7 @@ export class AdminService {
     private readonly supabase: SupabaseService,
     private readonly auditLogger: AuditLoggerService,
     private readonly serverLogger: ServerLoggerService,
+    @Optional() private readonly storageCleanup?: StorageCleanupService,
   ) {}
 
   async cleanupStatus(requestId: string) {
@@ -453,8 +457,15 @@ export class AdminService {
     if (user.role !== 'superadmin' && (user.role !== 'campus_director' || campusId !== user.campus_id)) {
       throw new ForbiddenException('Graduation is outside your campus')
     }
+    const uniqueIds = [...new Set(studentIds)]
+    const { data: photoRows } = await this.supabase.admin
+      .from('students')
+      .select('id, profile_photo_path')
+      .eq('campus_id', campusId)
+      .in('id', uniqueIds)
+
     const { data, error } = await this.supabase.admin.rpc('delete_graduating_students', {
-      p_campus_id: campusId, p_student_ids: [...new Set(studentIds)], p_actor_id: user.userId,
+      p_campus_id: campusId, p_student_ids: uniqueIds, p_actor_id: user.userId,
     })
     if (error) {
       if (error.code === 'P4030') throw new ForbiddenException(error.message)
@@ -463,6 +474,22 @@ export class AdminService {
       throw new InternalServerErrorException('Graduation deletion did not complete. Refresh the candidate list to verify the outcome.')
     }
     if (data?.success !== true) throw new InternalServerErrorException('Graduation deletion was not confirmed')
+
+    const targets = (photoRows || [])
+      .filter((r: any) => r.profile_photo_path)
+      .map((r: any) => ({
+        bucketId: PROFILE_PHOTO_BUCKET,
+        objectPath: r.profile_photo_path as string,
+        studentId: r.id as string,
+        reason: 'student_graduated',
+      }))
+    if (targets.length > 0 && typeof (this.supabase as any)?.storage?.from === 'function') {
+      const cleanup = this.storageCleanup ?? new StorageCleanupService(this.supabase)
+      const { enqueued } = await cleanup.deleteOrEnqueue(targets)
+      if (enqueued > 0) {
+        this.serverLogger.error(`Queued ${enqueued} profile photo(s) for durable graduation cleanup`, 'AdminService')
+      }
+    }
     return data
   }
 

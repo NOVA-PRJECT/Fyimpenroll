@@ -18,6 +18,13 @@ import { AuthUser, Role } from '../../core/auth/types'
 import { createHash } from 'crypto'
 import { assertPasswordNotCompromised } from '../../core/security/password-security'
 import { currentConsentStatus } from '../../core/auth/consent-status'
+import {
+  PROFILE_PHOTO_BUCKET,
+  PROFILE_PHOTO_SIGNED_URL_TTL_SECONDS,
+  isValidProfilePhotoPathForUser,
+  resolveProfilePhotoState,
+  type ProfilePhotoState,
+} from '../student/profile-photo-eligibility'
 import { assertAuthProviderAvailable, authProviderCall } from '../../core/auth/provider-error'
 
 export const ROLE_DASHBOARD_MAP: Record<Role, string> = {
@@ -86,7 +93,7 @@ export class AuthService {
       throw new ForbiddenException('Account configuration mismatch: user role not found in portal database.')
     }
 
-    const { role, redirectTo, department_id, campus_id, must_change_password } = userRoleInfo
+    const { role, redirectTo, department_id, campus_id, must_change_password, profile_photo } = userRoleInfo
     const effectiveMustChange = (role === 'student' || role === 'teacher') ? (must_change_password ?? false) : false
 
     const metadata = {
@@ -115,13 +122,24 @@ export class AuthService {
     assertAuthProviderAvailable(metadataResult?.error)
     if (metadataResult?.error) throw new ServiceUnavailableException('Account synchronization failed. Please retry login.')
 
+    const effectiveProfilePhoto = role === 'student'
+      ? (profile_photo ?? { eligible: false, required: false, completed: true })
+      : { eligible: false, required: false, completed: true }
+
     return {
       token: authData.session.access_token,
       refreshToken: authData.session.refresh_token,
       expiresIn: authData.session.expires_in,
       role,
-      redirectTo: effectiveMustChange ? '/change-password' : consent.accepted ? redirectTo : '/consent',
+      redirectTo: effectiveMustChange
+        ? '/change-password'
+        : !consent.accepted
+        ? '/consent'
+        : effectiveProfilePhoto.required
+        ? '/profile-photo'
+        : redirectTo,
       consent,
+      profile_photo: effectiveProfilePhoto,
       userId,
       department_id,
       campus_id,
@@ -251,6 +269,7 @@ export class AuthService {
     department_id?: string | null
     campus_id?: string | null
     must_change_password?: boolean
+    profile_photo?: ProfilePhotoState
   }> {
     const VALID_ROLES = new Set<Role>(['superadmin', 'campus_director', 'hod', 'teaching_staff', 'teacher', 'student'])
 
@@ -258,17 +277,26 @@ export class AuthService {
       if (existingRole === 'student') {
         const { data, error } = await this.supabase.admin
           .from('students')
-          .select('id, department_id, campus_id, must_change_password')
+          .select('id, department_id, campus_id, must_change_password, current_semester, profile_photo_path, departments(code, name)')
           .eq('id', authUserId)
           .maybeSingle()
         if (error) throw new InternalServerErrorException('Could not verify the account role')
         if (!data) return { role: null, redirectTo: null }
+        const dept = (data as any).departments
+        const profile_photo = resolveProfilePhotoState({
+          role: 'student',
+          departmentCode: Array.isArray(dept) ? dept[0]?.code : dept?.code,
+          departmentName: Array.isArray(dept) ? dept[0]?.name : dept?.name,
+          currentSemester: (data as any).current_semester,
+          profilePhotoPath: (data as any).profile_photo_path,
+        })
         return {
           role: 'student',
           redirectTo: ROLE_DASHBOARD_MAP['student'],
           department_id: data.department_id,
           campus_id: data.campus_id,
           must_change_password: (data.must_change_password !== undefined) ? data.must_change_password : (existingMustChangePassword ?? false),
+          profile_photo,
         }
       }
 
@@ -307,7 +335,7 @@ export class AuthService {
     const [studentRes, facultyRes, adminRes] = await Promise.all([
       this.supabase.admin
         .from('students')
-        .select('id, department_id, campus_id, must_change_password')
+        .select('id, department_id, campus_id, must_change_password, current_semester, profile_photo_path, departments(code, name)')
         .eq('id', authUserId)
         .maybeSingle(),
       this.supabase.admin
@@ -333,12 +361,21 @@ export class AuthService {
 
     if (studentRes.data) {
       const s = studentRes.data
+      const dept = (s as any).departments
+      const profile_photo = resolveProfilePhotoState({
+        role: 'student',
+        departmentCode: Array.isArray(dept) ? dept[0]?.code : dept?.code,
+        departmentName: Array.isArray(dept) ? dept[0]?.name : dept?.name,
+        currentSemester: (s as any).current_semester,
+        profilePhotoPath: (s as any).profile_photo_path,
+      })
       return {
         role: 'student',
         redirectTo: ROLE_DASHBOARD_MAP['student'],
         department_id: s.department_id,
         campus_id: s.campus_id,
         must_change_password: (s.must_change_password !== undefined) ? s.must_change_password : (existingMustChangePassword ?? false),
+        profile_photo,
       }
     }
 
@@ -443,13 +480,33 @@ export class AuthService {
     if (role === 'student') {
       const { data: student, error } = await this.supabase.admin
         .from('students')
-        .select('full_name, current_semester, department_id, campus_id, must_change_password, departments(name), campuses(name)')
+        .select('full_name, current_semester, department_id, campus_id, must_change_password, profile_photo_path, profile_photo_updated_at, departments(name, code), campuses(name)')
         .eq('id', user.userId)
         .single()
       if (error) throw new BadRequestException('Student profile not found')
+      const dept = (student as any).departments
+      const photoState = resolveProfilePhotoState({
+        role: 'student',
+        departmentCode: Array.isArray(dept) ? dept[0]?.code : dept?.code,
+        departmentName: Array.isArray(dept) ? dept[0]?.name : dept?.name,
+        currentSemester: student.current_semester,
+        profilePhotoPath: (student as any).profile_photo_path,
+      })
+      let photoUrl: string | null = null
+      if (photoState.eligible && isValidProfilePhotoPathForUser(user.userId, (student as any).profile_photo_path)) {
+        const { data: signed } = await this.supabase.storage
+          .from(PROFILE_PHOTO_BUCKET)
+          .createSignedUrl((student as any).profile_photo_path, PROFILE_PHOTO_SIGNED_URL_TTL_SECONDS)
+        photoUrl = signed?.signedUrl ?? null
+      }
       return {
         role,
         must_change_password: user.must_change_password,
+        profile_photo: {
+          ...photoState,
+          photoUrl,
+          updatedAt: photoState.eligible ? ((student as any).profile_photo_updated_at ?? null) : null,
+        },
         profile: student,
       }
     }

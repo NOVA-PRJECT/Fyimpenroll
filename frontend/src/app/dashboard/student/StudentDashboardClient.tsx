@@ -26,8 +26,10 @@ import {
 import styles from './student-dashboard.module.css'
 import { useBfcacheGuard } from '@/core/hooks/useBfcacheGuard'
 import CampusSignInCard from './CampusSignInCard'
+import ProfilePhotoModal from './ProfilePhotoModal'
 import CreditLedgerView from '@/components/credit-ledger/CreditLedgerView'
 import { RegistrationWindow } from './page'
+import { ProfilePhotoStatus } from '@/core/profile-photo'
 import { projectReadData } from '@fyimp/contracts'
 import { useCurrentTime } from '@/core/hooks/useCurrentTime'
 
@@ -60,6 +62,7 @@ interface StudentDashboardClientProps {
   enrolledCourses?: EnrolledCourse[]
   totalRegisteredCredits?: number
   registrationWindow?: RegistrationWindow | null
+  profilePhoto?: ProfilePhotoStatus | null
 }
 
 const DAYS = [
@@ -96,8 +99,15 @@ export default function StudentDashboardClient({
   enrolledCourses = [],
   totalRegisteredCredits = 0,
   registrationWindow: storedWindow,
+  profilePhoto = null,
 }: StudentDashboardClientProps) {
   useBfcacheGuard()
+  const [photoState, setPhotoState] = useState<ProfilePhotoStatus | null>(profilePhoto)
+  const [photoModalOpen, setPhotoModalOpen] = useState(false)
+
+  useEffect(() => {
+    setPhotoState(profilePhoto)
+  }, [profilePhoto])
   const clock = useCurrentTime(60000, storedWindow?.deadline)
   const registrationWindow = projectReadData('/api/student/dashboard-summary', { registrationWindow: storedWindow }, clock).registrationWindow
   const dataRevision = useDataRevision(["timetable","enrollment","assignments"])
@@ -253,7 +263,24 @@ export default function StudentDashboardClient({
 
         {/* 3. Action Controls */}
         <div className={styles.topBarRight}>
-          {studentInfo && (
+          {photoState?.eligible && (
+            <button
+              type="button"
+              className={styles.profilePhotoBtn}
+              onClick={() => setPhotoModalOpen(true)}
+              title="View or update profile photo"
+              aria-label="Manage profile photo"
+            >
+              {photoState.photoUrl ? (
+                <img src={photoState.photoUrl} alt={studentInfo.full_name} className={styles.profilePhotoThumb} />
+              ) : (
+                <span className={styles.profilePhotoFallback}>
+                  {studentInfo.full_name.charAt(0).toUpperCase()}
+                </span>
+              )}
+            </button>
+          )}
+          {studentInfo && !photoState?.eligible && (
             <div className={styles.mobileStudentPill}>
               <span className={styles.mobileAvatar}>
                 {studentInfo.full_name.charAt(0).toUpperCase()}
@@ -917,6 +944,14 @@ export default function StudentDashboardClient({
         )}
 
       </main>
+      {photoState?.eligible && (
+        <ProfilePhotoModal
+          isOpen={photoModalOpen}
+          initialStatus={photoState}
+          onClose={() => setPhotoModalOpen(false)}
+          onUpdated={setPhotoState}
+        />
+      )}
     </div>
   )
 }

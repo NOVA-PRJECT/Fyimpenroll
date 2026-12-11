@@ -3,18 +3,25 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
   Post,
   Param,
   Query,
+  Req,
   Res,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common'
-import { Response } from 'express'
+import { FileInterceptor } from '@nestjs/platform-express'
+import { Request, Response } from 'express'
 import { StudentService } from './student.service'
 import { StudentPortalService } from './student-portal.service'
+import { ProfilePhotoService } from './profile-photo.service'
+import { PROFILE_PHOTO_MAX_BYTES, type UploadedPhotoFile } from './profile-photo-eligibility'
 import { AuthGuard } from '../../core/auth/guards/auth.guard'
 import { RolesGuard } from '../../core/auth/guards/roles.guard'
 import { Roles } from '../../core/auth/decorators/roles.decorator'
@@ -24,11 +31,46 @@ import { RateLimitGuard } from '../../core/security/rate-limit.guard'
 import { RateLimit } from '../../core/security/rate-limit.decorator'
 import { z } from 'zod'
 
+const { memoryStorage } = require('multer')
+
 @Controller('api/student')
 @UseGuards(AuthGuard, RolesGuard)
 @Roles('student')
 export class StudentController {
-  constructor(private readonly studentService: StudentService, private readonly portal: StudentPortalService) {}
+  constructor(
+    private readonly studentService: StudentService,
+    private readonly portal: StudentPortalService,
+    private readonly profilePhoto: ProfilePhotoService,
+  ) {}
+
+  @Get('profile-photo')
+  getProfilePhotoStatus(@CurrentUser() user: AuthUser) {
+    return this.profilePhoto.getStatus(user)
+  }
+
+  @Post('profile-photo')
+  @HttpCode(HttpStatus.OK)
+  @UseInterceptors(
+    FileInterceptor('photo', {
+      storage: memoryStorage(),
+      limits: { fileSize: PROFILE_PHOTO_MAX_BYTES },
+    }),
+  )
+  uploadProfilePhoto(
+    @CurrentUser() user: AuthUser,
+    @UploadedFile() file: UploadedPhotoFile | undefined,
+    @Req() req: Request,
+  ) {
+    const ip = req.ip || req.socket?.remoteAddress || 'unknown'
+    return this.profilePhoto.uploadPhoto(user, file, ip)
+  }
+
+  @Delete('profile-photo')
+  @HttpCode(HttpStatus.OK)
+  removeProfilePhoto(@CurrentUser() user: AuthUser, @Req() req: Request) {
+    const ip = req.ip || req.socket?.remoteAddress || 'unknown'
+    return this.profilePhoto.removePhoto(user, ip)
+  }
 
   @Get('overview')
   overview(@CurrentUser() user: AuthUser, @Query('semester') semester?: string) {

@@ -11,7 +11,7 @@ export class DashboardEntryService {
     private readonly director: DirectorService, private readonly faculty: FacultyService) {}
 
   async load(user: AuthUser, path?: string) {
-    if (!path || path !== ROLE_DASHBOARD_MAP[user.role] || user.must_change_password || !user.consent?.accepted) return undefined
+    if (!path || path !== ROLE_DASHBOARD_MAP[user.role] || user.must_change_password || !user.consent?.accepted || user.profile_photo?.required) return undefined
     let endpoint: string
     let data: unknown
     try {

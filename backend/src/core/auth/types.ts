@@ -15,6 +15,7 @@ export interface AuthUser {
   full_name?: string
   token?: string
   consent?: { accepted: boolean; currentVersion: string }
+  profile_photo?: { eligible: boolean; required: boolean; completed: boolean }
 }
 
 export interface RequestWithUser extends Request {

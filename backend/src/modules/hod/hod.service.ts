@@ -7,8 +7,11 @@ import {
   Injectable,
   InternalServerErrorException,
   NotFoundException,
+  Optional,
 } from '@nestjs/common'
 import { SupabaseService } from '../../core/database/supabase.service'
+import { StorageCleanupService } from '../../core/database/storage-cleanup.service'
+import { PROFILE_PHOTO_BUCKET } from '../student/profile-photo-eligibility'
 import { assertPasswordNotCompromised } from '../../core/security/password-security'
 import { AuditLoggerService, AuditEvents } from '../../core/logging/audit-logger.service'
 import { ServerLoggerService } from '../../core/logging/server-logger.service'
@@ -35,6 +38,7 @@ export class HodService {
     private readonly auditLogger: AuditLoggerService,
     private readonly serverLogger: ServerLoggerService,
     private readonly exportService: ExportService,
+    @Optional() private readonly storageCleanup?: StorageCleanupService,
   ) {}
 
   // ──────────────── Catalog Readiness Checklist (F53, D07) ────────────────
@@ -665,7 +669,7 @@ export class HodService {
     // 1. Load target student and verify existence & student identity
     const { data: student, error: fetchError } = await this.supabase.admin
       .from('students')
-      .select('id, full_name, department_id, campus_id')
+      .select('id, full_name, department_id, campus_id, profile_photo_path')
       .eq('id', studentId)
       .maybeSingle()
 
@@ -700,6 +704,17 @@ export class HodService {
         `Student database record was removed, but Supabase Auth deletion returned warning: ${authDeleteError.message}`,
         'HodService',
       )
+    }
+
+    const photoPath = (student as any).profile_photo_path as string | null | undefined
+    if (photoPath && typeof (this.supabase as any)?.storage?.from === 'function') {
+      const cleanup = this.storageCleanup ?? new StorageCleanupService(this.supabase)
+      const { enqueued } = await cleanup.deleteOrEnqueue([
+        { bucketId: PROFILE_PHOTO_BUCKET, objectPath: photoPath, studentId, reason: 'hod_student_removed' },
+      ])
+      if (enqueued > 0) {
+        this.serverLogger.error(`Queued durable Storage cleanup for removed student ${studentId}: ${photoPath}`, 'HodService')
+      }
     }
 
     await this.auditLogger.log({

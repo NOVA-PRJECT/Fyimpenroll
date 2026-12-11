@@ -3,7 +3,7 @@ import { DASHBOARD_ROLE_MAP, ROLE_DASHBOARD_MAP } from './src/core/security/rout
 import { Role, ROLES } from './src/core/constants/roles'
 
 type ProfileCheck =
-  | { kind: 'authorized'; role: Role; consentAccepted: boolean; mustChangePassword?: boolean }
+  | { kind: 'authorized'; role: Role; consentAccepted: boolean; profilePhotoRequired: boolean; mustChangePassword?: boolean }
   | { kind: 'restricted'; role: Role; mustChangePassword: true }
   | { kind: 'unauthorized' }
   | { kind: 'unavailable' }
@@ -48,7 +48,13 @@ async function resolveRoleFromBackend(token: string): Promise<ProfileCheck> {
       return { kind: 'restricted', role: payload.role as Role, mustChangePassword: true }
     }
 
-    return { kind: 'authorized', role: payload.role as Role, consentAccepted: payload.consent.accepted, mustChangePassword: false }
+    return {
+      kind: 'authorized',
+      role: payload.role as Role,
+      consentAccepted: payload.consent.accepted,
+      profilePhotoRequired: Boolean(payload?.profile_photo?.required),
+      mustChangePassword: false,
+    }
   } catch {
     return { kind: 'unavailable' }
   }
@@ -116,6 +122,7 @@ export async function middleware(request: NextRequest) {
   const isLoginRoute = pathname.startsWith('/login')
   const isDashboardRoute = pathname === '/dashboard' || pathname.startsWith('/dashboard/')
   const isConsentRoute = pathname.startsWith('/consent')
+  const isProfilePhotoRoute = pathname === '/profile-photo' || pathname.startsWith('/profile-photo/')
   const isHomeRoute = pathname === '/'
   const isApiRoute = pathname.startsWith('/api')
 
@@ -141,7 +148,7 @@ export async function middleware(request: NextRequest) {
     return clearAuthCookies(isLoginRoute || isHomeRoute || isPasswordResetRoute ? NextResponse.next() : NextResponse.redirect(new URL('/login', request.url)))
   }
 
-  const needsRole = isDashboardRoute || isConsentRoute || isLoginRoute || isHomeRoute
+  const needsRole = isDashboardRoute || isConsentRoute || isProfilePhotoRoute || isLoginRoute || isHomeRoute
   if (!needsRole && !isPasswordResetRoute && !isSharedChangePasswordRoute) return NextResponse.next()
 
   let token = request.cookies.get('auth_token')?.value
@@ -163,7 +170,7 @@ export async function middleware(request: NextRequest) {
 
   // Handle unavailable backend
   if (profile.kind === 'unavailable') {
-    if (isDashboardRoute || isConsentRoute || isSharedChangePasswordRoute) {
+    if (isDashboardRoute || isConsentRoute || isProfilePhotoRoute || isSharedChangePasswordRoute) {
       const response = NextResponse.rewrite(new URL('/service-unavailable', request.url), { status: 503 })
       if (refreshedTokens) attachAuthCookies(response, refreshedTokens.token, refreshedTokens.refreshToken)
       return response
@@ -173,7 +180,7 @@ export async function middleware(request: NextRequest) {
 
   // Handle unauthorized (no valid session and refresh failed)
   if (profile.kind === 'unauthorized') {
-    if (isDashboardRoute || isConsentRoute || isSharedChangePasswordRoute) {
+    if (isDashboardRoute || isConsentRoute || isProfilePhotoRoute || isSharedChangePasswordRoute) {
       const response = NextResponse.redirect(new URL('/login', request.url))
       return clearAuthCookies(response)
     }
@@ -190,7 +197,7 @@ export async function middleware(request: NextRequest) {
       isLoginRoute ||
       pathname.startsWith('/auth/logout')
 
-    if ((!isAllowedRestrictedPage && isDashboardRoute) || isLoginRoute || isHomeRoute) {
+    if ((!isAllowedRestrictedPage && (isDashboardRoute || isProfilePhotoRoute)) || isLoginRoute || isHomeRoute) {
       // R32: Route both student and teacher to shared authenticated /change-password route
       const dest = '/change-password'
       const response = NextResponse.redirect(new URL(dest, request.url))
@@ -203,12 +210,23 @@ export async function middleware(request: NextRequest) {
     return response
   }
 
-  // User is authorized
+  // User is authorized — enforce gate priority: consent -> profile_photo -> role dashboard
   const role = profile.role
+  const canonicalDestination = !profile.consentAccepted
+    ? '/consent'
+    : profile.profilePhotoRequired
+      ? '/profile-photo'
+      : ROLE_DASHBOARD_MAP[role] || '/login'
 
-  if ((isDashboardRoute && !isStudentChangePasswordRoute && !profile.consentAccepted) || isLoginRoute || isHomeRoute || (isConsentRoute && profile.consentAccepted)) {
-    const destination = profile.consentAccepted ? ROLE_DASHBOARD_MAP[role] || '/login' : '/consent'
-    const response = NextResponse.redirect(new URL(destination, request.url))
+  if (
+    isLoginRoute ||
+    isHomeRoute ||
+    (!profile.consentAccepted && ((isDashboardRoute && !isStudentChangePasswordRoute) || isProfilePhotoRoute)) ||
+    (profile.consentAccepted && isConsentRoute) ||
+    (profile.consentAccepted && profile.profilePhotoRequired && isDashboardRoute && !isStudentChangePasswordRoute) ||
+    (profile.consentAccepted && !profile.profilePhotoRequired && isProfilePhotoRoute)
+  ) {
+    const response = NextResponse.redirect(new URL(canonicalDestination, request.url))
     if (refreshedTokens) attachAuthCookies(response, refreshedTokens.token, refreshedTokens.refreshToken)
     return response
   }

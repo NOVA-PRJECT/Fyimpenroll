@@ -29,6 +29,7 @@ export default function ConsentPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [userRole, setUserRole] = useState<Role | null>(null)
+  const [profilePhotoRequired, setProfilePhotoRequired] = useState(false)
   const [currentVersion, setCurrentVersion] = useState('2026-10-22')
   const [checking, setChecking] = useState(true)
 
@@ -46,7 +47,9 @@ export default function ConsentPage() {
         }
 
         const profileData = await profileRes.json()
+        const needsPhoto = Boolean(profileData?.profile_photo?.required)
         setUserRole(profileData.role as Role)
+        setProfilePhotoRequired(needsPhoto)
 
         if (statusRes.ok) {
           const statusData = await statusRes.json()
@@ -54,11 +57,13 @@ export default function ConsentPage() {
             setCurrentVersion(statusData.currentVersion)
           }
 
-          // If already accepted, redirect straight to role dashboard
+          // If already accepted, redirect straight to profile-photo gate or role dashboard
           if (statusData.accepted) {
-            const dest = profileData.role
-              ? ROLE_DASHBOARD_MAP[profileData.role as Role] || '/dashboard/student'
-              : '/dashboard/student'
+            const dest = needsPhoto
+              ? '/profile-photo'
+              : profileData.role
+                ? ROLE_DASHBOARD_MAP[profileData.role as Role] || '/dashboard/student'
+                : '/dashboard/student'
             router.replace(dest)
             return
           }
@@ -89,7 +94,11 @@ export default function ConsentPage() {
         throw new Error(data.message || 'Failed to record consent. Please try again.')
       }
 
-      const dest = userRole ? ROLE_DASHBOARD_MAP[userRole] || '/dashboard/student' : '/dashboard/student'
+      const dest = profilePhotoRequired
+        ? '/profile-photo'
+        : userRole
+          ? ROLE_DASHBOARD_MAP[userRole] || '/dashboard/student'
+          : '/dashboard/student'
       router.replace(dest)
     } catch (err: unknown) {
       setError((err instanceof Error ? err.message : '') || 'An error occurred during submission.')

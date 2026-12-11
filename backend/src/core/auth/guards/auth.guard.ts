@@ -11,6 +11,7 @@ import { AuthUser, Role } from '../types'
 import { CURRENT_POLICY_VERSION } from '../../../modules/consent/consent.constants'
 import { assertAuthProviderAvailable, authProviderCall } from '../provider-error'
 import { currentConsentStatus } from '../consent-status'
+import { resolveProfilePhotoState, type ProfilePhotoState } from '../../../modules/student/profile-photo-eligibility'
 
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -52,6 +53,7 @@ export class AuthGuard implements CanActivate {
     let role: Role | undefined
     let departmentId: string | undefined
     let campusId: string | undefined
+    let profilePhoto: ProfilePhotoState = { eligible: false, required: false, completed: true }
 
     const VALID_ROLES = new Set<Role>(['superadmin', 'campus_director', 'hod', 'teaching_staff', 'teacher', 'student'])
     const cachedRole = user.app_metadata?.role as Role | undefined
@@ -61,7 +63,7 @@ export class AuthGuard implements CanActivate {
       if (cachedRole === 'student') {
         const { data, error } = await this.supabaseService.admin
           .from('students')
-          .select('id, department_id, campus_id, must_change_password, current_semester, full_name')
+          .select('id, department_id, campus_id, must_change_password, current_semester, full_name, profile_photo_path, departments(code, name)')
           .eq('id', user.id)
           .maybeSingle()
         if (error) throw new InternalServerErrorException('Could not verify the account permissions')
@@ -72,6 +74,14 @@ export class AuthGuard implements CanActivate {
         mustChangePassword = data.must_change_password
         currentSemester = data.current_semester
         fullName = data.full_name
+        const dept = (data as any).departments
+        profilePhoto = resolveProfilePhotoState({
+          role: 'student',
+          departmentCode: Array.isArray(dept) ? dept[0]?.code : dept?.code,
+          departmentName: Array.isArray(dept) ? dept[0]?.name : dept?.name,
+          currentSemester: data.current_semester,
+          profilePhotoPath: (data as any).profile_photo_path,
+        })
       } else if (cachedRole === 'superadmin') {
         const { data, error } = await this.supabaseService.admin
           .from('admins')
@@ -100,7 +110,7 @@ export class AuthGuard implements CanActivate {
       const [studentRes, facultyRes, adminRes] = await Promise.all([
         this.supabaseService.admin
           .from('students')
-          .select('id, department_id, campus_id, must_change_password, current_semester, full_name')
+          .select('id, department_id, campus_id, must_change_password, current_semester, full_name, profile_photo_path, departments(code, name)')
           .eq('id', user.id)
           .maybeSingle(),
         this.supabaseService.admin
@@ -131,6 +141,14 @@ export class AuthGuard implements CanActivate {
         mustChangePassword = studentRes.data.must_change_password
         currentSemester = studentRes.data.current_semester
         fullName = studentRes.data.full_name
+        const dept = (studentRes.data as any).departments
+        profilePhoto = resolveProfilePhotoState({
+          role: 'student',
+          departmentCode: Array.isArray(dept) ? dept[0]?.code : dept?.code,
+          departmentName: Array.isArray(dept) ? dept[0]?.name : dept?.name,
+          currentSemester: studentRes.data.current_semester,
+          profilePhotoPath: (studentRes.data as any).profile_photo_path,
+        })
       } else if (facultyRes.data) {
         role = facultyRes.data.role as Role
         departmentId = facultyRes.data.department_id ?? undefined
@@ -179,6 +197,7 @@ export class AuthGuard implements CanActivate {
       verifiedCampusSettings,
       full_name: fullName,
       token,
+      profile_photo: role === 'student' ? profilePhoto : { eligible: false, required: false, completed: true },
     }
 
     const rawUrl = (request.originalUrl || request.path || request.url || '') as string
@@ -201,6 +220,8 @@ export class AuthGuard implements CanActivate {
     ])
 
     const isAllowedRestrictedPath = ALLOWED_RESTRICTED_PATHS.has(normalizedPath)
+    const ALLOWED_PHOTO_ONBOARDING_PATHS = new Set(['/api/student/profile-photo'])
+    const isAllowedPhotoOnboardingPath = ALLOWED_PHOTO_ONBOARDING_PATHS.has(normalizedPath)
 
     if (authUser.must_change_password && !isAllowedRestrictedPath) {
       throw new ForbiddenException({
@@ -235,6 +256,20 @@ export class AuthGuard implements CanActivate {
           current_policy_version: CURRENT_POLICY_VERSION,
         })
       }
+    }
+
+    if (
+      authUser.role === 'student' &&
+      authUser.profile_photo?.required &&
+      !isAllowedRestrictedPath &&
+      !isAllowedPhotoOnboardingPath
+    ) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        error: 'Forbidden',
+        message: 'Profile photo setup is required before accessing portal features.',
+        profile_photo_required: true,
+      })
     }
 
     request.user = authUser

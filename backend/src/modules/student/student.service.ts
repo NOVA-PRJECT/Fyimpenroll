@@ -4,16 +4,20 @@ import {
   Injectable,
   InternalServerErrorException,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common'
 import { SupabaseService } from '../../core/database/supabase.service'
 import { AuthUser } from '../../core/auth/types'
+import { ProfilePhotoService } from './profile-photo.service'
+import { resolveProfilePhotoState } from './profile-photo-eligibility'
 
 @Injectable()
 export class StudentService {
   constructor(
     private readonly supabase: SupabaseService,
     private readonly passwords: AccountPasswordService,
+    @Optional() private readonly profilePhoto?: ProfilePhotoService,
   ) {}
 
   async getDashboardSummary(user: AuthUser) {
@@ -30,7 +34,9 @@ export class StudentService {
         current_semester,
         academic_year_joined,
         must_change_password,
-        departments (name),
+        profile_photo_path,
+        profile_photo_updated_at,
+        departments (name, code),
         campuses (name)
       `)
       .eq('id', user.userId)
@@ -161,12 +167,26 @@ export class StudentService {
       maxCredits: settings?.max_credits ?? 24,
     }
 
+    const dept = (student as any).departments
+    const departmentName = (Array.isArray(dept) ? dept[0]?.name : dept?.name) ?? 'Unknown'
+    const departmentCode = (Array.isArray(dept) ? dept[0]?.code : dept?.code) ?? ''
+    const photoState = resolveProfilePhotoState({
+      role: 'student',
+      departmentCode,
+      departmentName,
+      currentSemester: student.current_semester,
+      profilePhotoPath: (student as any).profile_photo_path,
+    })
+    const photoUrl = photoState.eligible && (student as any).profile_photo_path && this.profilePhoto
+      ? await this.profilePhoto.createSignedPhotoUrl(user.userId, (student as any).profile_photo_path)
+      : null
+
     const studentInfo = {
       id: user.userId,
       full_name: student.full_name ?? '',
       current_semester: student.current_semester ?? 1,
       academic_year_joined: student.academic_year_joined ?? '—',
-      department_name: (student.departments as any)?.name ?? 'Unknown',
+      department_name: departmentName,
       campus_name: (student.campuses as any)?.name ?? 'Unknown',
     }
 
@@ -267,6 +287,11 @@ export class StudentService {
       hasRegistration,
       allocationCompleted,
       must_change_password: student.must_change_password,
+      profile_photo: {
+        ...photoState,
+        photoUrl,
+        updatedAt: photoState.eligible ? ((student as any).profile_photo_updated_at ?? null) : null,
+      },
       enrolledCourses,
       totalRegisteredCredits,
       registrationWindow,

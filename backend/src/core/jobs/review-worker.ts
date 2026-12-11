@@ -1,6 +1,8 @@
 import { readContext } from '../cache/read-context'
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common'
 import { SupabaseService } from '../database/supabase.service'
+import { StorageCleanupService } from '../database/storage-cleanup.service'
+import { PROFILE_PHOTO_BUCKET } from '../../modules/student/profile-photo-eligibility'
 import { AllocationService } from '../../modules/allocation/allocation.service'
 import { runGenerationJob } from '../../modules/timetable/solver/job'
 import { getRedisClient } from '../../modules/timetable/solver/redisClient'
@@ -27,11 +29,16 @@ export class ReviewWorker implements OnModuleDestroy {
     await Promise.all([loop(() => this.expensiveWork()), loop(() => this.cleanupAccounts())])
   }
   async cleanupAccounts() {
+    const hasStorage = typeof (this.supabase as any)?.storage?.from === 'function'
+    const storageCleanup = hasStorage ? new StorageCleanupService(this.supabase) : null
     const { data: tasks, error } = await this.supabase.admin.rpc('claim_auth_cleanup')
     if (error) throw new Error(`Cleanup claim failed: ${error.message}`)
     await Promise.all((tasks || []).map(async task => {
       let failure: string | null = null
       try {
+        if (storageCleanup && (task.scope === 'campus' || task.scope === 'department')) {
+          await storageCleanup.deleteUserFolder(PROFILE_PHOTO_BUCKET, task.user_id, 'account_cleanup')
+        }
         const { error } = await this.supabase.admin.auth.admin.deleteUser(task.user_id)
         if (error && error.status !== 404 && error.code !== 'user_not_found') failure = error.message
       } catch (error) { failure = error instanceof Error ? error.message : 'Auth deletion failed' }
@@ -40,6 +47,9 @@ export class ReviewWorker implements OnModuleDestroy {
       })
       if (acknowledgement) this.logger.warn(`Cleanup acknowledgement failed; lease will retry: ${acknowledgement.message}`)
     }))
+    if (storageCleanup) {
+      await storageCleanup.processPendingTasks()
+    }
   }
   async expensiveWork() {
     const { data: job, error } = await this.supabase.admin.rpc('claim_review_job')
