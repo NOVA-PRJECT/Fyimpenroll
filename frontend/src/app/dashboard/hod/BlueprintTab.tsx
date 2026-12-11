@@ -15,7 +15,6 @@ import styles from './hod-dashboard.module.css'
 const RULES = [
   { value: '', label: '— Empty slot —' },
   { value: 'FIXED', label: 'FIXED — Specific DSC/DSE course from own campus' },
-  { value: 'AEC_ELECT', label: 'AEC ELECT — AEC course from all campuses' },
   { value: 'DEPT_RESTRICTED', label: 'DEPT_RESTRICTED — From specific dept (DSC/DSE)' },
   { value: 'EXCLUDE_DEPT', label: 'EXCLUDE_DEPT — Exclude specific dept (DSC/DSE)' },
   { value: 'POOL_RESTRICTED', label: 'POOL_RESTRICTED — Own department DSE courses' },
@@ -117,7 +116,7 @@ export default function BlueprintTab({ semester, onSemesterChange: setSemester }
   useDataRevision([], hasChanges)
   function getBasketCourses(slot: SlotData, pathway?: PathwayData) {
     const fixedTargets = new Set((pathway?.slots || [])
-      .filter(item => ['FIXED', 'AEC_ELECT', 'CAMPUS_FIXED'].includes(item.rule))
+      .filter(item => item.rule === 'FIXED')
       .map(item => item.target))
     return courses.filter(course => course.semester === semester && !fixedTargets.has(course.course_code) && (
       slot.rule === 'POOL_RESTRICTED'
@@ -130,7 +129,7 @@ export default function BlueprintTab({ semester, onSemesterChange: setSemester }
   function getSlotCreditRange(slot: SlotData, pathway: PathwayData): { min: number; max: number } {
     if (!slot.rule) return { min: 0, max: 0 }
 
-    if (slot.rule === 'FIXED' || slot.rule === 'AEC_ELECT' || slot.rule === 'CAMPUS_FIXED') {
+    if (slot.rule === 'FIXED') {
       const course = courses.find(c => c.course_code === slot.target)
       const cr = course ? course.credits : 0
       return { min: cr, max: cr }
@@ -539,7 +538,7 @@ export default function BlueprintTab({ semester, onSemesterChange: setSemester }
           {slot.rule && (
             <div className={styles.field} style={{ position: 'relative' }}>
               <label className={styles.label}>
-                Target {(slot.rule === 'FIXED' || slot.rule === 'AEC_ELECT' || slot.rule === 'CAMPUS_FIXED') ? '(Course Code)' :
+                Target {slot.rule === 'FIXED' ? '(Course Code)' :
                   slot.rule === 'DEPT_RESTRICTED' || slot.rule === 'EXCLUDE_DEPT' ? '(Departments)' :
                     slot.rule === 'GLOBAL_BASKET' ? '(Category)' : '(Automatic)'}
               </label>
@@ -588,7 +587,7 @@ export default function BlueprintTab({ semester, onSemesterChange: setSemester }
                     );
                   })}
                 </div>
-              ) : (slot.rule === 'FIXED' || slot.rule === 'AEC_ELECT' || slot.rule === 'CAMPUS_FIXED') ? (
+              ) : slot.rule === 'FIXED' ? (
                 <div style={{ position: 'relative' }}>
                   <input type="text" className={styles.input}
                     placeholder="Search & select course..."
@@ -639,11 +638,6 @@ export default function BlueprintTab({ semester, onSemesterChange: setSemester }
                             (c.category && c.category.toLowerCase().includes(searchStr))
 
                           if (!matchesText) return false
-
-                          // AEC_ELECT: show AEC courses from all campuses
-                          if (slot.rule === 'AEC_ELECT') {
-                            return c.category === 'AEC'
-                          }
 
                           // FIXED: show ONLY DSC/DSE courses from own campus departments
                           if (slot.rule === 'FIXED') {

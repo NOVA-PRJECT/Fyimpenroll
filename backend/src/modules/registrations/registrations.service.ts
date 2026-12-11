@@ -54,11 +54,7 @@ export class RegistrationsService {
 
     const fixedTargets: string[] = []
     slotsInfo.forEach((s) => {
-      if (
-        s.rule === SLOT_RULES.FIXED ||
-        s.rule === SLOT_RULES.AEC_ELECT ||
-        s.rule === SLOT_RULES.CAMPUS_FIXED
-      ) {
+      if (s.rule === SLOT_RULES.FIXED) {
         if (s.target) {
           const norm = normalizeCourseCode(s.target)
           fixedTargets.push(norm)
@@ -91,7 +87,7 @@ export class RegistrationsService {
       .select('id, course_code, title, department_id, semester, credits, category, seat_limit, prerequisites')
       .eq('semester', user.current_semester).order('id'))
     const resolvedSlots = slotsInfo.filter(info => requestedSlot === undefined || info.slot === requestedSlot).map(({ slot, rule, target, name }) => {
-      if ([SLOT_RULES.FIXED, SLOT_RULES.AEC_ELECT, SLOT_RULES.CAMPUS_FIXED].includes(rule as any)) {
+      if (rule === SLOT_RULES.FIXED) {
         const course = fixedCoursesMap[normalizeCourseCode(target)] || fixedCoursesMap[target?.trim()]
         return { slot, rule, name, course: course ? { ...course, department_name: deptIdToName.get(course.department_id) || 'Unknown' } : undefined }
       }
@@ -623,11 +619,7 @@ export class RegistrationsService {
     // Resolve fixed targets globally by unique course code (F14)
     const fixedTargets: string[] = []
     pathway.slots.forEach((s) => {
-      if (
-        s.rule === SLOT_RULES.FIXED ||
-        s.rule === SLOT_RULES.AEC_ELECT ||
-        s.rule === SLOT_RULES.CAMPUS_FIXED
-      ) {
+      if (s.rule === SLOT_RULES.FIXED) {
         if (s.target) {
           const norm = normalizeCourseCode(s.target)
           fixedTargets.push(norm)
@@ -666,10 +658,7 @@ export class RegistrationsService {
     pathway.slots.forEach((s, i) => {
       const slotNum = i + 1
       const slotKey = `slot_${slotNum}`
-      const isFixed =
-        s.rule === SLOT_RULES.FIXED ||
-        s.rule === SLOT_RULES.AEC_ELECT ||
-        s.rule === SLOT_RULES.CAMPUS_FIXED
+      const isFixed = s.rule === SLOT_RULES.FIXED
 
       const normTarget = normalizeCourseCode(s.target)
       const fc = fixedCoursesMap[normTarget] || fixedCoursesMap[s.target?.trim()]
@@ -1008,11 +997,7 @@ export class RegistrationsService {
         throw new NotFoundException(`Slot ${slotKey} not found in blueprint`)
       }
 
-      if (
-        targetSlot.rule === SLOT_RULES.FIXED ||
-        targetSlot.rule === SLOT_RULES.CAMPUS_FIXED ||
-        targetSlot.rule === SLOT_RULES.AEC_ELECT
-      ) {
+      if (targetSlot.rule === SLOT_RULES.FIXED) {
         return {
           success: true,
           courses: [],

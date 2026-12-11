@@ -95,6 +95,59 @@ export class ProfilePhotoService {
     return data.signedUrl
   }
 
+  /**
+   * Batch-signs valid per-student profile photo paths in a single Storage request.
+   * Never performs N+1 fallback requests; invalid paths or signing failures safely yield null.
+   */
+  async createSignedPhotoUrls(
+    entries: Array<{ userId: string; objectPath: string | null | undefined }>,
+  ): Promise<Map<string, string | null>> {
+    const result = new Map<string, string | null>()
+    const pathToUserId = new Map<string, string>()
+
+    for (const entry of entries) {
+      if (!entry?.userId) continue
+      result.set(entry.userId, null)
+      if (!entry.objectPath) continue
+      if (!isValidProfilePhotoPathForUser(entry.userId, entry.objectPath)) {
+        this.logger.warn(`Skipping invalid profile photo path for student ${entry.userId}`)
+        continue
+      }
+      pathToUserId.set(entry.objectPath, entry.userId)
+    }
+
+    const validPaths = Array.from(pathToUserId.keys())
+    if (validPaths.length === 0) return result
+
+    try {
+      const bucket = this.supabase.storage.from(PROFILE_PHOTO_BUCKET) as any
+      if (typeof bucket?.createSignedUrls !== 'function') {
+        this.logger.warn('Storage client does not support batch createSignedUrls; returning null photoUrls')
+        return result
+      }
+      const { data, error } = await bucket.createSignedUrls(
+        validPaths,
+        PROFILE_PHOTO_SIGNED_URL_TTL_SECONDS,
+      )
+      if (error || !Array.isArray(data)) {
+        this.logger.warn(`Batch signed URL generation failed: ${error?.message || 'invalid response'}`)
+        return result
+      }
+      for (const item of data) {
+        const itemPath = item?.path as string | undefined
+        const signedUrl = item?.signedUrl as string | undefined
+        const ownerId = itemPath ? pathToUserId.get(itemPath) : undefined
+        if (ownerId && signedUrl && !item?.error) {
+          result.set(ownerId, signedUrl)
+        }
+      }
+      return result
+    } catch (err) {
+      this.logger.warn(`Batch signed URL generation threw: ${err instanceof Error ? err.message : String(err)}`)
+      return result
+    }
+  }
+
   async getStatus(user: AuthUser): Promise<ProfilePhotoStatusResult> {
     if (user.role !== 'student') {
       throw new ForbiddenException('Profile photo onboarding applies only to eligible students.')

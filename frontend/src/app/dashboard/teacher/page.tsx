@@ -6,6 +6,7 @@ import { refreshDatasets } from '@/core/data-cache'
 
 import AccessibleModal from '@/components/AccessibleModal'
 import { attendanceCopySource, copiedAbsences } from '@/core/attendance-copy'
+import { getStudentInitials } from '@/core/profile-photo'
 import { apiErrorMessage } from '@/core/api-error'
 import LoadingState, { ProfilePlaceholder, LoadingIndicator } from '@/components/LoadingState'
 
@@ -40,6 +41,7 @@ interface Student {
   department: string
   department_code: string
   cap_application_number?: string
+  photoUrl?: string | null
 }
 
 interface RosterData {
@@ -257,6 +259,7 @@ export default function TeacherDashboard() {
   const [activeSlotForMarking, setActiveSlotForMarking] = useState<PeriodSlot | null>(null)
   useDataRevision([], !!activeSlotForMarking)
   const [markingRoster, setMarkingRoster] = useState<Student[]>([])
+  const [failedPhotoIds, setFailedPhotoIds] = useState<Set<string>>(new Set())
   const [loadingMarkingRoster, setLoadingMarkingRoster] = useState(false)
   const [absentStudentIds, setAbsentStudentIds] = useState<Set<string>>(new Set())
   const [submittingAttendance, setSubmittingAttendance] = useState(false)
@@ -425,6 +428,7 @@ export default function TeacherDashboard() {
     markingContext.current = context
     setActiveSlotForMarking(slot)
     setMarkingRoster([])
+    setFailedPhotoIds(new Set())
     setCopyingPractical(null)
     setCopyNotice('')
     setMarkingError('')
@@ -671,16 +675,16 @@ export default function TeacherDashboard() {
               <p className={styles.teacherNameHeader}>{teacherName || 'Course Teacher'}</p>
               <div className={styles.teacherBadges}>
                 <span className={styles.roleBadge}>Course Teacher</span>
-                <span className={styles.metaBadge}>
-                  {assignedCourses.length} Assigned {assignedCourses.length === 1 ? 'Paper' : 'Papers'}
-                </span>
                 {departmentName && (
                   <span className={styles.metaBadge} title={departmentName}>
                     {departmentName}
                   </span>
                 )}
+                <span className={`${styles.metaBadge} ${styles.desktopOnlyBadge}`}>
+                  {assignedCourses.length} Assigned {assignedCourses.length === 1 ? 'Paper' : 'Papers'}
+                </span>
                 {campusName && (
-                  <span className={styles.metaBadge} title={campusName}>
+                  <span className={`${styles.metaBadge} ${styles.desktopOnlyBadge}`} title={campusName}>
                     {campusName}
                   </span>
                 )}
@@ -1375,14 +1379,37 @@ export default function TeacherDashboard() {
                         isAbsent ? styles.studentAttendanceRowAbsent : styles.studentAttendanceRowPresent
                       }`}
                     >
-                      <div className={styles.studentInfoBlock}>
-                        <span className={styles.studentRowName}>
-                          {idx + 1}. {student.full_name}
-                        </span>
-                        <span className={styles.studentRowMeta}>
-                          {student.department_code || student.department}
-                          {student.cap_application_number ? ` • CAP: ${student.cap_application_number}` : ''}
-                        </span>
+                      <div className={styles.studentIdentityCell}>
+                        <div className={styles.studentRowAvatar}>
+                          {student.photoUrl && !failedPhotoIds.has(student.id) ? (
+                            <img
+                              src={student.photoUrl}
+                              alt={`${student.full_name} profile photo`}
+                              className={styles.studentRowAvatarImg}
+                              onError={() =>
+                                setFailedPhotoIds(prev => {
+                                  if (prev.has(student.id)) return prev
+                                  const next = new Set(prev)
+                                  next.add(student.id)
+                                  return next
+                                })
+                              }
+                            />
+                          ) : (
+                            <span className={styles.studentRowAvatarFallback} aria-hidden="true">
+                              {getStudentInitials(student.full_name)}
+                            </span>
+                          )}
+                        </div>
+                        <div className={styles.studentInfoBlock}>
+                          <span className={styles.studentRowName}>
+                            {idx + 1}. {student.full_name}
+                          </span>
+                          <span className={styles.studentRowMeta}>
+                            {student.department_code || student.department}
+                            {student.cap_application_number ? ` • CAP: ${student.cap_application_number}` : ''}
+                          </span>
+                        </div>
                       </div>
 
                       <button

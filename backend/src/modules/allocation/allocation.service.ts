@@ -235,7 +235,7 @@ export class AllocationService {
             slot: item.slot ?? idx + 1,
             rule: item.rule,
             name: item.name,
-            is_fixed: item.is_fixed ?? (item.rule === 'FIXED' || item.rule === 'CAMPUS_FIXED' || item.rule === 'AEC_ELECT'),
+            is_fixed: item.is_fixed ?? (item.rule === 'FIXED'),
             choices: Array.isArray(item.choices) ? item.choices : [],
           }))
         } else if (rawPrefs && typeof rawPrefs === 'object') {
@@ -850,7 +850,7 @@ export class AllocationService {
         for (const item of rawPrefs) {
           slotItems.push({
             slot: item.slot,
-            is_fixed: item.is_fixed ?? (item.rule === 'FIXED' || item.rule === 'CAMPUS_FIXED' || item.rule === 'AEC_ELECT'),
+            is_fixed: item.is_fixed ?? (item.rule === 'FIXED'),
             choices: item.choices || [],
           })
         }
@@ -966,7 +966,7 @@ export class AllocationService {
       const slotNumber = Number(slotKey.replace('slot_', ''))
       const definition = getStudentSlotDefinition(pathway, slotNumber, departmentId)
       if (!definition) throw new BadRequestException('The selected pathway does not define this slot')
-      if ([SLOT_RULES.FIXED, SLOT_RULES.CAMPUS_FIXED, SLOT_RULES.AEC_ELECT].includes(definition.rule)
+      if (definition.rule === SLOT_RULES.FIXED
         || registration.allocation_metadata?.[slotKey]?.allocated_by === 'fixed') {
         throw new BadRequestException('Cannot manually override a fixed slot assignment')
       }

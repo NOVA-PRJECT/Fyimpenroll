@@ -20,7 +20,10 @@ export default function DataProvider({ children }: { children: React.ReactNode }
     installed = true
   }
   useEffect(() => {
-    let active = true, pending: Promise<void> | undefined
+    let active = true
+    let pending: Promise<void> | undefined
+    let pendingReconnect = false
+    let missedReconnectWhileHidden = false
     const protectedPage = () => /^\/(dashboard|change-password)(\/|$)/.test(window.location.pathname)
     const changed = () => {
       invalidateRefreshSession()
@@ -28,36 +31,70 @@ export default function DataProvider({ children }: { children: React.ReactNode }
       // A reload also discards component-local data belonging to the old account.
       if (protectedPage()) { document.documentElement.style.visibility = 'hidden'; window.location.reload() }
     }
-    const verify = () => pending ??= (async () => {
-      if (!protectedPage()) { if (active) setReadyPath(pathname); return }
-      setChecking(true)
-      try {
-        const response = await fetch('/api/auth/session', { cache: 'no-store' })
-        if (response.status === 401) { invalidateRefreshSession(); clearDataCache(); window.location.replace('/login'); return }
-        if (!response.ok) throw new Error('Session verification unavailable')
-        const identity = await response.json()
-        if (typeof identity.dataScope !== 'string' || !identity.dataScope) throw new Error('Session scope missing')
-        if (!active) return
-        const previous = currentDataScope()
-        if (previous !== 'session' && previous !== identity.dataScope) { changed(); return }
-        bindDataScope(identity.dataScope)
-        setReadyPath(pathname); setError(false); setChecking(false)
-        await revalidateVisibleData()
-      } catch { if (active) { setError(true); setChecking(true) } }
-    })().finally(() => { pending = undefined })
-    const visible = () => { if (document.visibilityState !== 'hidden') void verify() }
+    const verify = (reason: 'initial' | 'reconnect' = 'initial'): Promise<void> => {
+      if (!protectedPage()) {
+        if (active) setReadyPath(pathname)
+        return Promise.resolve()
+      }
+      if (reason === 'reconnect') {
+        pendingReconnect = true
+      }
+      if (pending) return pending
+
+      let triggeredReconnect = false
+      const run = (async () => {
+        setChecking(true)
+        try {
+          const response = await fetch('/api/auth/session', { cache: 'no-store' })
+          if (response.status === 401) { invalidateRefreshSession(); clearDataCache(); window.location.replace('/login'); return }
+          if (!response.ok) throw new Error('Session verification unavailable')
+          const identity = await response.json()
+          if (typeof identity.dataScope !== 'string' || !identity.dataScope) throw new Error('Session scope missing')
+          if (!active) return
+          const previous = currentDataScope()
+          if (previous !== 'session' && previous !== identity.dataScope) { changed(); return }
+          bindDataScope(identity.dataScope)
+          setReadyPath(pathname); setError(false); setChecking(false)
+
+          if (reason === 'reconnect' || pendingReconnect) {
+            pendingReconnect = false
+            await revalidateVisibleData()
+          }
+        } catch {
+          if (active) { setError(true); setChecking(true) }
+        }
+      })().finally(() => {
+        triggeredReconnect = active && pendingReconnect && reason !== 'reconnect'
+        pending = undefined
+        pendingReconnect = false
+        if (triggeredReconnect) void verify('reconnect')
+      })
+      pending = run
+      return run
+    }
+    const onVisibility = () => {
+      if (document.visibilityState !== 'hidden' && missedReconnectWhileHidden) {
+        missedReconnectWhileHidden = false
+        void revalidateVisibleData()
+      }
+    }
+    const onOnline = () => {
+      if (document.visibilityState === 'hidden') {
+        missedReconnectWhileHidden = true
+        return
+      }
+      void verify('reconnect')
+    }
     const uninstall = installSessionBroadcast(changed)
     window.addEventListener('fyimp:identity-changed', changed)
-    window.addEventListener('focus', visible)
-    window.addEventListener('online', visible)
-    document.addEventListener('visibilitychange', visible)
-    const timer = setInterval(visible, 60000)
-    void verify()
+    window.addEventListener('online', onOnline)
+    document.addEventListener('visibilitychange', onVisibility)
+    void verify('initial')
     return () => {
-      active = false; clearInterval(timer); uninstall()
+      active = false; uninstall()
       window.removeEventListener('fyimp:identity-changed', changed)
-      window.removeEventListener('focus', visible); window.removeEventListener('online', visible)
-      document.removeEventListener('visibilitychange', visible)
+      window.removeEventListener('online', onOnline)
+      document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [pathname])
   return <QueryClientProvider client={dataClient}>

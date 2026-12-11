@@ -19,12 +19,14 @@ import { AuthorizationPolicy } from '../../core/auth/authorization-policy';
 import { getISTDateTime } from '../../core/utils/date-time.util';
 import { CopyPracticalDto } from './dto/copy-practical.dto';
 import { fetchAllPaginated, fetchByIdChunks } from '../../core/database/pagination.util';
+import { ProfilePhotoService } from '../student/profile-photo.service';
 
 @Injectable()
 export class PeriodAttendanceService {
   constructor(
     private readonly supabase: SupabaseService,
     private readonly auditLogger: AuditLoggerService,
+    private readonly profilePhotoService: ProfilePhotoService,
     @Optional() private readonly cache?: DataCacheService,
   ) {}
 
@@ -555,7 +557,8 @@ export class PeriodAttendanceService {
     courseId: string,
     academicYear?: string,
     campusId?: string,
-    semester?: number
+    semester?: number,
+    options?: { includePhotoPath?: boolean }
   ) {
     let query = this.supabase.admin
       .from('current_student_registrations')
@@ -589,8 +592,11 @@ export class PeriodAttendanceService {
     const studentIds = Array.from(studentIdSet);
     if (studentIds.length === 0) return [];
 
+    const selectColumns = options?.includePhotoPath
+      ? 'id, full_name, cap_application_number, current_semester, campus_id, profile_photo_path'
+      : 'id, full_name, cap_application_number, current_semester, campus_id'
     const students = await fetchByIdChunks<any>(studentIds, ids => {
-      let query = this.supabase.admin.from('students').select('id, full_name, cap_application_number, current_semester, campus_id').in('id', ids)
+      let query = this.supabase.admin.from('students').select(selectColumns).in('id', ids)
       if (campusId) query = query.eq('campus_id', campusId)
       return query.order('id')
     }, true)
@@ -608,12 +614,13 @@ export class PeriodAttendanceService {
     // 2. Class authorization (R03/R07)
     await this.assertClassDeliveryAuthority(user, resolved.entry);
 
-    // 3. Resolve current cohort roster
+    // 3. Resolve current cohort roster (with photo paths only for getSlotMarks)
     const roster = await this.getEnrolledRoster(
       resolved.entry.course_id,
       resolved.entry.academic_year,
       resolved.campusId,
-      resolved.entry.semester
+      resolved.entry.semester,
+      { includePhotoPath: true }
     );
 
     // 4. Fetch existing marks and session revision (R29)
@@ -659,6 +666,13 @@ export class PeriodAttendanceService {
         ? crypto.createHash('md5').update(`${slotId}_${resolved.attendanceDate}_${currentRev}`).digest('hex')
         : '0');
 
+    const photoUrls = await this.profilePhotoService.createSignedPhotoUrls(
+      roster.map((student) => ({
+        userId: student.id,
+        objectPath: student.profile_photo_path,
+      })),
+    );
+
     const students = roster.map((student) => {
       const mark = marksMap.get(student.id);
       return {
@@ -666,6 +680,7 @@ export class PeriodAttendanceService {
         full_name: student.full_name,
         cap_application_number: student.cap_application_number,
         status: mark ? mark.status : 'unmarked',
+        photoUrl: photoUrls.get(student.id) ?? null,
       };
     });
 

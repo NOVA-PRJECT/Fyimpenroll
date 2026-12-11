@@ -34,11 +34,14 @@ test('logout in another tab aborts an in-flight refresh and clears the private v
   await expect(page.getByText('Sign in',{exact:true})).toBeVisible()
   await expect(page.getByText('Private account A')).toHaveCount(0)
 })
-test('visible mutable data revalidates after its age limit',async({page,request})=>{
+test('visible mutable data revalidates on return or reconnect after its age limit without background polling',async({page,request})=>{
   await page.clock.install()
   await page.goto('/dashboard');await expect(page.getByTestId('private-name')).toHaveText('Private account A')
   const before=(await(await request.get('/test/counts')).json()).A
   await page.clock.fastForward(61000)
+  // No unconditional 60s timer: idle tab does not poll until return/reconnect.
+  expect((await(await request.get('/test/counts')).json()).A).toBe(before)
+  await page.evaluate(()=>window.dispatchEvent(new Event('online')))
   await expect.poll(async()=>(await(await request.get('/test/counts')).json()).A).toBeGreaterThan(before)
 })
 

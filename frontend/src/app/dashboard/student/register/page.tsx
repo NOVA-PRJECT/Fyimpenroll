@@ -487,7 +487,7 @@ export default function RegisterPage() {
       : (rankedPreferences[slotNum]?.rank1 || existingCourseId)
 
     if (!targetCourseId) {
-      return !allocationCompleted && (slot.rule === 'FIXED' || slot.rule === 'CAMPUS_FIXED') ? (slot.course || null) : null
+      return !allocationCompleted && slot.rule === 'FIXED' ? (slot.course || null) : null
     }
 
     // 1. Direct course lookup in allocatedCourses map (from backend student_registrations)
@@ -522,7 +522,7 @@ export default function RegisterPage() {
     }
 
     // 6. Fallback only if fixed slot rule
-    if (!allocationCompleted && (slot.rule === 'FIXED' || slot.rule === 'CAMPUS_FIXED')) {
+    if (!allocationCompleted && slot.rule === 'FIXED') {
       return slot.course || null
     }
 
@@ -565,8 +565,6 @@ export default function RegisterPage() {
     for (const slot of activeSlots) {
       const isFixed =
         slot.rule === 'FIXED' ||
-        slot.rule === 'CAMPUS_FIXED' ||
-        slot.rule === 'AEC_ELECT' ||
         (!!slot.course && (!slot.options || slot.options.length === 0))
 
       if (isFixed && slot.course) {
@@ -1125,8 +1123,6 @@ export default function RegisterPage() {
                 {activeSlots.map((slot) => {
                   const isFixed =
                     slot.rule === 'FIXED' ||
-                    slot.rule === 'CAMPUS_FIXED' ||
-                    slot.rule === 'AEC_ELECT' ||
                     (!!slot.course && (!slot.options || slot.options.length === 0))
                   const slotKey = `slot_${slot.slot}`
                   const existingCourseId = existingSlots[slotKey]
@@ -1136,9 +1132,7 @@ export default function RegisterPage() {
                   const isFixedSlot =
                     isFixed ||
                     slotAllocMeta?.allocated_by === 'fixed' ||
-                    slot.rule === 'FIXED' ||
-                    slot.rule === 'CAMPUS_FIXED' ||
-                    slot.rule === 'AEC_ELECT'
+                    slot.rule === 'FIXED'
 
                   // Find course metadata if allocated or fixed
                   const allocatedCourse = !allocationCompleted && isFixed ? (slot.course || getCourseForSlot(slot)) : getCourseForSlot(slot)

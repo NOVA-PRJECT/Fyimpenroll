@@ -10,8 +10,7 @@ export const queryClient = new QueryClient({
       staleTime: 60000,
       gcTime: 1800000,
       retry: false,
-      refetchInterval: 60000,
-      refetchIntervalInBackground: false,
+      refetchInterval: false,
       refetchOnReconnect: true,
       refetchOnWindowFocus: true, // Native focus is wired to AppState.
     },

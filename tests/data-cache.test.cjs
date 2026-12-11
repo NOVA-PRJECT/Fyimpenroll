@@ -200,7 +200,7 @@ test('six teacher periods require one status batch rather than four reads per pe
     maybeSingle(){queries++;return Promise.resolve({data:{id:'teacher',full_name:'Teacher'}})},
     then(resolve){queries++;return Promise.resolve({data:from?[]:table==='current_teacher_course_assignments'?entries.map(e=>({course_id:e.course_id,courses:e.courses})):entries}).then(resolve)}};return q},
     async rpc(name,args){assert.equal(name,'display_period_status');batches++;assert.equal(args.p_slots.length,6);return {data:Object.fromEntries(args.p_slots.map(s=>[s.id,{total_enrolled:20,present:18,absent:2,is_marked:true,revision:3,revision_token:'three'}]))}}}
-  const result=await new PeriodAttendanceService({admin:db},{}).getTeacherSchedule({userId:'teacher',role:'teacher',campus_id:'home',term_version:0},'2026-10-26')
+  const result=await new PeriodAttendanceService({admin:db},{},{createSignedPhotoUrls:async()=>new Map()}).getTeacherSchedule({userId:'teacher',role:'teacher',campus_id:'home',term_version:0},'2026-10-26')
   assert.equal(result.periods.length,6);assert.equal(result.periods[0].total_enrolled,20);assert.equal(result.periods[0].revision,3)
   assert.equal(batches,1);assert.equal(queries,5)
 })

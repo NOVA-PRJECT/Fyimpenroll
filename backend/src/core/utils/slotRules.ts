@@ -51,11 +51,7 @@ export function isCourseEligibleForSlot(
   if (rule === 'LEGACY_MINOR') {
     return course.department_id !== studentDepartmentId && ['DSC', 'DSE', 'DSS', 'MDC'].includes(course.category)
   }
-  if (
-    rule === SLOT_RULES.FIXED ||
-    rule === SLOT_RULES.AEC_ELECT ||
-    rule === SLOT_RULES.CAMPUS_FIXED
-  ) {
+  if (rule === SLOT_RULES.FIXED) {
     return normalizeCourseCode(course.course_code) === normalizeCourseCode(target)
   }
 
@@ -148,10 +144,7 @@ export function validatePathwaySlots(
       errors.push(`Slot ${idx + 1} (POOL_RESTRICTED) requires target POOLED`)
     }
 
-    const isFixed =
-      s.rule === SLOT_RULES.FIXED ||
-      s.rule === SLOT_RULES.AEC_ELECT ||
-      s.rule === SLOT_RULES.CAMPUS_FIXED
+    const isFixed = s.rule === SLOT_RULES.FIXED
 
     if (isFixed) {
       if (!s.target || !s.target.trim()) {

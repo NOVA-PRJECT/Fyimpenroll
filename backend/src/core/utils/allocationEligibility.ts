@@ -24,7 +24,7 @@ export function revalidateAllocationChoices(
       if (reason) skipped.push({ slot: slot.slot, ...choice, reason })
       return !reason
     })
-    const fixed = ['FIXED', 'AEC_ELECT', 'CAMPUS_FIXED'].includes(definition?.rule)
+    const fixed = definition?.rule === 'FIXED'
     return { ...slot, rule: definition?.rule, name: definition?.name || slot.name, choices,
       // An invalid fixed choice must remain unresolved, rather than count as allocated.
       is_fixed: fixed && choices.length > 0 }

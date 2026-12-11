@@ -17,6 +17,13 @@ export type ProfilePhotoValidationResult =
   | { ok: true }
   | { ok: false; error: string }
 
+export function getStudentInitials(fullName: string | null | undefined): string {
+  const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return '?'
+  if (parts.length === 1) return parts[0].charAt(0).toUpperCase()
+  return `${parts[0].charAt(0)}${parts[parts.length - 1].charAt(0)}`.toUpperCase()
+}
+
 export function validateProfilePhotoFile(file: { type?: string; size?: number; name?: string } | null | undefined): ProfilePhotoValidationResult {
   if (!file) {
     return { ok: false, error: 'Please select an image file first.' }
