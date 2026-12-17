@@ -1,32 +1,62 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { CourseNode, ParallelGroup, SlotId, SlotLookup, SlotMap, TeacherReservation } from './types';
 import { fetchAllPaginated, fetchByIdChunks } from '../../../core/database/pagination.util';
+import { recordTimingSpan } from '../../../core/cache/read-context';
 import { buildCampusPaperGroups, CAMPUS_WIDE_CATEGORIES, resolveCampusPapers } from './campus-paper-groups';
+import { buildTimetableAudience, TimetableAudience } from '../timetable-audience';
 
 /**
- * Build human-readable conflict summary in plain English for each course.
+ * Populate human-readable conflict summaries in a single student-index pass,
+ * preserving deterministic `courses` array order without O(C^2 * E) set intersections.
  */
-function buildConflictSummary(
-  courseId: string,
-  allCourses: CourseNode[],
-  courseCodeMap: Map<string, string>
-): string {
-  const conflicts: string[] = [];
-  const thisCourse = allCourses.find((c) => c.courseId === courseId);
-  if (!thisCourse) return 'No conflicts with other courses';
+export function populateConflictSummaries(
+  courses: CourseNode[],
+  courseCodeMap?: Map<string, string>,
+): void {
+  const studentCourses = new Map<string, number[]>();
+  const overlapCounts = Array.from({ length: courses.length }, () => new Map<number, number>());
 
-  for (const other of allCourses) {
-    if (other.courseId === courseId) continue;
-    const sharedCount = [...thisCourse.studentIds].filter((s) => other.studentIds.has(s)).length;
-    if (sharedCount > 0) {
-      const otherCode = courseCodeMap.get(other.courseId) ?? other.courseId;
-      conflicts.push(`${otherCode} (${sharedCount} shared students)`);
+  for (let i = 0; i < courses.length; i++) {
+    for (const studentId of courses[i].studentIds) {
+      let indices = studentCourses.get(studentId);
+      if (!indices) {
+        indices = [];
+        studentCourses.set(studentId, indices);
+      }
+      indices.push(i);
     }
   }
 
-  return conflicts.length > 0
-    ? `Conflicts with: ${conflicts.join(', ')}`
-    : 'No conflicts with other courses';
+  for (const indices of studentCourses.values()) {
+    if (indices.length < 2) continue;
+    for (let a = 0; a < indices.length; a++) {
+      const ca = indices[a];
+      const mapA = overlapCounts[ca];
+      for (let b = a + 1; b < indices.length; b++) {
+        const cb = indices[b];
+        mapA.set(cb, (mapA.get(cb) ?? 0) + 1);
+        const mapB = overlapCounts[cb];
+        mapB.set(ca, (mapB.get(ca) ?? 0) + 1);
+      }
+    }
+  }
+
+  for (let i = 0; i < courses.length; i++) {
+    const overlaps = overlapCounts[i];
+    if (overlaps.size === 0) {
+      courses[i].conflictSummary = 'No conflicts with other courses';
+      continue;
+    }
+    const sorted = [...overlaps.entries()].sort((a, b) => a[0] - b[0]);
+    const conflicts = sorted.map(([otherIdx, sharedCount]) => {
+      const other = courses[otherIdx];
+      const otherCode = courseCodeMap
+        ? (courseCodeMap.get(other.courseId) ?? other.courseId)
+        : (other.courseCode || other.courseId);
+      return `${otherCode} (${sharedCount} shared students)`;
+    });
+    courses[i].conflictSummary = `Conflicts with: ${conflicts.join(', ')}`;
+  }
 }
 
 export function validatePreflightRules(courses: CourseNode[], _semester: number): void {
@@ -151,6 +181,8 @@ export async function loadGenerationInput(
   slotMap: SlotMap;
   slotLookup: SlotLookup;
   studentDeptMap: Map<string, string>;
+  audience: TimetableAudience;
+  departments: Array<{ id: string; name: string; code: string }>;
   parallelGroups: ParallelGroup[];
   teacherReservations: TeacherReservation[];
   preflightDiagnostics: string[];
@@ -163,6 +195,7 @@ export async function loadGenerationInput(
     slotCount: number;
   };
 }> {
+  const loadStarted = performance.now();
   await onProgress?.(5, 'Reading student course registrations from database...');
 
   // Query 1: Fetch student registrations
@@ -233,13 +266,31 @@ export async function loadGenerationInput(
     throw new Error('No course selections found in student registrations for this semester.');
   }
 
-  // Query 2: Fetch student to department mapping
+  // Query 2–4: Fetch independent cohort lookup inputs concurrently once registrations are known
   const studentDeptMap = new Map<string, string>();
   const allStudentIds = Array.from(new Set(rawRegistrations.map((r: any) => r.student_id).filter(Boolean)));
+  let teacherQuery = supabase
+    .from('current_teacher_course_assignments')
+    .select('course_id, teacher_id')
+    .eq('academic_year', academicYear)
+    .eq('semester', semester);
+  if (campusId) {
+    teacherQuery = teacherQuery.eq('campus_id', campusId);
+  }
+
+  const [studentDepts, rawDepts, rawCourses, currentTeacherAssignments, slotResult] = await Promise.all([
+    allStudentIds.length > 0
+      ? fetchByIdChunks<any>(allStudentIds, ids => supabase.from('students').select('id, department_id').in('id', ids).order('id'), true)
+      : Promise.resolve([]),
+    fetchAllPaginated<any>(supabase.from('departments').select('id, name, code, campus_id').order('id')),
+    fetchByIdChunks<any>([...allCourseIds], ids => supabase.from('courses')
+      .select('id, title, course_code, department_id, theory_hours_per_week, practical_hours_per_week, category')
+      .in('id', ids).order('id'), true),
+    fetchAllPaginated<any>(teacherQuery.order('id')),
+    supabase.from('time_slots').select('id, day_of_week, period_number').order('day_of_week').order('period_number'),
+  ]);
 
   if (allStudentIds.length > 0) {
-    const studentDepts = await fetchByIdChunks<any>(allStudentIds, ids => supabase.from('students')
-      .select('id, department_id').in('id', ids).order('id'), true);
     for (const row of studentDepts) if (row.department_id) studentDeptMap.set(row.id, row.department_id);
     if (allStudentIds.some(id => !studentDeptMap.has(id))) {
       throw new Error('Some enrolled students have no current department mapping; repair the cohort before generation.');
@@ -247,13 +298,15 @@ export async function loadGenerationInput(
   }
 
   const deptCount = new Set(Array.from(studentDeptMap.values())).size;
-
-  // Query 2b: Fetch all departments for name mapping
-  const rawDepts = await fetchAllPaginated<any>(supabase.from('departments').select('id, name, code').order('id'));
   const deptNameMap = new Map<string, string>();
   for (const d of rawDepts ?? []) {
     deptNameMap.set(d.id, d.name);
   }
+  const audience = buildTimetableAudience(rawRegistrations, studentDeptMap);
+  const departments = (rawDepts ?? [])
+    .filter((d: any) => !campusId || d.campus_id === campusId)
+    .map((d: any) => ({ id: d.id, name: d.name, code: d.code }))
+    .sort((a: { name: string }, b: { name: string }) => String(a.name).localeCompare(String(b.name)));
 
   await onProgress?.(
     18,
@@ -265,23 +318,8 @@ export async function loadGenerationInput(
     }
   );
 
-  // Query 3: Fetch courses metadata
-  const rawCourses = await fetchByIdChunks<any>([...allCourseIds], ids => supabase.from('courses')
-    .select('id, title, course_code, department_id, theory_hours_per_week, practical_hours_per_week, category')
-    .in('id', ids).order('id'), true);
   if (rawCourses.length !== allCourseIds.size) throw new Error('Some registered courses are missing from the catalogue');
 
-  // Query 3b: Load teacher assignments for current cohort (F37)
-  let teacherQuery = supabase
-    .from('current_teacher_course_assignments')
-    .select('course_id, teacher_id')
-    .eq('academic_year', academicYear)
-    .eq('semester', semester);
-
-  if (campusId) {
-    teacherQuery = teacherQuery.eq('campus_id', campusId);
-  }
-  const currentTeacherAssignments = await fetchAllPaginated<any>(teacherQuery.order('id'));
   const courseTeacherMap = new Map<string, string>();
   for (const row of currentTeacherAssignments || []) {
     if (row.course_id && row.teacher_id) {
@@ -389,10 +427,10 @@ export async function loadGenerationInput(
     throw new Error('No active courses found for the registered students in this campus.');
   }
 
-  // Compute plain-English conflict summary for each CourseNode
-  for (const course of courses) {
-    course.conflictSummary = buildConflictSummary(course.courseId, courses, courseCodeMap);
-  }
+  // Compute plain-English conflict summary for each CourseNode in a single pass
+  const conflictStarted = performance.now();
+  populateConflictSummaries(courses, courseCodeMap);
+  recordTimingSpan('conflict_summary', performance.now() - conflictStarted, `courses=${courses.length}`);
 
   const crossDeptCourseCount = courses.filter((c) => c.isCrossDept).length;
   await onProgress?.(
@@ -407,12 +445,7 @@ export async function loadGenerationInput(
     }
   );
 
-  // Query 4: Fetch time slots
-  const { data: rawSlots, error: slotError } = await supabase
-    .from('time_slots')
-    .select('id, day_of_week, period_number')
-    .order('day_of_week')
-    .order('period_number');
+  const { data: rawSlots, error: slotError } = slotResult;
 
   if (slotError) {
     console.error('loadGenerationInput time_slots error:', slotError);
@@ -444,30 +477,30 @@ export async function loadGenerationInput(
 
   // F37 & R08: Load published reservations across all other semesters & campuses for current academic year
   const teacherReservations: TeacherReservation[] = [];
-  const publishedEntries = await fetchAllPaginated<any>(supabase
-    .from('current_timetable_entries')
-    .select(`
-      id,
-      academic_year,
-      semester,
-      campus_id,
-      teacher_id,
-      course_id,
-      department_id,
-      status,
-      time_slots (
-        day_of_week,
-        period_number
-      )
-    `)
-    .eq('academic_year', academicYear)
-    .eq('status', 'published').order('id'));
-
-  // Also fetch all teacher course assignments for the academic year to resolve teachers
-  const allYearTeacherAssignments = await fetchAllPaginated<any>(supabase
-    .from('current_teacher_course_assignments')
-    .select('course_id, campus_id, semester, teacher_id')
-    .eq('academic_year', academicYear).order('id'));
+  const [publishedEntries, allYearTeacherAssignments] = await Promise.all([
+    fetchAllPaginated<any>(supabase
+      .from('current_timetable_entries')
+      .select(`
+        id,
+        academic_year,
+        semester,
+        campus_id,
+        teacher_id,
+        course_id,
+        department_id,
+        status,
+        time_slots (
+          day_of_week,
+          period_number
+        )
+      `)
+      .eq('academic_year', academicYear)
+      .eq('status', 'published').order('id')),
+    fetchAllPaginated<any>(supabase
+      .from('current_teacher_course_assignments')
+      .select('course_id, campus_id, semester, teacher_id')
+      .eq('academic_year', academicYear).order('id')),
+  ]);
 
   const teacherByCourseTerm = new Map<string, string>();
   for (const tca of allYearTeacherAssignments || []) {
@@ -534,12 +567,15 @@ export async function loadGenerationInput(
     `Verified ${slotCount} weekly time slots & detected ${parallelGroups.length} parallel group(s). Ready for solver...`,
     stats
   );
+  recordTimingSpan('solver_load', performance.now() - loadStarted, `courses=${courses.length}`);
 
   return {
     courses,
     slotMap,
     slotLookup,
     studentDeptMap,
+    audience,
+    departments,
     parallelGroups,
     teacherReservations,
     preflightDiagnostics,

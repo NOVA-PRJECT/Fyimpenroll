@@ -15,4 +15,5 @@
 \ir ../changes/review_workflow_fixes.sql
 \ir ../changes/review_readiness.sql
 \ir ../migrations/20261208000000_student_profile_photos.sql
+\ir ../migrations/20261217000000_auth_users_delete_behavior.sql
 SELECT public.production_readiness();

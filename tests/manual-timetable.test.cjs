@@ -274,3 +274,61 @@ test('service preview/save/publication revalidate current inputs and require exp
     await assert.rejects(service.save({ ...request, revision: saved.revision }, user), /Published timetables/)
   } finally { loader.loadGenerationInput = originalLoader; audience.loadTimetableAudience = originalAudience }
 })
+
+test('populateConflictSummaries produces deterministic pairwise counts in a single pass', () => {
+  const { populateConflictSummaries } = require('../backend/dist/modules/timetable/solver/loader.js')
+  const courses = [
+    course('c1', { courseCode: 'CS101', studentIds: new Set(['s1', 's2', 's3']) }),
+    course('c2', { courseCode: 'CS102', studentIds: new Set(['s2', 's3', 's4']) }),
+    course('c3', { courseCode: 'CS103', studentIds: new Set(['s1']) }),
+    course('c4', { courseCode: 'CS104', studentIds: new Set(['s9']) }),
+  ]
+  populateConflictSummaries(courses)
+  assert.equal(courses[0].conflictSummary, 'Conflicts with: CS102 (2 shared students), CS103 (1 shared students)')
+  assert.equal(courses[1].conflictSummary, 'Conflicts with: CS101 (2 shared students)')
+  assert.equal(courses[2].conflictSummary, 'Conflicts with: CS101 (1 shared students)')
+  assert.equal(courses[3].conflictSummary, 'No conflicts with other courses')
+})
+
+test('ManualTimetableService.get reuses audience and departments from loadGenerationInput without redundant DB queries', async () => {
+  const loader = require('../backend/dist/modules/timetable/solver/loader.js')
+  const audience = require('../backend/dist/modules/timetable/timetable-audience.js')
+  const { ManualTimetableService } = require('../backend/dist/modules/timetable/manual-timetable.service.js')
+  const ids = await fixture()
+  const originalLoader = loader.loadGenerationInput, originalAudience = audience.loadTimetableAudience
+  let audienceCalls = 0, deptTableReads = 0
+  loader.loadGenerationInput = async () => ({
+    courses: ids.courses,
+    slotMap: slots,
+    parallelGroups: [],
+    teacherReservations: [],
+    audience: {
+      courseDepartments: new Map(ids.courses.map(c => [c.courseId, [ids.dept]])),
+      departmentCounts: new Map([[ids.dept, 1]]),
+    },
+    departments: [{ id: ids.dept, name: 'Manual Dept', code: 'MD' }],
+  })
+  audience.loadTimetableAudience = async () => { audienceCalls++; throw new Error('Must not re-query audience') }
+  const admin = {
+    async rpc(name, p) {
+      const result = await db.query('SELECT public.timetable_manual_context($1,$2,$3,$4,$5) value',
+        [p.p_campus_id, p.p_academic_year, p.p_semester, p.p_actor_id, p.p_expected_term])
+      return { data: result.rows[0].value, error: null }
+    },
+    from(table) {
+      if (table === 'departments') deptTableReads++
+      assert.equal(table, 'faculty')
+      return { select() { return this }, in() { return this }, order() {
+        return Promise.resolve({ data: [{ id: ids.teacher, full_name: 'HOD Assigned Teacher' }], error: null })
+      } }
+    },
+  }
+  try {
+    const service = new ManualTimetableService({ admin })
+    const result = await service.get('2026-27', 1, { role: 'campus_director', userId: ids.director, campus_id: ids.campus, term_version: 0 })
+    assert.equal(audienceCalls, 0)
+    assert.equal(deptTableReads, 0)
+    assert.equal(result.departments.length, 1)
+    assert.equal(result.courses[0].teacherName, 'HOD Assigned Teacher')
+  } finally { loader.loadGenerationInput = originalLoader; audience.loadTimetableAudience = originalAudience }
+})

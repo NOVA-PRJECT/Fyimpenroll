@@ -176,3 +176,60 @@ test('dependency-based manual context returns fresh save revisions and preserves
   assert.equal((await context()).published,true)
   await assert.rejects(commit((await context()).revision,false),/Published timetables/)
 })
+test('deleting auth.users cascades profile tables while preserving historical schedule, attendance and teaching assignments',async()=>{
+  const f=await fixture(db,16)
+  await db.query("INSERT INTO public.consent_records(user_id,policy_version) VALUES($1,'v1'),($2,'v1'),($3,'v1'),($4,'v1')",[f.admin,f.director,f.teacher,f.students[0]])
+  await db.query(`INSERT INTO public.timetable_entries(id,campus_id,academic_year,semester,course_id,department_id,time_slot_id,teacher_id,generated_by,status,session_type,is_lab_block)
+    SELECT $1,$2,'2026-27',1,$3,$4,id,$5,$6,'published','theory',false FROM public.time_slots WHERE day_of_week=1 AND period_number=1`,
+    [f.entry,f.campus,f.course,f.dept,f.teacher,f.director])
+  await db.query('SELECT public.promote_campus_students_atomic($1,$2,0)',[f.campus,f.director])
+
+  await assert.rejects(
+    db.query("INSERT INTO public.teacher_course_assignments(teacher_id,course_id,campus_id,academic_year,semester) VALUES(NULL,$1,$2,'2026-27',1)",[f.course,f.campus]),
+    error=>error.code==='23502',
+  )
+  await assert.rejects(db.query('UPDATE public.timetable_entries SET teacher_id=NULL WHERE id=$1',[f.entry]),/Concluded-term/)
+  await assert.rejects(
+    db.query('UPDATE public.teacher_course_assignments SET teacher_id=NULL WHERE teacher_id=$1',[f.teacher]),
+    error=>error.code==='23502',
+  )
+
+  await db.query('DELETE FROM auth.users WHERE id=$1',[f.admin])
+  assert.equal((await db.query('SELECT count(*)::int n FROM public.admins WHERE id=$1',[f.admin])).rows[0].n,0)
+  assert.equal((await db.query('SELECT count(*)::int n FROM public.consent_records WHERE user_id=$1',[f.admin])).rows[0].n,0)
+
+  await db.query('DELETE FROM auth.users WHERE id=$1',[f.director])
+  assert.equal((await db.query('SELECT count(*)::int n FROM public.faculty WHERE id=$1',[f.director])).rows[0].n,0)
+  assert.equal((await db.query('SELECT count(*)::int n FROM public.consent_records WHERE user_id=$1',[f.director])).rows[0].n,0)
+  assert.equal((await db.query('SELECT generated_by FROM public.timetable_entries WHERE id=$1',[f.entry])).rows[0].generated_by,null)
+
+  await db.query('DELETE FROM auth.users WHERE id=$1',[f.teacher])
+  assert.equal((await db.query('SELECT count(*)::int n FROM public.faculty WHERE id=$1',[f.teacher])).rows[0].n,0)
+  assert.equal((await db.query('SELECT count(*)::int n FROM public.consent_records WHERE user_id=$1',[f.teacher])).rows[0].n,0)
+  const concludedAssignment=(await db.query('SELECT teacher_id,assigned_by FROM public.teacher_course_assignments WHERE campus_id=$1 AND course_id=$2',[f.campus,f.course])).rows
+  assert.equal(concludedAssignment.length,1)
+  assert.equal(concludedAssignment[0].teacher_id,null)
+  const concludedEntry=(await db.query('SELECT teacher_id,generated_by,status FROM public.timetable_entries WHERE id=$1',[f.entry])).rows
+  assert.equal(concludedEntry.length,1)
+  assert.equal(concludedEntry[0].teacher_id,null)
+  assert.equal(concludedEntry[0].generated_by,null)
+  assert.equal(concludedEntry[0].status,'published')
+  await assert.rejects(db.query("UPDATE public.timetable_entries SET status='draft' WHERE id=$1",[f.entry]),/Concluded-term/)
+
+  const f2=await fixture(db,17)
+  await f2.publish()
+  await f2.submit()
+  await db.query("INSERT INTO public.consent_records(user_id,policy_version) VALUES($1,'v1'),($2,'v1')",[f2.teacher,f2.students[0]])
+  await db.query('DELETE FROM auth.users WHERE id=$1',[f2.teacher])
+  assert.equal((await db.query('SELECT count(*)::int n FROM public.faculty WHERE id=$1',[f2.teacher])).rows[0].n,0)
+  assert.equal((await db.query('SELECT count(*)::int n FROM public.consent_records WHERE user_id=$1',[f2.teacher])).rows[0].n,0)
+  assert.equal((await db.query('SELECT teacher_id FROM public.current_teacher_course_assignments WHERE campus_id=$1 AND course_id=$2',[f2.campus,f2.course])).rows[0].teacher_id,null)
+  assert.equal((await db.query('SELECT teacher_id FROM public.current_timetable_entries WHERE id=$1',[f2.entry])).rows[0].teacher_id,null)
+  assert.equal((await db.query('SELECT marked_by FROM public.period_attendance_sessions WHERE timetable_slot_id=$1',[f2.entry])).rows[0].marked_by,null)
+
+  await db.query('DELETE FROM auth.users WHERE id=$1',[f2.students[0]])
+  assert.equal((await db.query('SELECT count(*)::int n FROM public.students WHERE id=$1',[f2.students[0]])).rows[0].n,0)
+  assert.equal((await db.query('SELECT count(*)::int n FROM public.consent_records WHERE user_id=$1',[f2.students[0]])).rows[0].n,0)
+  assert.equal((await db.query('SELECT count(*)::int n FROM public.student_registrations WHERE student_id=$1',[f2.students[0]])).rows[0].n,0)
+  assert.equal((await db.query('SELECT count(*)::int n FROM public.period_attendance WHERE student_id=$1',[f2.students[0]])).rows[0].n,0)
+})

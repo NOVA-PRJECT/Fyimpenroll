@@ -43,21 +43,28 @@ function runDataProviderHarness({ pathname = '/dashboard/student', initialScope 
     replace: replaceSpy || (() => {}),
   }
 
+  let currentPathname = pathname
   let currentScope = initialScope
   let effectCleanup = null
   const stateValues = []
   let hookIdx = 0
   let intervalCalls = 0
   let broadcastCb = null
+  let lastEffectDeps = null
 
   const ReactMock = {
     useState: (init) => {
       const idx = hookIdx++
       if (!(idx in stateValues)) stateValues[idx] = init
-      return [stateValues[idx], (v) => { stateValues[idx] = v }]
+      return [stateValues[idx], (v) => { stateValues[idx] = typeof v === 'function' ? v(stateValues[idx]) : v }]
     },
-    useEffect: (fn) => {
-      effectCleanup = fn()
+    useEffect: (fn, deps) => {
+      const changedDeps = !lastEffectDeps || !deps || deps.length !== lastEffectDeps.length || deps.some((d, i) => d !== lastEffectDeps[i])
+      if (changedDeps) {
+        effectCleanup?.()
+        lastEffectDeps = deps
+        effectCleanup = fn()
+      }
     },
   }
 
@@ -76,7 +83,7 @@ function runDataProviderHarness({ pathname = '/dashboard/student', initialScope 
     require: (id) => {
       if (id === 'react') return ReactMock
       if (id === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) }
-      if (id === 'next/navigation') return { usePathname: () => pathname }
+      if (id === 'next/navigation') return { usePathname: () => currentPathname }
       if (id === '@tanstack/react-query') return { QueryClientProvider: ({ children }) => children }
       if (id === '@/core/data-cache') {
         return {
@@ -106,13 +113,25 @@ function runDataProviderHarness({ pathname = '/dashboard/student', initialScope 
 
   vm.runInNewContext(compiled, ctx, { filename })
   const DataProvider = ctx.module.exports.default
-  DataProvider({ children: null })
+  let tree = DataProvider({ children: 'child-content' })
 
   return {
     windowTarget,
     docTarget,
     getIntervalCalls: () => intervalCalls,
     triggerBroadcast: () => broadcastCb?.(),
+    render: (nextPathname = currentPathname) => {
+      currentPathname = nextPathname
+      windowTarget.location.pathname = nextPathname
+      hookIdx = 0
+      tree = DataProvider({ children: 'child-content' })
+      return tree
+    },
+    clearSession: () => {
+      currentScope = 'session'
+      windowTarget.dispatchEvent(new Event('fyimp:session-cleared'))
+    },
+    isChildrenRendered: () => JSON.stringify(tree).includes('child-content'),
     cleanup: () => effectCleanup?.(),
   }
 }
@@ -185,6 +204,47 @@ test('DataProvider removes 60s and focus/visibility polling while preserving ini
   harness.windowTarget.dispatchEvent(new Event('online'))
   await new Promise(r => setTimeout(r, 20))
   assert.equal(replaceUrl, '/login')
+
+  harness.cleanup()
+})
+
+test('DataProvider avoids redundant /api/auth/session calls on protected navigation while re-verifying after session clear', async () => {
+  let fetchCount = 0
+  let currentIdentity = 'user-A'
+  const harness = runDataProviderHarness({
+    pathname: '/dashboard/student',
+    fetchImpl: async () => {
+      fetchCount++
+      return new Response(JSON.stringify({ dataScope: currentIdentity }), { status: 200 })
+    },
+  })
+
+  // Before initial session verification finishes, protected children are withheld
+  assert.equal(harness.isChildrenRendered(), false)
+  await new Promise(r => setTimeout(r, 20))
+  assert.equal(fetchCount, 1)
+  harness.render('/dashboard/student')
+  assert.equal(harness.isChildrenRendered(), true)
+
+  // Client-side navigation across protected routes skips /api/auth/session and renders immediately
+  harness.render('/dashboard/student/courses')
+  assert.equal(harness.isChildrenRendered(), true)
+  harness.render('/dashboard/student/timetable')
+  assert.equal(harness.isChildrenRendered(), true)
+  await new Promise(r => setTimeout(r, 20))
+  assert.equal(fetchCount, 1, 'protected route navigation must not re-fetch /api/auth/session')
+
+  // After logout / session clear, re-entering a protected route verifies the new session
+  harness.clearSession()
+  currentIdentity = 'user-B'
+  harness.render('/login')
+  assert.equal(harness.isChildrenRendered(), true, 'public routes render without waiting on session')
+  harness.render('/dashboard/hod')
+  assert.equal(harness.isChildrenRendered(), false, 'must wait for new session verification after session clear')
+  await new Promise(r => setTimeout(r, 20))
+  assert.equal(fetchCount, 2)
+  harness.render('/dashboard/hod')
+  assert.equal(harness.isChildrenRendered(), true)
 
   harness.cleanup()
 })

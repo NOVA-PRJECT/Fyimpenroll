@@ -58,7 +58,7 @@ export class StudentPortalService {
         .eq('academic_year', context.academicYear).eq('term_version', context.termVersion).eq('semester', context.semester).order('id')),
     ])
     if (courseResult.error) throw new InternalServerErrorException('Unable to load enrolled courses.')
-    const faculty = await fetchByIdChunks<{ id: string; full_name: string }>(assignments.map(a => a.teacher_id), ids =>
+    const faculty = await fetchByIdChunks<{ id: string; full_name: string }>(assignments.map(a => a.teacher_id).filter(Boolean), ids =>
       this.supabase.admin.from('faculty').select('id, full_name').in('id', ids).order('id'), true)
     const facultyNames = new Map(faculty.map(teacher => [teacher.id, teacher.full_name]))
     return (courseResult.data || []).map(course => ({

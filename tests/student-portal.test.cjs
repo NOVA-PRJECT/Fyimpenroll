@@ -2,6 +2,7 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 require('reflect-metadata')
 const { StudentPortalService } = require('../backend/dist/modules/student/student-portal.service')
+const { AssignmentsService } = require('../backend/dist/modules/assignments/assignments.service')
 const { mutateTeacherAssignments } = require('../backend/dist/core/database/teacher-mutations')
 
 function database() {
@@ -64,4 +65,42 @@ test('course details expose ordered points and retain the mobile display string 
   assert.deepEqual(course.prerequisite_points, ['Know C.', 'Understand algorithms.'])
   assert.equal(course.prerequisites, 'Know C.; Understand algorithms.')
   assert.equal(db.selections.some(item => item.table === 'course_prerequisite_rules'), false)
+})
+
+test('student courses and HOD assignments skip null teacher_id values from deleted teacher accounts', async () => {
+  const db = database()
+  const facultyQueries = []
+  const origFrom = db.admin.from.bind(db.admin)
+  db.admin.from = table => {
+    const q = origFrom(table)
+    const origIn = q.in.bind(q)
+    q.in = (key, values) => {
+      if (table === 'faculty' && key === 'id') facultyQueries.push(values)
+      return origIn(key, values)
+    }
+    return q
+  }
+  db.rows.teacher_course_assignments = [
+    { id: 'cleared', course_id: 'course', teacher_id: null, campus_id: 'campus', semester: 1, academic_year: '2026-27' },
+  ]
+  const onlyCleared = await new StudentPortalService(db, {}, {}).courses({ userId: 'student' })
+  assert.equal(onlyCleared[0].faculty_name, null)
+  assert.deepEqual(facultyQueries, [])
+
+  db.rows.teacher_course_assignments.push(
+    { id: 'valid', course_id: 'course', teacher_id: 'teacher', campus_id: 'campus', semester: 1, academic_year: '2026-27' },
+  )
+  const withActiveCoTeacher = await new StudentPortalService(db, {}, {}).courses({ userId: 'student' })
+  assert.equal(withActiveCoTeacher[0].faculty_name, 'Assigned Teacher')
+  assert.deepEqual(facultyQueries, [['teacher']])
+
+  db.rows.current_teacher_course_assignments = [
+    { id: 'cleared', course_id: 'course', teacher_id: null, campus_id: 'campus', academic_year: '2026-27', semester: 1, assigned_at: '2026-01-01', assigned_by: null },
+  ]
+  db.rows.courses[0].department_id = 'dept'
+  db.rows.faculty = [{ id: 'other', full_name: 'Other Teacher', email: 'o@test.invalid', role: 'teacher', department_id: 'dept' }]
+  const hodCourses = await new AssignmentsService(db, {}).getCoursesAndAssignments({ department_id: 'dept' })
+  assert.equal(hodCourses.courses[0].assignments.length, 0)
+  assert.equal(hodCourses.courses[0].is_assigned, false)
+  assert.deepEqual(facultyQueries, [['teacher']])
 })

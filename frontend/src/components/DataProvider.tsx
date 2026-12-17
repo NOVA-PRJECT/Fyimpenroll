@@ -7,9 +7,11 @@ import { installGlobalFetchInterceptor, invalidateRefreshSession, registerDataTr
 import { installSessionBroadcast } from '@/core/security/session-identity'
 let installed = false
 
+const isProtectedPath = (path: string) => /^\/(dashboard|change-password)(\/|$)/.test(path)
+
 export default function DataProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
-  const [readyPath, setReadyPath] = useState<string | null>(null)
+  const [verifiedScope, setVerifiedScope] = useState<string | null>(null)
   const [checking, setChecking] = useState(false)
   const [error, setError] = useState(false)
   // Install before children mount; their first effects must use the same transport.
@@ -24,16 +26,23 @@ export default function DataProvider({ children }: { children: React.ReactNode }
     let pending: Promise<void> | undefined
     let pendingReconnect = false
     let missedReconnectWhileHidden = false
-    const protectedPage = () => /^\/(dashboard|change-password)(\/|$)/.test(window.location.pathname)
+    const protectedPage = () => isProtectedPath(window.location.pathname)
+    const resetVerified = () => {
+      if (!active) return
+      setVerifiedScope(null)
+      setError(false)
+      setChecking(false)
+    }
     const changed = () => {
       invalidateRefreshSession()
       clearDataCache()
+      if (active) setVerifiedScope(null)
       // A reload also discards component-local data belonging to the old account.
       if (protectedPage()) { document.documentElement.style.visibility = 'hidden'; window.location.reload() }
     }
     const verify = (reason: 'initial' | 'reconnect' = 'initial'): Promise<void> => {
       if (!protectedPage()) {
-        if (active) setReadyPath(pathname)
+        if (active && currentDataScope() === 'session') setVerifiedScope(null)
         return Promise.resolve()
       }
       if (reason === 'reconnect') {
@@ -46,7 +55,13 @@ export default function DataProvider({ children }: { children: React.ReactNode }
         setChecking(true)
         try {
           const response = await fetch('/api/auth/session', { cache: 'no-store' })
-          if (response.status === 401) { invalidateRefreshSession(); clearDataCache(); window.location.replace('/login'); return }
+          if (response.status === 401) {
+            invalidateRefreshSession()
+            clearDataCache()
+            if (active) setVerifiedScope(null)
+            window.location.replace('/login')
+            return
+          }
           if (!response.ok) throw new Error('Session verification unavailable')
           const identity = await response.json()
           if (typeof identity.dataScope !== 'string' || !identity.dataScope) throw new Error('Session scope missing')
@@ -54,7 +69,7 @@ export default function DataProvider({ children }: { children: React.ReactNode }
           const previous = currentDataScope()
           if (previous !== 'session' && previous !== identity.dataScope) { changed(); return }
           bindDataScope(identity.dataScope)
-          setReadyPath(pathname); setError(false); setChecking(false)
+          setVerifiedScope(identity.dataScope); setError(false); setChecking(false)
 
           if (reason === 'reconnect' || pendingReconnect) {
             pendingReconnect = false
@@ -87,18 +102,28 @@ export default function DataProvider({ children }: { children: React.ReactNode }
     }
     const uninstall = installSessionBroadcast(changed)
     window.addEventListener('fyimp:identity-changed', changed)
+    window.addEventListener('fyimp:session-cleared', resetVerified)
+    window.addEventListener('fyimp:account-transition', resetVerified)
     window.addEventListener('online', onOnline)
     document.addEventListener('visibilitychange', onVisibility)
-    void verify('initial')
+    if (!protectedPage()) {
+      if (currentDataScope() === 'session') setVerifiedScope(null)
+    } else if (currentDataScope() === 'session') {
+      void verify('initial')
+    }
     return () => {
       active = false; uninstall()
       window.removeEventListener('fyimp:identity-changed', changed)
+      window.removeEventListener('fyimp:session-cleared', resetVerified)
+      window.removeEventListener('fyimp:account-transition', resetVerified)
       window.removeEventListener('online', onOnline)
       document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [pathname])
+  const isProtected = isProtectedPath(pathname)
+  const isVerified = verifiedScope !== null && currentDataScope() !== 'session' && currentDataScope() === verifiedScope
   return <QueryClientProvider client={dataClient}>
     {error && <p role="alert">Could not verify your session. Reconnect or reload to continue.</p>}
-    {readyPath === pathname && <div style={checking ? { visibility: 'hidden' } : undefined} inert={checking || undefined} aria-hidden={checking || undefined}>{children}</div>}
+    {(!isProtected || isVerified) && <div style={checking ? { visibility: 'hidden' } : undefined} inert={checking || undefined} aria-hidden={checking || undefined}>{children}</div>}
   </QueryClientProvider>
 }

@@ -15,7 +15,12 @@ export function databaseFetch(native: typeof fetch, cache?: DataCacheService): t
         headers.set('x-fyimp-actor', context.actorId)
         options = { ...init, headers }
       }
+      const started = performance.now()
       const response = await native(input, options)
+      if (rest && context?.metrics) {
+        context.metrics.dbQueries += 1
+        context.metrics.dbMs += performance.now() - started
+      }
       const result = { body: await response.text(), status: response.status, headers: [...response.headers.entries()] as [string, string][] }
       if (!response.ok) throw new UncachedResponse(result)
       return result

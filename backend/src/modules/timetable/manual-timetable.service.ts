@@ -10,6 +10,7 @@ import { loadTimetableAudience } from './timetable-audience';
 import { z } from 'zod';
 import { RuleDefinition } from './solver/types';
 import { fetchByIdChunks } from '../../core/database/pagination.util';
+import { recordTimingSpan } from '../../core/cache/read-context';
 
 @Injectable()
 export class ManualTimetableService {
@@ -53,23 +54,38 @@ export class ManualTimetableService {
   }
 
   async get(academicYear: string, semester: number, user: AuthUser) {
+    const loadStarted = performance.now();
     const { context, input, rules, entries, manual } = await this.load(academicYear, semester, user);
-    const audience = await loadTimetableAudience(this.supabase.admin, user.campus_id!, academicYear, semester);
-    const { data: departments, error } = await this.supabase.admin.from('departments').select('id,name,code')
-      .eq('campus_id', user.campus_id).order('name');
-    if (error) this.databaseError(error);
-    const teachers = await fetchByIdChunks<{ id: string; full_name: string }>(
-      [...new Set(input.courses.map(course => course.teacherId).filter((id): id is string => !!id))],
-      ids => this.supabase.admin.from('faculty').select('id,full_name').in('id', ids).order('id'), true);
+    recordTimingSpan('manual_load', performance.now() - loadStarted);
+    const teacherIds = [...new Set(input.courses.map(course => course.teacherId).filter((id): id is string => !!id))];
+    const [audience, departments, teachers] = await Promise.all([
+      input.audience
+        ? Promise.resolve(input.audience)
+        : loadTimetableAudience(this.supabase.admin, user.campus_id!, academicYear, semester),
+      input.departments
+        ? Promise.resolve(input.departments)
+        : this.supabase.admin.from('departments').select('id,name,code')
+            .eq('campus_id', user.campus_id).order('name')
+            .then(({ data, error }) => {
+              if (error) this.databaseError(error);
+              return data || [];
+            }),
+      fetchByIdChunks<{ id: string; full_name: string }>(
+        teacherIds,
+        ids => this.supabase.admin.from('faculty').select('id,full_name').in('id', ids).order('id'), true),
+    ]);
+    const validateStarted = performance.now();
+    const report = validateManualEntries(entries, input.courses, input.slotMap, input.parallelGroups,
+      input.teacherReservations, semester, rules);
+    recordTimingSpan('manual_validate', performance.now() - validateStarted);
     return { revision: context.revision, entries, rules, published: context.published,
       saved: !!manual, mode: manual?.mode ?? 'follow_rules', reason: manual?.reason ?? '',
       courses: input.courses.map(({ studentIds: _students, conflictSummary: _conflicts, ...course }) => ({ ...course,
         teacherName: teachers.find(teacher => teacher.id === course.teacherId)?.full_name ?? null,
         enrolledDepartmentIds: audience.courseDepartments.get(course.courseId) || [] })),
-      departments: (departments || []).filter(department => audience.departmentCounts.has(department.id)),
+      departments: departments.filter(department => audience.departmentCounts.has(department.id)),
       parallelGroups: input.parallelGroups,
-      report: validateManualEntries(entries, input.courses, input.slotMap, input.parallelGroups,
-        input.teacherReservations, semester, rules) };
+      report };
   }
 
   private async candidate(request: ManualTimetableRequest, user: AuthUser) {

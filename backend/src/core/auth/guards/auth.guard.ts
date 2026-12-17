@@ -19,6 +19,7 @@ export class AuthGuard implements CanActivate {
   constructor(private readonly supabaseService: SupabaseService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
+    const authStarted = performance.now()
     const request = context.switchToHttp().getRequest()
     if (request.cookies?.session_ended) throw new UnauthorizedException('Session has been signed out')
     const token = this.extractToken(request)
@@ -273,6 +274,7 @@ export class AuthGuard implements CanActivate {
       })
     }
 
+    request._authGuardMs = performance.now() - authStarted
     request.user = authUser
     return true
   }

@@ -3,7 +3,7 @@ import * as ExcelJS from 'exceljs'
 import * as Papa from 'papaparse'
 import { SupabaseService } from '../../core/database/supabase.service'
 import { AuthUser } from '../../core/auth/types'
-import { fetchAllPaginated, fetchByIdChunks } from '../../core/database/pagination.util'
+import { fetchAllPaginated, fetchByIdChunks, mapWithConcurrency } from '../../core/database/pagination.util'
 import { CreditLedgerService } from './credit-ledger.service'
 import { registrationCompletion, registrationSlots } from './enrollment-reporting'
 
@@ -69,17 +69,23 @@ export class ExportService {
       if (!cohorts.has(key)) cohorts.set(key,[])
       cohorts.get(key)!.push(d)
     }
-    const rows = new Map<string,any>()
+    const tasks: Array<{ d: any; slice: string[] }> = []
     for (const assignments of cohorts.values()) {
       const d = assignments[0], courseIds: string[] = [...new Set<string>(assignments.map(a=>a.course_id))]
       // Eight courses produce at most 64 UUID predicates, keeping API URLs bounded.
       for (let offset=0;offset<courseIds.length;offset+=8) {
-        const predicates = courseIds.slice(offset,offset+8).flatMap(id=>Array.from({length:8},(_,i)=>'slot_'+(i+1)+'_course_id.eq.'+id))
-        const page = await this.all(buildQuery().eq('students.campus_id',d.campus_id).eq('academic_year',d.academic_year)
-          .eq('semester',d.semester).eq('term_version',d.term_version).or(predicates.join(',')))
-        for (const row of page) rows.set(row.id || [row.student_id,row.academic_year,row.semester].join('|'),row)
-        if (rows.size>20000) throw new BadRequestException('Export exceeds the row limit. Select a narrower term or class.')
+        tasks.push({ d, slice: courseIds.slice(offset, offset + 8) })
       }
+    }
+    const pages = await mapWithConcurrency(tasks, 4, async ({ d, slice }) => {
+      const predicates = slice.flatMap(id => Array.from({length:8}, (_, i) => 'slot_' + (i+1) + '_course_id.eq.' + id))
+      return this.all(buildQuery().eq('students.campus_id', d.campus_id).eq('academic_year', d.academic_year)
+        .eq('semester', d.semester).eq('term_version', d.term_version).or(predicates.join(',')))
+    })
+    const rows = new Map<string,any>()
+    for (const page of pages) {
+      for (const row of page) rows.set(row.id || [row.student_id,row.academic_year,row.semester].join('|'),row)
+      if (rows.size>20000) throw new BadRequestException('Export exceeds the row limit. Select a narrower term or class.')
     }
     const keys = new Set(deliveries.map(d=>[d.course_id,d.campus_id,d.academic_year,d.semester,d.term_version].join('|')))
     return [...rows.values()].map(r => {
@@ -96,8 +102,7 @@ export class ExportService {
     return registrationCompletion(reg,blueprints.find(b=>b.department_id===reg.students?.department_id && b.semester===reg.semester)?.pathways || [])
   }
   async exportFinalRegistrations(query: Query, user: AuthUser) {
-    const regs = await this.registrations(query,user)
-    const blueprints = await this.completionData()
+    const [regs, blueprints] = await Promise.all([this.registrations(query, user), this.completionData()])
     const ids = [...new Set(regs.flatMap(r=>registrationSlots(r).map(s=>s.courseId)))]
     const courses = await fetchByIdChunks<any>(ids, chunk => this.supabase.admin.from('courses').select('id,title,course_code,credits').in('id',chunk).order('id'), true)
     const map = new Map(courses.map(c=>[c.id,c]))
@@ -124,7 +129,7 @@ export class ExportService {
   }
   async exportUnresolvedAllocations(query: Query,user: AuthUser) {
     this.assertRole(user,['hod','campus_director','superadmin'])
-    const regs=await this.registrations(query,user), blueprints=await this.completionData()
+    const [regs, blueprints] = await Promise.all([this.registrations(query, user), this.completionData()])
     const rows=regs.flatMap(r=>{
       const c=this.completion(r,blueprints)
       return c.state==='Allocated'?[]:[{'Academic Year':r.academic_year,'Semester':r.semester,'Campus':r.students?.campuses?.name,
@@ -136,11 +141,14 @@ export class ExportService {
   }
   async exportCampusClassRoster(query: Query,user: AuthUser) {
     if(!query.course_id) throw new NotFoundException('Course ID required')
-    const regs=await this.registrations(query,user,true)
-    const {data:course,error}=await this.supabase.admin.from('courses').select('id,course_code,title').eq('id',query.course_id).single()
+    const [regs, { data: course, error }, deliveries] = await Promise.all([
+      this.registrations(query, user, true),
+      this.supabase.admin.from('courses').select('id,course_code,title').eq('id', query.course_id).single(),
+      this.deliveries(user, query.course_id),
+    ])
     if(error||!course) throw new NotFoundException('Course not found')
-    const deliveries=await this.deliveries(user,query.course_id), names=await this.names(deliveries.map(d=>d.teacher_id))
     if(user.role==='teacher'&&!deliveries.length) throw new ForbiddenException('Teacher is not assigned to teach this course/class')
+    const names=await this.names(deliveries.map(d=>d.teacher_id))
     const rows=regs.map(r=>({'Course Code':course.course_code,'Course Title':course.title,'Academic Year':r.academic_year,
       'Semester':r.semester,'Campus':r.students?.campuses?.name,'CAP App No':r.students?.cap_application_number,'Student Name':r.students?.full_name,
       'Home Department':r.students?.departments?.name,'Enrollment Type':registrationSlots(r).some(s=>s.courseId===course.id&&s.slot>=7)?'Additional / Elective':'Core',

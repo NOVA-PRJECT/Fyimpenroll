@@ -71,14 +71,19 @@ export class TimetableService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async publicationState(campusId: string, academicYear: string, semester: number, term?: number) {
-    const { data, error, count } = await this.supabase.admin.from('current_timetable_entries')
-      .select('id, published_at', { count: 'exact' })
-      .eq('campus_id', campusId).eq('academic_year', academicYear).eq('semester', semester)
-      .eq('status', 'published').order('published_at', { ascending: false }).limit(1)
+    const [
+      { data, error, count },
+      { data: outcome, error: outcomeError },
+    ] = await Promise.all([
+      this.supabase.admin.from('current_timetable_entries')
+        .select('id, published_at', { count: 'exact' })
+        .eq('campus_id', campusId).eq('academic_year', academicYear).eq('semester', semester)
+        .eq('status', 'published').order('published_at', { ascending: false }).limit(1),
+      this.supabase.admin.from('cohort_schedule_outcomes')
+        .select('outcome,finalized_at').eq('campus_id', campusId).eq('academic_year', academicYear).eq('semester', semester)
+        .eq('term_version', term ?? 0).maybeSingle(),
+    ])
     if (error) throw new ServiceUnavailableException('Could not verify timetable publication. Please retry.')
-    const { data: outcome, error: outcomeError } = await this.supabase.admin.from('cohort_schedule_outcomes')
-      .select('outcome,finalized_at').eq('campus_id', campusId).eq('academic_year', academicYear).eq('semester', semester)
-      .eq('term_version', term ?? 0).maybeSingle()
     if (outcomeError) throw new ServiceUnavailableException('Could not verify cohort scheduling outcome')
     return { finalized: !!data?.length || !!outcome, schedulingStatus: outcome?.outcome || (data?.length ? 'published' : 'pending'),
       published: !!data?.length, publishedAt: data?.[0]?.published_at ?? null, publishedCount: count ?? 0 }
@@ -160,7 +165,7 @@ export class TimetableService implements OnModuleInit, OnModuleDestroy {
           .select('id,title,course_code,category,department_id').in('id', ids).order('id'), true)
         const assignments = await fetchAllPaginated<any>(this.supabase.admin.from('current_teacher_course_assignments').select('course_id,teacher_id')
           .eq('campus_id', scope.campusId).eq('academic_year', academicYear).eq('semester', semester).order('id'))
-        const teachers = new Map(assignments.map((assignment: any) => [assignment.course_id, assignment.teacher_id]))
+        const teachers = new Map(assignments.filter((assignment: any) => Boolean(assignment.teacher_id)).map((assignment: any) => [assignment.course_id, assignment.teacher_id]))
         const entries = manual.entries.map((entry: any, index: number) => {
           const course = catalogue.find((course: any) => course.id === entry.courseId)
           return { ...entry, id: `manual-${index}`, courseName: course?.title, courseCode: course?.course_code,

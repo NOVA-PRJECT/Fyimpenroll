@@ -72,3 +72,32 @@ test('delivery policy covers every role, visiting assignments, foreign scopes an
   query.limit=async()=>({data:[],error:null})
   await assert.rejects(assertDeliveryAuthority(db,{role:'teacher',userId:'unassigned'},delivery),e=>e.getStatus()===403)
 })
+
+test('ReviewWorker uses adaptive idle backoff, resets on work, and cancels sleep immediately on stop', async () => {
+  const worker = new ReviewWorker({ admin: { rpc: async () => ({ data: [] }) } }, {})
+  const sleeps = []
+  let round = 0
+  worker.expensiveWork = async () => (++round === 4)
+  worker.cleanupAccounts = async () => {
+    await new Promise(resolve => {
+      const check = setInterval(() => { if (worker.stopped) { clearInterval(check); resolve() } }, 5)
+    })
+    return false
+  }
+  worker.sleep = async ms => {
+    sleeps.push(ms)
+    if (sleeps.length >= 6) worker.stop()
+  }
+  await worker.run()
+  // Rounds 1-3 idle (5s, 10s, 20s), round 4 work (no sleep, resets to 5s), rounds 5-7 idle (5s, 10s, 20s)
+  assert.deepEqual(sleeps, [5000, 10000, 20000, 5000, 10000, 20000])
+
+  // Verify real sleep wakes immediately on stop() instead of waiting 30s
+  const realWorker = new ReviewWorker({ admin: { rpc: async () => ({ data: null }) } }, {})
+  const started = Date.now()
+  const running = realWorker.run()
+  await new Promise(r => setTimeout(r, 20))
+  await realWorker.onModuleDestroy()
+  await running
+  assert.ok(Date.now() - started < 1000, 'shutdown must interrupt idle backoff sleep immediately')
+})

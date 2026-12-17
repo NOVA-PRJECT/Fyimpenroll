@@ -59,14 +59,16 @@ export class AttendanceExportService {
     for (const reg of registrations) for (const slot of registrationSlots(reg)) {
       enrolledCourseSet.add(reg.student_id + '_' + slot.courseId); ids.add(slot.courseId!);
     }
-    const courseList = await fetchByIdChunks<any>([...ids], chunk => this.supabase.admin.from('courses').select('id, course_code, title').in('id',chunk).order('id'), true);
-    const courseConductedMap = new Map<string, number>();
-    const studentCoursePresentMap = new Map<string, number>();
     // Denominator = this student's explicitly marked published dated periods.
     // Unmarked/cancelled periods and pre-enrollment periods are not fabricated absences.
-    const counts = await fetchByIdChunks<any>(studentIds, ids => this.supabase.admin.rpc('attendance_student_course_counts', {
-      p_student_ids: ids, p_campus_id: department.campus_id, p_academic_year: settings.academic_year, p_semester: semester,
-    }).order('student_id').order('course_id'));
+    const [courseList, counts] = await Promise.all([
+      fetchByIdChunks<any>([...ids], chunk => this.supabase.admin.from('courses').select('id, course_code, title').in('id', chunk).order('id'), true),
+      fetchByIdChunks<any>(studentIds, ids => this.supabase.admin.rpc('attendance_student_course_counts', {
+        p_student_ids: ids, p_campus_id: department.campus_id, p_academic_year: settings.academic_year, p_semester: semester,
+      }).order('student_id').order('course_id')),
+    ]);
+    const courseConductedMap = new Map<string, number>();
+    const studentCoursePresentMap = new Map<string, number>();
     for (const row of counts) {
       const key = row.student_id + '_' + row.course_id;
       if (!enrolledCourseSet.has(key)) continue;

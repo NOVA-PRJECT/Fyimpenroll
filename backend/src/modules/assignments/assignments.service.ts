@@ -75,7 +75,7 @@ export class AssignmentsService {
       if (assignError) {
         throw new InternalServerErrorException(`Failed to fetch assignments: ${assignError.message}`);
       }
-      assignments = assignData || [];
+      assignments = (assignData || []).filter((a) => Boolean(a.teacher_id));
     }
 
     // Map faculty by ID for rapid lookup
@@ -84,7 +84,7 @@ export class AssignmentsService {
     // Resolve any visiting teachers from other campuses/departments
     const missingTeacherIds = (assignments || [])
       .map((a) => a.teacher_id)
-      .filter((tId) => !facultyMap.has(tId));
+      .filter((tId): tId is string => Boolean(tId) && !facultyMap.has(tId));
 
     if (missingTeacherIds.length > 0) {
       const { data: visitingFaculty } = await this.supabase.admin

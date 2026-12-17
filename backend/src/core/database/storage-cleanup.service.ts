@@ -123,11 +123,12 @@ export class StorageCleanupService {
     return rows.length
   }
 
-  async processPendingTasks(): Promise<void> {
+  async processPendingTasks(): Promise<number> {
     const { data: tasks, error } = await this.supabase.admin.rpc('claim_storage_cleanup')
     if (error) throw new Error(`Storage cleanup claim failed: ${error.message}`)
+    const list = tasks || []
     await Promise.all(
-      (tasks || []).map(async (task: any) => {
+      list.map(async (task: any) => {
         let failure: string | null = null
         try {
           const { error: removeError } = await this.supabase.storage.from(task.bucket_id).remove([task.object_path])
@@ -147,5 +148,6 @@ export class StorageCleanupService {
         }
       }),
     )
+    return list.length
   }
 }

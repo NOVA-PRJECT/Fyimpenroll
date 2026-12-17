@@ -65,13 +65,47 @@ export async function fetchAllPaginated<T>(
   return allResults
 }
 
+/** Run bounded-concurrency async work while preserving deterministic input order. */
+export async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return []
+  const concurrency = Math.max(1, Math.min(limit, items.length))
+  const results = new Array<R>(items.length)
+  let nextIndex = 0
+  let failed = false
+  const runners = Array.from({ length: concurrency }, async () => {
+    while (!failed) {
+      const idx = nextIndex++
+      if (idx >= items.length) return
+      try {
+        results[idx] = await worker(items[idx], idx)
+      } catch (err) {
+        failed = true
+        throw err
+      }
+    }
+  })
+  await Promise.all(runners)
+  return results
+}
+
 /** Keep PostgREST URLs bounded when resolving a complete set of UUIDs. */
-export async function fetchByIdChunks<T>(ids: string[], query: (chunk: string[]) => any, oneRowPerId = false): Promise<T[]> {
+export async function fetchByIdChunks<T>(
+  ids: string[],
+  query: (chunk: string[]) => any,
+  oneRowPerId = false,
+  concurrency = 4,
+): Promise<T[]> {
   const unique = [...new Set(ids)]
-  const rows: T[] = []
+  const chunks: string[][] = []
   for (let i = 0; i < unique.length; i += 100) {
-    const chunk = unique.slice(i, i + 100)
-    rows.push(...await fetchAllPaginated<T>(query(chunk), 1000, 100000, oneRowPerId ? chunk.length : undefined))
+    chunks.push(unique.slice(i, i + 100))
   }
-  return rows
+  const batches = await mapWithConcurrency(chunks, concurrency, chunk =>
+    fetchAllPaginated<T>(query(chunk), 1000, 100000, oneRowPerId ? chunk.length : undefined),
+  )
+  return batches.flat()
 }

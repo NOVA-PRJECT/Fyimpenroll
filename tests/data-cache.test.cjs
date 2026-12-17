@@ -94,28 +94,49 @@ test('an aborted consumer does not cancel another consumer of the same dataset',
 // Browser and SQL tests below execute the real cache client and aggregation SQL separately.
 class RedisModel {
   strings = new Map(); hashes = new Map(); lru = new Map(); fail = false
+  calls = { set: 0, get: 0, hmget: 0, eval: 0 }
   check() { if (this.fail) throw Error('redis unavailable') }
   hash(key) { if (!this.hashes.has(key)) this.hashes.set(key, new Map()); return this.hashes.get(key) }
-  async set(key, value, options) { this.check(); if (!options?.nx || !this.strings.has(key)) this.strings.set(key, value); return 'OK' }
-  async get(key) { this.check(); return this.strings.get(key) ?? null }
+  async set(key, value, options) {
+    this.calls.set++
+    this.check()
+    if (options?.nx && this.strings.has(key)) return null
+    this.strings.set(key, value)
+    return 'OK'
+  }
+  async get(key) { this.calls.get++; this.check(); return this.strings.get(key) ?? null }
   async del(...keys) { this.check(); for (const key of keys) { this.strings.delete(key); this.hashes.delete(key); this.lru.delete(key) } }
-  async hmget(key, ...tags) { this.check(); return Object.fromEntries(tags.map(tag => [tag, this.hash(key).get(tag) ?? null])) }
+  async hmget(key, ...tags) { this.calls.hmget++; this.check(); return Object.fromEntries(tags.map(tag => [tag, this.hash(key).get(tag) ?? null])) }
   async eval(script, keys, args) {
+    this.calls.eval++
     this.check()
     if (script.includes('local old=')) {
       const old=this.strings.get(keys[0]);this.strings.set(keys[0],args[1]);
       if(old) await this.del(...['entries','versions','lru','sizes','bytes'].map(s=>args[0]+':'+old+':'+s));
       return 1;
     }
-    if (script.includes('HINCRBY')) { for (const tag of args) this.hash(keys[0]).set(tag, String(Number(this.hash(keys[0]).get(tag) || 0) + 1)); return 1 }
-    const read = script.includes('return entry.payload'), versions = read ? null : JSON.parse(args[1])
-    if (read) {
-      if (this.strings.get(keys[3]) !== args[2]) return null
-      const raw = this.hash(keys[0]).get(args[0]); if (!raw) return null
-      const entry = JSON.parse(raw)
-      if (Object.entries(entry.versions).some(([tag, value]) => String(this.hash(keys[1]).get(tag) || 0) !== value)) return null
-      return entry.payload
+    if (script.includes('HINCRBY')) {
+      if (this.strings.get(keys[1]) !== args[0]) return 0
+      for (const tag of args.slice(1)) this.hash(keys[0]).set(tag, String(Number(this.hash(keys[0]).get(tag) || 0) + 1));
+      return 1
     }
+    const read = script.includes("return 'H'..entry.payload")
+    if (read) {
+      const current = this.strings.get(keys[3])
+      if (!current || current !== args[2]) return 'E' + (current || '')
+      const tags = JSON.parse(args[4])
+      const versions = Object.fromEntries(tags.map(tag => [tag, String(this.hash(keys[1]).get(tag) || '0')]))
+      const raw = this.hash(keys[0]).get(args[0])
+      if (raw) {
+        const entry = JSON.parse(raw)
+        if (entry.createdAt && Number(args[1]) - entry.createdAt < Number(args[3])) {
+          const valid = !Object.entries(entry.versions).some(([tag, value]) => String(this.hash(keys[1]).get(tag) || 0) !== value)
+          if (valid) return 'H' + entry.payload
+        }
+      }
+      return 'M' + JSON.stringify(versions)
+    }
+    const versions = JSON.parse(args[1])
     if (this.strings.get(keys[5]) !== args[4] || Object.entries(versions).some(([tag,value]) => String(this.hash(keys[1]).get(tag)||0) !== value)) return 0
     this.hash(keys[0]).set(args[0], args[2]); return 1
   }
@@ -217,6 +238,35 @@ test('server response cache separates role, campus and term and force refresh pr
   user.campus_id='other';await call();assert.equal(loads,3)
   req.headers['x-refresh-data']='1';assert.deepEqual(await call(),{students:[4]})
   assert.ok(responseHeaders['X-Data-Updated-At'])
+  assert.match(responseHeaders['Server-Timing'], /total;dur=.*cache;dur=/)
+})
+
+test('warm server cache hits and invalidations each take one Redis round trip and recover on remote epoch rotation', async () => {
+  const redis = new RedisModel(), cacheA = serverCache(redis), cacheB = serverCache(redis)
+  let loads = 0
+  const load = async () => ({ v: ++loads })
+  // Warmup miss: initializes epoch + READ miss + WRITE
+  assert.deepEqual(await cacheA.get('k1', ['catalogue'], load), { v: 1 })
+  assert.equal(redis.calls.hmget, 0, 'miss uses versions returned by READ Lua')
+
+  // Warm cache hit: exactly 1 eval, 0 set/get/hmget
+  redis.calls = { set: 0, get: 0, hmget: 0, eval: 0 }
+  assert.deepEqual(await cacheA.get('k1', ['catalogue'], load), { v: 1 })
+  assert.deepEqual(redis.calls, { set: 0, get: 0, hmget: 0, eval: 1 })
+  assert.equal(loads, 1)
+
+  // Warm invalidation: 1 eval
+  redis.calls = { set: 0, get: 0, hmget: 0, eval: 0 }
+  await cacheA.invalidate(['catalogue'])
+  assert.deepEqual(redis.calls, { set: 0, get: 0, hmget: 0, eval: 1 })
+
+  // Remote epoch rotation on cacheB makes cacheA re-sync seamlessly on next read
+  assert.deepEqual(await cacheB.get('k1', ['catalogue'], load), { v: 2 })
+  const epochKey = [...redis.strings.keys()].find(k => k.endsWith(':epoch'))
+  redis.strings.set(epochKey, 'rotated-epoch-2')
+  assert.deepEqual(await cacheA.get('k1', ['catalogue'], load), { v: 3 })
+  assert.deepEqual(await cacheA.get('k1', ['catalogue'], load), { v: 3 })
+  assert.equal(loads, 3)
 })
 
 test('cached presentation follows deadline and IST checkpoint boundaries without requests', () => {
@@ -292,4 +342,20 @@ test('job stream authorizes once, reads Redis progress and closes on completion 
     response.emit('close');redisModule.getRedisClient=original
     for(const [key,value] of [['UPSTASH_REDIS_REST_URL',env.url],['UPSTASH_REDIS_REST_TOKEN',env.token]]) value===undefined?delete process.env[key]:process.env[key]=value
   }
+})
+
+test('fetchByIdChunks runs with bounded concurrency and preserves chunk order', async () => {
+  const ids = Array.from({ length: 550 }, (_, i) => `id-${i}`)
+  let inFlight = 0, maxInFlight = 0
+  const rows = await fetchByIdChunks(ids, chunk => ({
+    async then(resolve) {
+      inFlight++
+      maxInFlight = Math.max(maxInFlight, inFlight)
+      await new Promise(r => setTimeout(r, chunk[0] === 'id-0' ? 20 : 5))
+      inFlight--
+      resolve({ data: chunk, error: null })
+    },
+  }), true)
+  assert.ok(maxInFlight > 1 && maxInFlight <= 4, `expected bounded concurrency 2..4, got ${maxInFlight}`)
+  assert.deepEqual(rows, ids)
 })
