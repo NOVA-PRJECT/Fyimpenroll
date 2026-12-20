@@ -185,6 +185,7 @@ export function calculateSheet(selections: { student: Student; selected: string[
       return component.name
     })
     const final = Number((obtained * 5000n + maximum / 2n) / maximum) / 100
-    return { student, components: names, final }
+    const scores = components.map(c => values.get(student.id + c.id) ?? null)
+    return { student, components: names, selected, scores, final }
   })
 }

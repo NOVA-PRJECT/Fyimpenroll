@@ -4,7 +4,7 @@
 
 Existing installations that already ran the original assessment migration only need [the batch mark book migration](../supabase/migrations/20261220010000_assessment_book.sql). If installing the module for the first time on an existing database, apply [the original migration](../supabase/migrations/20261220000000_internal_assessment.sql) first. Fresh installations include both in the baseline bootstrap.
 
-The mark book and CSV use the existing `students.cap_application_number` as the register number.
+The mark book and Excel sheet use the existing `students.cap_application_number` as the register number.
 
 If the earlier batch migration already added `students.register_number`, run only [the cleanup migration](../supabase/migrations/20261220020000_remove_redundant_register_number.sql). It skips an absent column and stops if the column contains data.
 
@@ -30,4 +30,4 @@ Enter scores with up to two decimal places. Clear a cell to remove a mark. **Sav
 
 Open **Final Marksheet** and describe the components to count in English. For example, “Use the best two exams, the best assignment and the better of seminar or viva. Always include the debate.” Select **Generate final marks**. If Gemini needs clarification, edit the text and retry. Each candidate component must have a saved mark for each student. **Review missing marks** returns to the relevant cells and preserves the prompt.
 
-Best scores are compared as percentages. Ties prefer the earlier component in the displayed list. FYIMP divides the sum of selected scores by the sum of selected maxima, scales to 50 and rounds once to two decimals. Check the selected components in the results before downloading the CSV. Changing the prompt or marks clears the previous result.
+Best scores are compared as percentages. Ties prefer the earlier component in the displayed list. FYIMP divides the sum of selected scores by the sum of selected maxima, scales to 50 and rounds once to two decimals. Check the selected components in the results before downloading the Excel workbook. Green borders identify the scores used for each total out of 50. Changing the prompt or marks clears the previous result.

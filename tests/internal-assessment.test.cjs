@@ -45,6 +45,9 @@ test('Gemini interprets the prompt and returns independent, randomly aliased sel
   const selected = await selectComponents(students, components, marks, prompt)
   const sheet = calculateSheet(selected, components, marks)
   assert.deepEqual(sheet.map(r => r.final), [30, 40.25])
+  assert.deepEqual(sheet[0].selected, selected[0].selected)
+  assert.deepEqual(sheet[0].scores, components.map(c =>
+    marks.find(m => m.component_id === c.id && m.student_id === sheet[0].student.id)?.marks_obtained ?? null))
   assert.deepEqual(sheet[0].components, ['Test 0', 'Test 2', 'Test 3', 'Test 4'])
   await selectComponents(students, components, marks, prompt)
   assert.equal(calls.length, 4)

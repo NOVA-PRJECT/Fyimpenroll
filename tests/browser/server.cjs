@@ -10,11 +10,13 @@ const config = { mode:'development',devtool:false,entry:path.resolve('tests/brow
     {test:/\.tsx?$/,exclude:/node_modules/,use:path.resolve('tests/browser/transpile-loader.cjs')}]}}
 webpack(config,(error,stats)=>{
   if(error||stats.hasErrors()){console.error(error||stats.toString({all:false,errors:true}));process.exitCode=1;return}
+  const scripts = new Set(Object.keys(stats.compilation.assets).filter(name => name.endsWith('.js')))
   const held=[],counts={A:0,B:0};let holdA=false,holdRefresh=false,holdSession=false
   const server=http.createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost'),account=/identity=([AB])/.exec(req.headers.cookie||'')?.[1]
     const json=(value,status=200)=>{if(!res.destroyed){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(value))}}
-    if(url.pathname==='/fixture.js'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8'});res.end(fs.readFileSync(path.join(output,'fixture.js')));return}
+    const asset = url.pathname.slice(1)
+    if(scripts.has(asset)){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8'});res.end(fs.readFileSync(path.join(output,asset)));return}
     if(url.pathname==='/test/hold'){holdA=true;json({success:true});return}
     if(url.pathname==='/test/hold-refresh'){holdRefresh=true;json({success:true});return}
     if(url.pathname==='/test/hold-session'){holdSession=true;json({success:true});return}

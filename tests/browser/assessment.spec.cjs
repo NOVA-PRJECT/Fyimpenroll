@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test')
-const fs = require('node:fs/promises')
+const ExcelJS = require('exceljs')
 
 test('teacher saves marks, describes selections and downloads the verified sheet', async ({ page }) => {
   const student = { id: 's1', full_name: '=Student', department: 'English', cap_application_number: 'REG42' }
@@ -12,7 +12,8 @@ test('teacher saves marks, describes selections and downloads the verified sheet
       load: { components: [{ name: 'Exam', type: 'Exam', id: 'a', maximum_marks: 20, revision: 0 }],
         students: [student], marks: [{ student_id: 's1', component_id: 'a', marks_obtained: 17 }] },
       batch: { revisions: Object.fromEntries((input.components ?? []).map(c => [c.id, 1])) },
-      generate: { results: [{ student, components: ['Exam', 'Viva'], final: 41.67 }] },
+      generate: { columns: calls[1]?.components, results: [{ student, components: ['Viva'],
+        scores: [16, 9], selected: [calls[1]?.components[1]?.id], final: 45 }] },
     }
     await route.fulfill({ json: responses[input.action] })
   })
@@ -45,24 +46,30 @@ test('teacher saves marks, describes selections and downloads the verified sheet
   await click('Save marks')
   await click('Final Marksheet')
   await expect(page.getByText('Selection rules')).toHaveCount(0)
-  const prompt = 'Include both Exam and Viva.'
-  await page.getByLabel('Instructions for Gemini').fill(prompt)
+  const prompt = 'Take only Viva.'
+  await page.getByLabel('Instructions for AI').fill(prompt)
   await click('Generate final marks')
-  await expect(page.getByText('41.67')).toBeVisible()
+  await expect(page.getByText('45.00')).toBeVisible()
   expect(calls.map(call => call.action)).toEqual(['load', 'batch', 'batch', 'generate'])
   const viva = calls[1].components[1].id
   expect(calls[2].marks).toEqual([{ student_id: 's1', component_id: 'a', marks_obtained: 16 },
     { student_id: 's1', component_id: viva, marks_obtained: 9 }])
   expect(calls[3]).toEqual({ action: 'generate', prompt })
   const pending = page.waitForEvent('download')
-  await click('Download CSV')
+  await click('Download Excel')
   const download = await pending
-  expect(download.suggestedFilename()).toBe('CS101-internal-marks.csv')
-  const csv = await fs.readFile(await download.path(), 'utf8')
-  expect(csv).toContain('"Register number"')
-  expect(csv).toContain(`"REG42","'=Student","English","Exam • Viva","41.67"`)
-  await page.getByLabel('Instructions for Gemini').fill('Take only Exam')
-  await expect(page.getByText('Download CSV')).toHaveCount(0)
+  expect(download.suggestedFilename()).toBe('CS101-internal-marks.xlsx')
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.readFile(await download.path())
+  const sheet = workbook.worksheets[0]
+  expect(sheet.getRow(1).values.slice(1)).toEqual(['Sl. No.', 'Name', 'Register number', 'Exam', 'Viva', 'Total / 50'])
+  expect(sheet.getRow(2).values.slice(1)).toEqual([1, '=Student', 'REG42', 16, 9, 45])
+  expect(sheet.getCell('D2').border?.top).toBeUndefined()
+  for (const side of ['top', 'right', 'bottom', 'left']) {
+    expect(sheet.getCell('E2').border[side].color.argb).toBe('FF008568')
+  }
+  await page.getByLabel('Instructions for AI').fill('Take only Exam')
+  await expect(page.getByText('Download Excel')).toHaveCount(0)
   await page.getByRole('button', { name: 'Marks', exact: true }).click()
   await click('Manage components for CS101')
   await page.getByLabel('Component name').first().fill('Midterm')

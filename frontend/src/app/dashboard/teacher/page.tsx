@@ -1131,29 +1131,26 @@ export default function TeacherDashboard() {
                 </div>
 
                 {/* Mobile Vertical Period View */}
-                {(() => {
-                  const activeMobileDayNum =
-                    selectedTimetableDay === 'all' ? getCurrentUserDay() : selectedTimetableDay
-                  const activeDayObj = DAYS.find(d => d.num === activeMobileDayNum) || DAYS[0]
+                {DAYS.filter(day => selectedTimetableDay === 'all' || day.num === selectedTimetableDay).map(activeDayObj => {
+                  const entries = filteredWeeklySchedule.filter(e => e.day_of_week === activeDayObj.num)
                   const isToday = activeDayObj.num === getCurrentUserDay()
 
                   return (
-                    <div className={styles.timetableMobile}>
+                    <div key={activeDayObj.num} className={styles.timetableMobile}>
                       <div className={styles.mobileDayHeader}>
                         <div className={styles.mobileDayTitle}>
                           <span>{activeDayObj.name}</span>
                           {isToday && <span className={styles.todayBadge}>Today</span>}
                         </div>
                         <span style={{ fontSize: '0.78rem', color: "var(--portal-muted,#64748b)", fontWeight: 600 }}>
-                          6 Scheduled Periods
+                          {entries.length} {entries.length === 1 ? 'period' : 'periods'}
                         </span>
                       </div>
 
                       <div className={styles.verticalPeriodList}>
                         {PERIODS.map(period => {
-                          const matchingEntry = filteredWeeklySchedule.find(
-                            e => e.day_of_week === activeDayObj.num && e.period_number === period.num
-                          )
+                          const matchingEntry = entries.find(e => e.period_number === period.num)
+                          if (!matchingEntry && selectedTimetableDay === 'all') return null
 
                           return (
                             <div key={period.num} className={styles.verticalPeriodCard}>
@@ -1194,7 +1191,7 @@ export default function TeacherDashboard() {
                       </div>
                     </div>
                   )
-                })()}
+                })}
               </>
             )}
           </div>

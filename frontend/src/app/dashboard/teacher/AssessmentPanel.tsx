@@ -21,20 +21,52 @@ function Profile({ student }: { student: Student }) {
 }
 type Mark = { student_id: string; component_id: string; marks_obtained: number }
 type Book = { components: Component[]; students: Student[]; marks: Mark[] }
-type Result = { student: Student; components: string[]; final: number }
+type Sheet = {
+  columns: { id: string; name: string }[]
+  results: { student: Student; components: string[]; selected: string[]; scores: (number | null)[]; final: number }[]
+}
 
-function download(code: string, results: Result[]) {
-  const quote = (value: string) => {
-    const safe = /^\s*[=+@-]/.test(value) ? "'" + value : value
-    return '"' + safe.replaceAll('"', '""') + '"'
-  }
-  const rows = [['Course', 'Student ID', 'Register number', 'Student name', 'Department', 'Selected components', 'Internal mark / 50'],
-    ...results.map(r => [code, r.student.id, register(r.student), r.student.full_name, r.student.department,
-      r.components.join(' • '), r.final.toFixed(2)])]
-  const csv = rows.map(row => row.map(quote).join(',')).join('\r\n')
+async function download(code: string, { columns, results }: Sheet) {
+  const { default: ExcelJS } = await import('exceljs')
+  const workbook = new ExcelJS.Workbook()
+  const sheet = workbook.addWorksheet('Internal marks', {
+    views: [{ state: 'frozen', xSplit: 3, ySplit: 1 }],
+    pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:1' },
+  })
+  sheet.columns = [
+    { header: 'Sl. No.', width: 10 }, { header: 'Name', width: 34 }, { header: 'Register number', width: 23 },
+    ...columns.map(c => ({ header: c.name, width: Math.max(15, Math.min(32, c.name.length + 4)) })),
+    { header: 'Total / 50', width: 16 },
+  ]
+  const header = sheet.getRow(1)
+  header.height = 22 * Math.max(2, ...columns.map(c => Math.ceil(c.name.length / 25)))
+  header.eachCell(cell => {
+    cell.font = { bold: true, color: { argb: 'FFFFFFFF' } }
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF17365D' } }
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }
+  })
+  const edge = { style: 'medium' as const, color: { argb: 'FF008568' } }
+  results.forEach(({ student, selected, scores, final }, index) => {
+    const row = sheet.addRow([index + 1, student.full_name, register(student), ...scores, final])
+    row.height = 22 * Math.max(1, Math.ceil(student.full_name.length / 30))
+    row.alignment = { vertical: 'middle', horizontal: 'center' }
+    row.getCell(2).alignment = { vertical: 'middle', wrapText: true }
+    const taken = new Set(selected)
+    columns.forEach(({ id }, i) => {
+      if (!taken.has(id)) return
+      const cell = row.getCell(i + 4)
+      cell.border = { top: edge, bottom: edge, left: edge, right: edge }
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE1F6EF' } }
+    })
+    const total = row.getCell(columns.length + 4)
+    total.numFmt = '0.00'
+    total.font = { bold: true, color: { argb: 'FF17365D' } }
+  })
   const link = document.createElement('a')
-  link.href = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }))
-  link.download = code + '-internal-marks.csv'
+  link.href = URL.createObjectURL(new Blob([await workbook.xlsx.writeBuffer()], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  }))
+  link.download = code + '-internal-marks.xlsx'
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
@@ -49,7 +81,8 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
   const [changes, setChanges] = useState<Record<string, string>>({})
   const [prompt, setPrompt] = useState('')
   const [missingIds, setMissingIds] = useState<string[]>([])
-  const [results, setResults] = useState<Result[]>()
+  const [sheet, setSheet] = useState<Sheet>()
+  const results = sheet?.results
   const [busy, setBusy] = useState('Loading marks…')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -183,7 +216,7 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
         marks: book.marks.filter(m => kept.has(m.component_id)),
       })
       setChanges(retained)
-      setResults(undefined)
+      setSheet(undefined)
       setMissingIds([])
       resetFilter()
       onSettings(false)
@@ -219,7 +252,7 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
       setBook({ ...book, components: committed, marks: updated })
       setChanges({})
       setMissingIds([])
-      setResults(undefined)
+      setSheet(undefined)
       setNotice('Marks saved.')
       resetFilter()
       next?.()
@@ -308,7 +341,7 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
                 data-edited={key in changes} aria-invalid={bad} aria-describedby={bad ? 'invalid-' + key : undefined}
                 placeholder="—" value={value} onChange={e => {
                   const text = e.target.value
-                  setResults(undefined)
+                  setSheet(undefined)
                   setChanges(previous => {
                     const next = { ...previous, [key]: text }
                     if (text === String(saved.get(key) ?? '')) delete next[key]
@@ -325,9 +358,9 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
         event.preventDefault()
         if (dirty || !prompt.trim() || !students.length || !components.length) return
         setMissingIds([])
-        setResults(undefined)
-        submit<{ results: Result[] }>('Gemini is selecting components. FYIMP will verify and calculate the marks…',
-          { action: 'generate', prompt: prompt.trim() }, data => setResults(data.results))
+        setSheet(undefined)
+        submit<Sheet>('AI is selecting components. FYIMP will verify and calculate the marks…',
+          { action: 'generate', prompt: prompt.trim() }, setSheet)
       }}>
         <div>
           <h4>How should the final mark be calculated?</h4>
@@ -338,13 +371,13 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
             {!!incomplete.get(c.id) && <small>{incomplete.get(c.id)} unmarked</small>}
           </span>)}
         </div>}
-        <label>Instructions for Gemini
+        <label>Instructions for AI
           <textarea value={prompt} maxLength={1500} rows={4} autoComplete="off" spellCheck={false}
             aria-describedby="prompt-help"
             placeholder="Take the best two exams, the best assignment and the better of seminar or viva. Always include the debate."
             onChange={event => {
               setPrompt(event.target.value)
-              setResults(undefined)
+              setSheet(undefined)
               setMissingIds([])
               setError('')
             }} />
@@ -367,9 +400,20 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
             Generate final marks</button>
         </div>
       </form>}
-      {step === 2 && results && <>
+      {step === 2 && sheet && results && <>
         <div className={styles.toolbar}><strong>Final marks · {results.length} {results.length === 1 ? 'student' : 'students'}</strong>
-          <button className={styles.primary} onClick={() => download(code, results)}><Download size={16} /> Download CSV</button></div>
+          <button className={styles.primary} onClick={async () => {
+            setBusy('Preparing Excel workbook...')
+            setError('')
+            try {
+              await download(code, sheet)
+            } catch {
+              setError('Could not prepare the Excel workbook. Retry the download.')
+            } finally {
+              setBusy('')
+            }
+          }}><Download size={16} /> Download Excel</button></div>
+        <p>Green borders in Excel show which marks count toward each student’s total.</p>
         <div className={styles.scroll}><table>
           <thead><tr><th>Student</th><th>Selected components</th><th>Mark / 50</th></tr></thead>
           <tbody>{results.map(r => <tr key={r.student.id}><td>{r.student.full_name}<small>{r.student.department} · {register(r.student)}</small></td>

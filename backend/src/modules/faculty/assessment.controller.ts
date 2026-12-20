@@ -107,7 +107,7 @@ export class AssessmentController {
       }
       const results = calculateSheet(selections, after.components, after.marks)
       await log('success', results.length)
-      return { results }
+      return { results, columns: after.components.map(({ id, name }) => ({ id, name })) }
     } catch (error) {
       await log('failure')
       throw error

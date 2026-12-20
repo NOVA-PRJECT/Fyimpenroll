@@ -113,6 +113,8 @@
 .fields { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; margin-top: 12px; }
 .grid td:nth-child(2), .panel .grid th:nth-child(2) { position: sticky; left: 0; box-shadow: 1px 0 var(--line); }
 .grid td:nth-child(2) { z-index: 1; background: inherit; }
+.panel .grid th:nth-child(2) { z-index: 3; white-space: nowrap; }
+.scroll { isolation: isolate; min-width: 0; }
 @media (max-width: 600px) {
   .fields { grid-template-columns: minmax(0, 1fr); }
 }
@@ -231,3 +233,14 @@
 .catalogue { display: flex; flex-wrap: wrap; gap: 8px; }
 .catalogue span { padding: .5rem .75rem; font-size: .83rem; background: var(--soft); border: 1px solid var(--line); border-radius: 9px; }
 .catalogue span small { color: var(--portal-warning-text,#805100); }
+
+@media (max-width: 600px) {
+  .panel fieldset, .panel form { grid-template-columns: minmax(0, 1fr); }
+  .panel button, .panel input { min-height: 44px; }
+  .panel .grid :is(td, th):nth-child(2) { width: 32vw; min-width: 96px; max-width: 32vw; }
+  .panel .grid th:nth-child(n+4) { min-width: 100px; }
+  .panel .grid :is(td, th) { padding-inline: .4rem; }
+  .scroll table:not(.grid) { min-width: 380px; }
+  .scroll table:not(.grid) th:last-child { white-space: nowrap; }
+  .dialogFooter .row button { flex: 1 1 auto; }
+}
