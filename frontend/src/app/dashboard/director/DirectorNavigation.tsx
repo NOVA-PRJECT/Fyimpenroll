@@ -1,16 +1,16 @@
 'use client'
 
-import { Menu, X } from 'lucide-react'
+import { Menu, X, CalendarClock, CalendarDays, ArrowUpCircle, GraduationCap, ListChecks, MapPin } from 'lucide-react'
 import { useRef, useState } from 'react'
 import styles from './director-dashboard.module.css'
 
 const sections = [
-  { id: 'registration', label: 'Registration Window' },
-  { id: 'timetable', label: 'Timetable Generator' },
-  { id: 'promotion', label: 'Semester Promotion' },
-  { id: 'graduation', label: 'Graduation Deletion' },
-  { id: 'allocation', label: 'Course Allocation' },
-  { id: 'campus-signin', label: 'Campus Sign-In' },
+  { id: 'registration', icon: CalendarClock, label: 'Registration Window' },
+  { id: 'timetable', icon: CalendarDays, label: 'Timetable Generator' },
+  { id: 'promotion', icon: ArrowUpCircle, label: 'Semester Promotion' },
+  { id: 'graduation', icon: GraduationCap, label: 'Graduation Deletion' },
+  { id: 'allocation', icon: ListChecks, label: 'Course Allocation' },
+  { id: 'campus-signin', icon: MapPin, label: 'Campus Sign-In' },
 ] as const
 
 export type DirectorSection = typeof sections[number]['id']
@@ -41,6 +41,7 @@ export default function DirectorNavigation({ activeTab, onSelect }: {
       >
         {open ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
         <span>{activeLabel}</span>
+        <small>{open ? 'Close' : 'Menu'}</small>
       </button>
       <nav
         id="director-dashboard-navigation"
@@ -59,6 +60,7 @@ export default function DirectorNavigation({ activeTab, onSelect }: {
               if (toggleRef.current?.getClientRects().length) toggleRef.current.focus()
             }}
           >
+            <section.icon size={18} aria-hidden="true" />
             {section.label}
           </button>
         ))}

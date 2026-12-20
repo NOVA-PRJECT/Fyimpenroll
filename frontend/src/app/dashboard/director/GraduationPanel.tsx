@@ -24,6 +24,7 @@ export default function GraduationPanel() {
       const response = await fetch('/api/admin/campus/graduation-candidates', { cache: 'no-store', headers: force ? { 'X-Refresh-Data': '1' } : {} })
       const data = await response.json()
       if (!response.ok) throw new Error(data.message || 'Unable to load graduating students.')
+      if (!Array.isArray(data.candidates)) throw new Error('Unable to load graduating students.')
       setCandidates(data.candidates)
       setSelected(previous => previous.filter(id => data.candidates.some((c: Candidate) => c.id === id)))
     } catch (err) { setError(err instanceof Error ? err.message : 'Unable to load graduating students.') }
@@ -51,25 +52,31 @@ export default function GraduationPanel() {
     }
   }
 
-  return <section aria-labelledby="graduation-title">
-    <h2 id="graduation-title" className={styles.sectionTitle}>Graduation deletion</h2>
+  return <section className={styles.graduation} aria-labelledby="graduation-title">
+    <div className={styles.sectionHeader}>
+      <h1 id="graduation-title" className={styles.sectionTitle}>Graduation deletion</h1>
+      <button className={styles.secondaryBtn} disabled={loading || deleting} onClick={() => { setError(''); void refreshDatasets(['/api/admin/campus/graduation-candidates'], () => refresh()) }}>Refresh list</button>
+    </div>
     <p>Students in semester 11 have completed their programme. Review and delete their accounts separately from semester promotion.</p>
     {error && <div role="alert" className={styles.errorBanner}>{error}</div>}
     {success && <div role="status" className={styles.successBanner}>{success}</div>}
-    <button className={styles.secondaryBtn} disabled={loading || deleting} onClick={() => { setError(''); void refreshDatasets(['/api/admin/campus/graduation-candidates'], () => refresh()) }}>Refresh list</button>
-    {loading && !deleting ? <LoadingState layout="table" message="Loading graduating students…" /> : candidates.length === 0 ? <p>No semester-11 students are awaiting deletion.</p> : <>
-      <p>{candidates.length} eligible student(s). Select up to 500 accounts.</p>
-      <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', textAlign: 'left', borderSpacing: '0 12px' }}>
+
+    {loading && !deleting ? <LoadingState layout="table" message="Loading graduating students…" /> : candidates.length === 0 ? error ? null : <p className={styles.empty} role="status">No semester-11 students are awaiting deletion.</p> : <>
+      <div className={styles.selectionInfo}>
+        <span>{candidates.length} eligible · Select up to 500</span>
+        <strong role="status">{selected.length} selected</strong>
+      </div>
+      <div className={styles.candidateList}><table>
         <thead><tr><th>Select</th><th>Admission number</th><th>Student</th><th>Department</th></tr></thead>
-        <tbody>{candidates.map(candidate => <tr key={candidate.id}>
+        <tbody>{candidates.map(candidate => <tr key={candidate.id} data-selected={selected.includes(candidate.id)}>
           <td><input type="checkbox" aria-label={`Select ${candidate.full_name}`} disabled={deleting || review || (!selected.includes(candidate.id) && selected.length >= 500)} checked={selected.includes(candidate.id)} onChange={event => setSelected(previous => event.target.checked ? [...previous, candidate.id] : previous.filter(id => id !== candidate.id))} /></td>
-          <td>{candidate.cap_application_number}</td><td>{candidate.full_name}</td><td>{candidate.departments?.name || '—'}</td>
+          <td data-label="Admission number">{candidate.cap_application_number}</td><td data-label="Student">{candidate.full_name}</td><td data-label="Department">{candidate.departments?.name || '—'}</td>
         </tr>)}</tbody>
       </table></div>
-      {review ? <div className={styles.windowCard}>
-        <p><strong>Permanently delete {selected.length} selected account(s)?</strong></p>
+      {review ? <div className={styles.review}>
+        <p><strong>Permanently delete {selected.length} selected {selected.length === 1 ? 'account' : 'accounts'}?</strong></p>
         <p>This removes their login accounts, profiles and registration/credit-ledger records. Institutional timetable and teacher-assignment history is preserved. This action cannot be undone.</p>
-        <button className={styles.primaryBtn} disabled={deleting} onClick={deleteSelected}>{deleting ? <LoadingIndicator message="Deleting…" /> : `Delete ${selected.length} account(s)`}</button>{' '}
+        <button className={styles.dangerBtn} disabled={deleting} onClick={deleteSelected}>{deleting ? <LoadingIndicator message="Deleting…" /> : `Delete ${selected.length} ${selected.length === 1 ? 'account' : 'accounts'}`}</button>{' '}
         <button className={styles.secondaryBtn} disabled={deleting} onClick={() => setReview(false)}>Cancel</button>
       </div> : <button className={styles.primaryBtn} disabled={!selected.length || deleting} onClick={() => { setReview(true); setError(''); setSuccess('') }}>Review selected accounts</button>}
     </>}

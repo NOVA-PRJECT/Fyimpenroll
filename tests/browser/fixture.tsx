@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import DataProvider from '../../frontend/src/components/DataProvider'
+const DirectorDashboard = React.lazy(() => import('../../frontend/src/app/dashboard/director/page'))
+const DirectorTimetable = React.lazy(() => import('../../frontend/src/app/dashboard/director/timetable/page'))
 import TeacherDashboard from '../../frontend/src/app/dashboard/teacher/page'
 import { useDataRevision } from '../../frontend/src/core/hooks/useDataRevision'
 import { coordinateRefresh } from '../../frontend/src/core/security/refresh-coordinator'
@@ -19,6 +21,8 @@ function PrivateView() {
 }
 function Fixture() {
   const pathname = usePathname()
+  if (pathname === '/dashboard/director') return <DirectorDashboard />
+  if (pathname === '/dashboard/director/timetable') return <DirectorTimetable />
   if (pathname === '/dashboard/teacher') return <TeacherDashboard />
   return <DataProvider>{pathname === '/login' ? <p>Sign in</p> : <PrivateView />}</DataProvider>
 }

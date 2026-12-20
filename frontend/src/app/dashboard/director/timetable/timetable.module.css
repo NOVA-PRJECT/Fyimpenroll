@@ -1519,3 +1519,44 @@
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+/* Keep timetable controls usable on narrow and short screens. */
+@media screen {
+  .pageWrapper { background: var(--portal-canvas,#f0f2f5); }
+  .topBarLeft, .controlsLeft, .controlsRight, .controlsRow, .mainContent { min-width: 0; }
+  .topBarLeft img { flex: none; width: 26px; height: 28px; object-fit: contain; }
+  .rulesBadge { color: var(--portal-info-text,#165899); background: var(--portal-info-bg,#e7f1ff); }
+  .registrationWarningContent { min-width: 0; flex: 1 1 18rem; }
+  .registrationWarningBanner, .bannerWarning, .bannerError, .bannerSuccess { overflow-wrap: anywhere; }
+  .bannerError { flex-wrap: wrap; gap: .65rem; }
+  .modal, .generationModalCard { max-height: 92dvh; overflow-y: auto; }
+  .modalCancelBtn, .backBtn { color: var(--portal-brand-text,#002147); border: 1px solid var(--portal-border,#cbd5e1); border-radius: .5rem; padding: .6rem .85rem; cursor: pointer; }
+  .pageWrapper :is(button, select, a):focus-visible { outline: 2px solid var(--portal-info-text,#165899); outline-offset: 2px; }
+  .gridWrapper { max-height: 70dvh; overflow: auto; isolation: isolate; }
+  .gridTable thead th { position: sticky; top: 0; z-index: 2; }
+  .gridTable tr > :first-child { position: sticky; left: 0; z-index: 1; }
+  .gridTable thead tr > :first-child { z-index: 3; }
+}
+@media screen and (max-width: 768px) {
+  .topBar { padding: .7rem .85rem; gap: .5rem; }
+  .mainContent { padding-inline: .75rem; margin-top: .85rem; }
+  .topBarSubtitle { display: none; }
+  .topBarTitle { line-height: 1.3; }
+  .headerCard, .registrationWarningBanner { padding: .85rem; margin-bottom: .85rem; }
+  .closeWindowQuickBtn, .backBtn, .controlsLeft .rulesTriggerBtn { min-height: 44px; height: auto; white-space: normal; }
+  .controlsLeft .select { font-size: 1rem; }
+  .rulesBadge { flex-shrink: 0; }
+  .gridTable .cellCourseTitle { font-size: .76rem; }
+  .gridTable .cellCourseCode { font-size: .8rem; }
+  .gridTable { table-layout: fixed; min-width: 930px; overflow-wrap: anywhere; }
+  .gridTable thead th:first-child { width: 84px !important; }
+  .modal > div { flex-wrap: wrap; min-width: 0; }
+  .modal button { min-height: 44px; }
+  .modal select { max-width: 100%; min-width: 0; }
+}
+@media screen and (max-width: 420px) {
+  .controlsLeft, .controlsRight .exportActions { grid-template-columns: minmax(0,1fr); }
+  .controlsRight button { white-space: normal; }
+  .modal > div:last-child button { flex: 1 1 100%; }
+  .closeWindowQuickBtn { width: 100%; }
+}

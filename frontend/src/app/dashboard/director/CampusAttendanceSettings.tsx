@@ -82,11 +82,15 @@ export default function CampusAttendanceSettings() {
   }
 
   return <section className={styles.card} aria-labelledby="campus-settings-title">
-    <span className={styles.eyebrow}>Attendance configuration</span>
-    <h2 id="campus-settings-title" className={styles.title}>Campus sign-in settings</h2>
+    <div className={styles.header}>
+      <div className={styles.heading}>
+        <span className={styles.eyebrow}>Attendance configuration</span>
+        <h1 id="campus-settings-title" className={styles.title}>Campus sign-in settings</h1>
+      </div>
     <SectionRefreshButton className={styles.secondaryButton} label="Refresh attendance settings"
       endpoints={['/api/director/attendance-settings']} onRefresh={() => load()}
       disabled={loading || saving || JSON.stringify(values) !== savedValues} />
+    </div>
     <p className={styles.description}>Manage the campus location and daily sign-in checkpoints. These settings are separate from course registration.</p>
     {error && <p role="alert" className={`${styles.notice} ${styles.errorNotice}`}>{error} {!ready && <button type="button" className={styles.secondaryButton} disabled={loading} onClick={() => void load()}>Retry</button>}</p>}
     {loading && !saving && <LoadingState layout="form" rows={7} compact message="Loading attendance settings…" />}

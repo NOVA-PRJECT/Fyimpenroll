@@ -5,6 +5,7 @@ const webpack = require('webpack')
 const output = path.resolve('scratch/browser-fixture')
 const config = { mode:'development',devtool:false,entry:path.resolve('tests/browser/fixture.tsx'),output:{path:output,filename:'fixture.js'},
   resolve:{extensions:['.tsx','.ts','.js','.cjs'],alias:{'@':path.resolve('frontend/src'),
+    'next/link':path.resolve('tests/browser/link.tsx'),'next/dynamic':path.resolve('tests/browser/dynamic.ts'),
     'next/image':path.resolve('tests/browser/image.tsx'),'next/navigation':path.resolve('tests/browser/navigation.ts')}},
   module:{rules:[{test:/\.module\.css$/,use:path.resolve('tests/browser/styles-loader.cjs')}, {test:/\.png$/,type:'asset/inline'},
     {test:/\.tsx?$/,exclude:/node_modules/,use:path.resolve('tests/browser/transpile-loader.cjs')}]}}

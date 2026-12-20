@@ -12,6 +12,7 @@ import { Check as UiCheck, Info as UiInfo, TriangleAlert as UiTriangleAlert } fr
 
 import { useDashboardEntryFetch } from '@/core/security/useDashboardEntryFetch'
 import CampusAttendanceSettings from './CampusAttendanceSettings'
+import AccessibleModal from '@/components/AccessibleModal'
 import DirectorNavigation, { type DirectorSection } from './DirectorNavigation'
 
 import NavigationLink from '@/components/NavigationLink'
@@ -31,6 +32,25 @@ import {
   kolkataInputToUtcIso,
   formatKolkataDisplay,
 } from '@/core/utils/dateTime'
+
+function ConfirmAction({ title, children, action, onClose, onConfirm }: {
+  title: string
+  children: React.ReactNode
+  action: string
+  onClose: () => void
+  onConfirm: () => void
+}) {
+  return <AccessibleModal label={title} className={styles.overlay} onClose={onClose}>
+    <div className={styles.confirmDialog}>
+      <h3>{title}</h3>
+      {children}
+      <div className={styles.actions}>
+        <button type="button" className={styles.secondaryBtn} onClick={onClose}>Cancel</button>
+        <button type="button" className={styles.dangerBtn} onClick={onConfirm}>{action}</button>
+      </div>
+    </div>
+  </AccessibleModal>
+}
 
 export default function DirectorDashboard() {
   const entryFetch = useDashboardEntryFetch()
@@ -103,7 +123,7 @@ export default function DirectorDashboard() {
       setSettingsReady(true)
 
 
-        setDirectorName(data.directorName || '')
+      setDirectorName(data.directorName || '')
       setCampusId(data.campusId || '')
       setCampusName(data.campusName || '')
 
@@ -184,6 +204,7 @@ export default function DirectorDashboard() {
 
   async function handleCloseAndRunAllocation() {
     setShowWindowOpenWarning(false)
+    setTriggeringRun(true)
     const nowIso = new Date().toISOString()
     try {
       const response = await entryFetch('/api/director/settings', {
@@ -194,7 +215,11 @@ export default function DirectorDashboard() {
       if (!response.ok) throw new Error('Registration could not be closed. Refresh settings and try again.')
       setCurrentDeadline(nowIso)
       setDeadline(null)
-    } catch (error) { setAllocationError(error instanceof Error ? error.message : 'Could not close registration.'); return }
+    } catch (error) {
+      setTriggeringRun(false)
+      setAllocationError(error instanceof Error ? error.message : 'Could not close registration.')
+      return
+    }
     await executeRunAllocation()
   }
 
@@ -403,7 +428,7 @@ export default function DirectorDashboard() {
             className={styles.logoutBtn}
             onClick={handleLogout}
             disabled={loggingOut}
-            title="Log out of portal"
+            aria-label="Log out of portal" title="Log out of portal"
           >
             <LogOut size={14} />
             <span className={styles.logoutText}>{loggingOut ? 'Logging out…' : 'Logout'}</span>
@@ -414,21 +439,24 @@ export default function DirectorDashboard() {
       <DirectorNavigation activeTab={activeTab} onSelect={setActiveTab} />
 
       {/* Main Content */}
-      <div className={styles.mainContent}>
+      <main className={styles.mainContent}>
         {activeTab === 'campus-signin' && <CampusAttendanceSettings />}
-        {activeTab === 'registration' && <SectionRefreshButton className={styles.secondaryBtn} label="Refresh registration settings"
-          endpoints={['/api/director/settings']} onRefresh={() => loadSettingsData()} disabled={loadingDirector || savingWindow || deadline !== null} />}
-        {settingsError && <div role="alert" className={styles.errorBanner}>{settingsError} <button onClick={() => loadSettingsData()}>Try again</button></div>}
+
+        {settingsError && <div role="alert" className={styles.errorBanner}>{settingsError} <button type="button" onClick={() => loadSettingsData()}>Try again</button></div>}
         {loadingDirector && activeTab !== 'campus-signin' && <LoadingState layout="form" message="Loading campus settings…" />}
-        <fieldset hidden={loadingDirector} disabled={!settingsReady} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+        <fieldset hidden={loadingDirector || !settingsReady} disabled={!settingsReady} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
 
         {/* ── TAB 1: REGISTRATION WINDOW ── */}
         {activeTab === 'registration' && (
           <div>
-            <p className={styles.sectionTitle}>Registration Window Management</p>
+            <div className={styles.sectionHeader}>
+              <h1 className={styles.sectionTitle}>Registration window</h1>
+              <SectionRefreshButton className={styles.secondaryBtn} label="Refresh registration settings"
+                endpoints={['/api/director/settings']} onRefresh={() => loadSettingsData()} disabled={loadingDirector || savingWindow || deadline !== null} />
+            </div>
 
-            {windowError && <div className={styles.errorBanner}>{windowError}</div>}
-            {windowSuccess && <div className={styles.successBanner}><UiCheck size="1em" aria-hidden="true" className="inline-block shrink-0 align-[-0.125em]" /> {windowSuccess}</div>}
+            {windowError && <div role="alert" className={styles.errorBanner}>{windowError}</div>}
+            {windowSuccess && <div role="status" className={styles.successBanner}><UiCheck size="1em" aria-hidden="true" className="inline-block shrink-0 align-[-0.125em]" /> {windowSuccess}</div>}
 
             <div className={styles.windowCard}>
 
@@ -437,14 +465,14 @@ export default function DirectorDashboard() {
                 {windowIsOpen ? (
                   <>
                     <span className={styles.statusDot} />
-                    Registration Window OPEN — closes {formatKolkataDisplay(currentDeadline)}
+                    Registration is open until {formatKolkataDisplay(currentDeadline)}
                   </>
                 ) : (
                   <>
-                    Registration Window CLOSED
+                    Registration is closed
                     {currentDeadline
                       ? ` — deadline was ${formatKolkataDisplay(currentDeadline)}`
-                      : ' — no deadline set yet'}
+                      : ' — no deadline set'}
                   </>
                 )}
               </div>
@@ -452,35 +480,11 @@ export default function DirectorDashboard() {
               <div className={styles.fieldGroup}>
 
                 <div className={styles.field}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <label className={styles.label} htmlFor="registration-deadline">
-                      Registration Deadline
-                      <span style={{ marginLeft: '0.5rem', fontSize: '0.72rem', color: "var(--portal-muted,#64748b)", fontWeight: 'normal' }}>
-                        (Asia/Kolkata IST, UTC+05:30)
-                      </span>
-                    </label>
-                    <div style={{ display: 'flex', gap: '0.35rem' }}>
-                      <button
-                        type="button"
-                        onClick={() => handleSetPreset(7)}
-                        style={{ fontSize: '0.7rem', padding: '0.15rem 0.5rem', borderRadius: '4px', border: "1px solid var(--portal-strong-border,#cbd5e1)", background: "var(--portal-info-bg,#f8fafc)", cursor: 'pointer', color: "var(--portal-info-text,#334155)" }}
-                      >
-                        +7 Days
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSetPreset(14)}
-                        style={{ fontSize: '0.7rem', padding: '0.15rem 0.5rem', borderRadius: '4px', border: "1px solid var(--portal-strong-border,#cbd5e1)", background: "var(--portal-info-bg,#f8fafc)", cursor: 'pointer', color: "var(--portal-info-text,#334155)" }}
-                      >
-                        +14 Days
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSetPreset(30)}
-                        style={{ fontSize: '0.7rem', padding: '0.15rem 0.5rem', borderRadius: '4px', border: "1px solid var(--portal-strong-border,#cbd5e1)", background: "var(--portal-info-bg,#f8fafc)", cursor: 'pointer', color: "var(--portal-info-text,#334155)" }}
-                      >
-                        +30 Days
-                      </button>
+                  <div className={styles.deadlineHeader}>
+                    <label className={styles.label} htmlFor="registration-deadline">Registration deadline (IST)</label>
+                    <div className={styles.presets}>
+                      {[7, 14, 30].map(days => <button key={days} type="button" disabled={savingWindow}
+                        onClick={() => handleSetPreset(days)}>+{days} days</button>)}
                     </div>
                   </div>
                   <input
@@ -493,16 +497,18 @@ export default function DirectorDashboard() {
                     onChange={e => { setDeadline(e.target.value); setWindowError('') }}
                   />
                   <p className={styles.fieldHint} id="registration-deadline-help">
-                    Students will be able to select and submit their ranked elective choices until this deadline (Indian Standard Time).
+                    Students can submit their ranked elective choices until this deadline.
                   </p>
-                  <p className={styles.fieldHint}>
+                  <div className={styles.clock}>
                     Current time: {formatKolkataDisplay(new Date(currentTime))}
                     <button type="button" className={styles.useCurrentTimeBtn} onClick={() => setDeadline(utcIsoToKolkataInput(new Date()))}>Use current time</button>
-                  </p>
+                    {deadline !== null && <button type="button" className={styles.secondaryBtn} disabled={savingWindow}
+                      onClick={() => { setDeadline(null); setWindowError('') }}>Discard deadline edit</button>}
+                  </div>
                 </div>
 
                 <div className={styles.field}>
-                  <label className={styles.label}>Academic Year</label>
+                  <span className={styles.label}>Academic year</span>
                   <div className={styles.readOnlyField}>
                     {getAcademicYear()}
                     <span className={styles.autoLabel}>Auto</span>
@@ -511,14 +517,11 @@ export default function DirectorDashboard() {
 
               </div>
 
-              <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
+              <div className={styles.actions}>
                 <button
                   className={styles.primaryBtn}
                   onClick={handleSaveWindow}
                   disabled={savingWindow}
-                  style={{
-                    background: windowIsOpen ? '#0284c7' : '#059669',
-                  }}
                 >
                   {savingWindow
                     ? <LoadingIndicator message="Saving…" />
@@ -530,16 +533,7 @@ export default function DirectorDashboard() {
                 {windowIsOpen && (
                   <button
                     type="button"
-                    style={{
-                      background: '#dc2626',
-                      color: '#ffffff',
-                      border: 'none',
-                      padding: '0.65rem 1.25rem',
-                      borderRadius: '0.375rem',
-                      fontWeight: 600,
-                      fontSize: '0.85rem',
-                      cursor: savingWindow ? 'not-allowed' : 'pointer',
-                    }}
+                    className={styles.dangerBtn}
                     onClick={handleCloseImmediately}
                     disabled={savingWindow}
                   >
@@ -554,64 +548,16 @@ export default function DirectorDashboard() {
 
         {/* ── CLOSE REGISTRATION CONFIRMATION MODAL ── */}
         {showCloseConfirm && (
-          <div
-            style={{
-              position: 'fixed',
-              inset: 0,
-              background: 'rgba(0,0,0,0.75)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              zIndex: 1000,
-              padding: '1rem',
-            }}
-          >
-            <div
-              style={{
-                background: "var(--portal-primary,#0f172a)",
-                border: "1px solid var(--portal-danger-border,#dc2626)",
-                borderRadius: '12px',
-                padding: '1.75rem',
-                maxWidth: '460px',
-                width: '100%',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '1rem',
-              }}
-            >
-              <h3 style={{ fontSize: '1.1rem', fontWeight: 700, color: "var(--portal-danger-text,#f87171)", margin: 0 }}>
-                Close Registration Window?
-              </h3>
-              <p style={{ fontSize: '0.85rem', color: "var(--portal-info-text,#cbd5e1)", lineHeight: 1.5, margin: 0 }}>
-                This will <strong>immediately close</strong> course registration for this campus. Students will no longer be able to submit or change their elective preferences.
-              </p>
-              <p style={{ fontSize: '0.8rem', color: "var(--portal-info-text,#94a3b8)", margin: 0 }}>
-                Are you sure you want to proceed?
-              </p>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '0.25rem' }}>
-                <button
-                  className={styles.primaryBtn}
-                  onClick={() => setShowCloseConfirm(false)}
-                  style={{ background: '#334155' }}
-                >
-                  Cancel
-                </button>
-                <button
-                  className={styles.primaryBtn}
-                  onClick={executeCloseImmediately}
-                  style={{ background: '#dc2626' }}
-                >
-                  Yes, Close Registration →
-                </button>
-              </div>
-            </div>
-          </div>
+          <ConfirmAction title="Close registration now?" action="Close registration"
+            onClose={() => setShowCloseConfirm(false)} onConfirm={executeCloseImmediately}>
+            <p>Students will immediately lose the ability to submit or change their elective preferences for this campus.</p>
+          </ConfirmAction>
         )}
 
         {/* ── TAB 2: TIMETABLE GENERATOR ── */}
         {activeTab === 'timetable' && (
           <div>
-            <p className={styles.sectionTitle}>Timetable Generation & Management</p>
+            <h1 className={styles.sectionTitle}>Timetable generator</h1>
             <div className={styles.windowCard}>
               <p style={{ fontSize: '0.85rem', color: "var(--portal-muted,#44474e)", margin: '0 0 1rem 0' }}>
                 Generate, publish, and re-validate automated timetables for all departments in {campusName || 'this campus'}.
@@ -619,9 +565,8 @@ export default function DirectorDashboard() {
               <NavigationLink
                 className={styles.primaryBtn}
                 href="/dashboard/director/timetable"
-                style={{ background: "var(--portal-primary,#002147)" }}
               >
-                Open Timetable Generator Dashboard →
+                Open timetable generator
               </NavigationLink>
             </div>
           </div>
@@ -631,10 +576,10 @@ export default function DirectorDashboard() {
         {activeTab === 'graduation' && <GraduationPanel />}
         {activeTab === 'promotion' && (
           <div>
-            <p className={styles.sectionTitle}>Semester Promotion</p>
+            <h1 className={styles.sectionTitle}>Semester Promotion</h1>
 
-            {promoteError && <div className={styles.errorBanner}>{promoteError}</div>}
-            {promoteSuccess && <div className={styles.successBanner}><UiCheck size="1em" aria-hidden="true" className="inline-block shrink-0 align-[-0.125em]" /> {promoteSuccess}</div>}
+            {promoteError && <div role="alert" className={styles.errorBanner}>{promoteError}</div>}
+            {promoteSuccess && <div role="status" className={styles.successBanner}><UiCheck size="1em" aria-hidden="true" className="inline-block shrink-0 align-[-0.125em]" /> {promoteSuccess}</div>}
             <div className={styles.windowCard}>
               <p style={{ fontSize: '0.82rem', color: "var(--portal-muted,#44474e)", margin: '0 0 1rem 0' }}>
                 Promote all students in this campus to the next semester.
@@ -651,7 +596,6 @@ export default function DirectorDashboard() {
                     setPromoteError('')
                     setPromoteSuccess('')
                   }}
-                  style={{ background: '#c9a227', color: "var(--portal-brand-text,#002147)" }}
                 >
                   Promote All Students →
                 </button>
@@ -676,18 +620,16 @@ export default function DirectorDashboard() {
                   <p style={{ fontSize: '0.82rem', color: "var(--portal-muted,#44474e)", margin: 0 }}>
                     Please verify the date above before continuing. Only proceed if you intend to start a new semester now.
                   </p>
-                  <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center' }}>
+                  <div className={styles.actions}>
                     <button
                       className={styles.primaryBtn}
                       onClick={() => setPromoteStep(2)}
-                      style={{ background: '#c9a227', color: "var(--portal-brand-text,#002147)" }}
                     >
                       Continue →
                     </button>
                     <button
-                      className={styles.primaryBtn}
+                      className={styles.secondaryBtn}
                       onClick={() => setPromoteStep(0)}
-                      style={{ background: '#9ba1ab' }}
                     >
                       Cancel
                     </button>
@@ -726,9 +668,8 @@ export default function DirectorDashboard() {
                         </p>
                       </div>
                       <button
-                        className={styles.primaryBtn}
+                        className={styles.secondaryBtn}
                         onClick={() => setPromoteStep(0)}
-                        style={{ background: '#9ba1ab' }}
                       >
                         Back
                       </button>
@@ -743,11 +684,11 @@ export default function DirectorDashboard() {
                         Has the next semester officially started?
                       </p>
                       <p style={{ fontSize: '0.78rem', color: "var(--portal-muted,#44474e)", margin: '0.35rem 0 0' }}>
-                        Students in semesters 1–10 advance by one semester. Semester-11 students remain at 11. Temporary term data is cleared; registration, timetable and teaching history stays available. Account deletion is a separate action.
+                        Students in semesters 1–10 advance by one semester. Semester-11 students remain at 11. Temporary term data is cleared. Registration, timetable and teaching history remain available. Account deletion is a separate action.
                       </p>
                     </div>
 
-                    <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center' }}>
+                    <div className={styles.actions}>
                       <button
                         className={styles.primaryBtn}
                         onClick={handlePromoteStudents}
@@ -763,10 +704,9 @@ export default function DirectorDashboard() {
                         }
                       </button>
                       <button
-                        className={styles.primaryBtn}
+                        className={styles.secondaryBtn}
                         onClick={() => setPromoteStep(0)}
                         disabled={promoting || termVersion === null}
-                        style={{ background: '#9ba1ab' }}
                       >
                         No, Cancel
                       </button>
@@ -781,24 +721,25 @@ export default function DirectorDashboard() {
         {/* ── TAB 4: COURSE ALLOCATION ── */}
         {activeTab === 'allocation' && (
           <div>
-            <p className={styles.sectionTitle}>Scored Course Allocation System</p>
-            <SectionRefreshButton className={styles.secondaryBtn} label="Refresh allocation status"
-              endpoints={[`/api/allocation/status?academicYear=${encodeURIComponent(allocationAcademicYear || getAcademicYear())}&semester=${allocationSemester}`]}
-              onRefresh={() => loadAllocationStatus()} disabled={loadingAllocation || triggeringRun} />
+            <div className={styles.sectionHeader}>
+              <h1 className={styles.sectionTitle}>Course allocation</h1>
+              <SectionRefreshButton className={styles.secondaryBtn} label="Refresh allocation status"
+                endpoints={[`/api/allocation/status?academicYear=${encodeURIComponent(allocationAcademicYear || getAcademicYear())}&semester=${allocationSemester}`]}
+                onRefresh={() => loadAllocationStatus()} disabled={loadingAllocation || triggeringRun} />
+            </div>
 
-            {allocationError && <div className={styles.errorBanner}>{allocationError}</div>}
-            {allocationSuccess && <div className={styles.successBanner}><UiCheck size="1em" aria-hidden="true" className="inline-block shrink-0 align-[-0.125em]" /> {allocationSuccess}</div>}
+            {allocationError && <div role="alert" className={styles.errorBanner}>{allocationError}</div>}
+            {allocationSuccess && <div role="status" className={styles.successBanner}><UiCheck size="1em" aria-hidden="true" className="inline-block shrink-0 align-[-0.125em]" /> {allocationSuccess}</div>}
 
             <div className={styles.windowCard}>
               <p className={styles.windowDescription}>
-                Trigger the 3-round allocation algorithm for this semester. The engine ranks student elective preferences based on semester proximity and submission time, taking into account fixed slot capacities.
+                Choose a semester to check allocation status. The three allocation rounds use elective preferences, semester proximity, submission time and available seats.
               </p>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', marginTop: '1.25rem' }}>
+              <div className={styles.filterGrid}>
                 <div className={styles.field}>
-                  <label className={styles.label}>Academic Year</label>
-                  <select
-                    className={styles.input}
+                  <label className={styles.label} htmlFor="allocationAcademicYear">Academic Year</label>
+                  <select id="allocationAcademicYear" className={styles.input}
                     value={allocationAcademicYear}
                     onChange={(e) => {
                       setAllocationAcademicYear(e.target.value)
@@ -819,9 +760,8 @@ export default function DirectorDashboard() {
                 </div>
 
                 <div className={styles.field}>
-                  <label className={styles.label}>Semester</label>
-                  <select
-                    className={styles.input}
+                  <label className={styles.label} htmlFor="allocationSemester">Semester</label>
+                  <select id="allocationSemester" className={styles.input}
                     value={allocationSemester}
                     onChange={(e) => {
                       setAllocationSemester(Number(e.target.value))
@@ -839,28 +779,17 @@ export default function DirectorDashboard() {
               </div>
 
               {/* Status Display Card */}
-              {loadingAllocation && !triggeringRun ? <LoadingState layout="cards" rows={1} message="Loading allocation status…" /> : <div
-                style={{
-                  marginTop: '1.5rem',
-                  padding: '1.25rem',
-                  borderRadius: '10px',
-                  background: "var(--portal-primary,#0f172a)",
-                  border: "1px solid var(--portal-info-border,#334155)",
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '0.75rem',
-                }}
-              >
+              {loadingAllocation && !triggeringRun ? <LoadingState layout="cards" rows={1} message="Loading allocation status…" /> : <div className={styles.statusCard}>
                 <div className={styles.allocationStatus} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-                  <span style={{ fontSize: '0.85rem', fontWeight: 600, color: "var(--portal-info-text,#cbd5e1)" }}>
-                    Latest Run Status ({allocationAcademicYear || 'Current Year'} • Semester {allocationSemester}):
+                  <span style={{ fontSize: '0.85rem', fontWeight: 600, color: "var(--portal-brand-text,#002147)" }}>
+                    Latest run · {allocationAcademicYear || 'Current year'} · Semester {allocationSemester}
                   </span>
 
                   <AllocationStatusBadge status={allocationRun?.status} />
                 </div>
 
                 {allocationRun && (
-                  <div style={{ fontSize: '0.8rem', color: "var(--portal-info-text,#94a3b8)", display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                  <div style={{ fontSize: '0.8rem', color: "var(--portal-muted,#475569)", display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
                     <div>
                       Triggered at: <strong>{new Date(allocationRun.triggered_at).toLocaleString()}</strong>
                     </div>
@@ -878,21 +807,21 @@ export default function DirectorDashboard() {
                           background: 'rgba(34, 197, 94, 0.08)',
                           border: '1px solid rgba(34, 197, 94, 0.25)',
                           display: 'grid',
-                          gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
+                          gridTemplateColumns: 'repeat(auto-fit, minmax(min(130px, 100%), 1fr))',
                           gap: '0.5rem',
-                          color: "var(--portal-info-text,#f8fafc)",
+                          color: "var(--portal-text,#182e47)",
                         }}
                       >
                         <div>Total Students: <strong>{allocationRun.total_students ?? 0}</strong></div>
-                        <div>Fully Allocated: <strong style={{ color: "var(--portal-success-text,#4ade80)" }}>{allocationRun.fully_allocated ?? 0}</strong></div>
-                        <div>Partially Allocated: <strong style={{ color: "var(--portal-warning-text,#fbbf24)" }}>{allocationRun.partially_allocated ?? 0}</strong></div>
-                        <div>Unallocated: <strong style={{ color: "var(--portal-danger-text,#f87171)" }}>{allocationRun.unallocated ?? 0}</strong></div>
+                        <div>Fully Allocated: <strong style={{ color: "var(--portal-success-text,#166534)" }}>{allocationRun.fully_allocated ?? 0}</strong></div>
+                        <div>Partially Allocated: <strong style={{ color: "var(--portal-warning-text,#92400e)" }}>{allocationRun.partially_allocated ?? 0}</strong></div>
+                        <div>Unallocated: <strong style={{ color: "var(--portal-danger-text,#991b1b)" }}>{allocationRun.unallocated ?? 0}</strong></div>
                       </div>
                     )}
                     {allocationRun.error_message && (
                       <div
                         style={{
-                          color: "var(--portal-danger-text,#f87171)",
+                          color: "var(--portal-danger-text,#991b1b)",
                           background: 'rgba(239,68,68,0.1)',
                           border: '1px solid rgba(239,68,68,0.25)',
                           padding: '0.65rem 0.85rem',
@@ -905,7 +834,7 @@ export default function DirectorDashboard() {
                       >
                         <div>
                           <div><strong>Last Run Error:</strong> {allocationRun.error_message}</div>
-                          <p style={{ margin: '0.35rem 0 0 0', fontSize: '0.75rem', color: "var(--portal-info-text,#94a3b8)" }}>
+                          <p style={{ margin: '0.35rem 0 0 0', fontSize: '0.75rem', color: "var(--portal-muted,#475569)" }}>
                             Click &quot;Retry Course Allocation&quot; below to trigger a clean run with the current schema.
                           </p>
                         </div>
@@ -925,7 +854,7 @@ export default function DirectorDashboard() {
                           style={{
                             background: 'rgba(239,68,68,0.15)',
                             border: '1px solid rgba(239,68,68,0.4)',
-                            color: "var(--portal-danger-text,#f87171)",
+                            color: "var(--portal-danger-text,#991b1b)",
                             borderRadius: '4px',
                             padding: '0.3rem 0.6rem',
                             fontSize: '0.75rem',
@@ -941,58 +870,19 @@ export default function DirectorDashboard() {
                 )}
               </div>}
 
-              {/* Registration Window Protocol Status Banner */}
-              {windowIsOpen ? (
-                <div
-                  style={{
-                    marginTop: '1.25rem',
-                    padding: '0.85rem 1rem',
-                    borderRadius: '8px',
-                    background: 'rgba(245, 158, 11, 0.1)',
-                    border: '1px solid rgba(245, 158, 11, 0.3)',
-                    color: "var(--portal-warning-text,#fbbf24)",
-                    fontSize: '0.85rem',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.6rem',
-                  }}
-                >
-                  <span style={{ fontSize: '1.1rem' }}><UiTriangleAlert size="1em" aria-hidden="true" className="inline-block shrink-0 align-[-0.125em]" /></span>
-                  <div>
-                    <strong>Registration Window is Currently Open</strong>
-                    <div style={{ color: "var(--portal-info-text,#cbd5e1)", fontSize: '0.8rem', marginTop: '0.2rem' }}>
-                      Student submissions are active (Deadline: {currentDeadline ? new Date(currentDeadline).toLocaleString() : 'Not configured'}). Academic protocol requires the registration window to close before course allocation can execute.
-                    </div>
-                  </div>
+              <div className={windowIsOpen ? styles.openNotice : styles.closedNotice}>
+                {windowIsOpen ? <UiTriangleAlert size={19} aria-hidden="true" /> : <UiCheck size={19} aria-hidden="true" />}
+                <div>
+                  <strong>{windowIsOpen ? 'Registration is open' : 'Registration is closed'}</strong>
+                  <p>{windowIsOpen
+                    ? 'Students can submit preferences until ' + formatKolkataDisplay(currentDeadline) + '. Close registration before running allocation.'
+                    : 'Student preferences are locked. You can run allocation.'}</p>
                 </div>
-              ) : (
-                <div
-                  style={{
-                    marginTop: '1.25rem',
-                    padding: '0.85rem 1rem',
-                    borderRadius: '8px',
-                    background: 'rgba(34, 197, 94, 0.1)',
-                    border: '1px solid rgba(34, 197, 94, 0.3)',
-                    color: "var(--portal-success-text,#4ade80)",
-                    fontSize: '0.85rem',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.6rem',
-                  }}
-                >
-                  <span style={{ fontSize: '1.1rem' }}><UiCheck size="1em" aria-hidden="true" className="inline-block shrink-0 align-[-0.125em]" /></span>
-                  <div>
-                    <strong>Registration Window is Closed</strong>
-                    <div style={{ color: "var(--portal-info-text,#94a3b8)", fontSize: '0.8rem', marginTop: '0.2rem' }}>
-                      Student preference submissions are frozen and locked. Ready for deterministic course allocation.
-                    </div>
-                  </div>
-                </div>
-              )}
+              </div>
 
               {/* Action Button */}
               <div style={{ marginTop: '1.5rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+                <div className={styles.actions}>
                   <button
                     className={styles.primaryBtn}
                     onClick={() => handleRunAllocation()}
@@ -1001,8 +891,8 @@ export default function DirectorDashboard() {
                       background: allocationRun?.status === 'completed'
                         ? '#334155'
                         : allocationRun?.status === 'failed'
-                        ? '#d97706'
-                        : '#059669',
+                        ? '#a44c08'
+                        : '#047857',
                       cursor: allocationRun?.status === 'completed' ? 'not-allowed' : 'pointer',
                       display: 'flex',
                       alignItems: 'center',
@@ -1032,8 +922,8 @@ export default function DirectorDashboard() {
                 }}>Cancel allocation</button>}
 
                 {allocationRun?.status === 'completed' && (
-                  <p style={{ margin: 0, fontSize: '0.8rem', color: "var(--portal-info-text,#94a3b8)", display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <span style={{ color: "var(--portal-success-text,#10b981)", fontSize: '1rem' }}><UiInfo size="1em" aria-hidden="true" className="inline-block shrink-0 align-[-0.125em]" /></span>
+                  <p style={{ margin: 0, fontSize: '0.8rem', color: "var(--portal-muted,#475569)", display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                    <span style={{ color: "var(--portal-success-text,#166534)", fontSize: '1rem' }}><UiInfo size="1em" aria-hidden="true" className="inline-block shrink-0 align-[-0.125em]" /></span>
                     In production, allocation can only be executed once per semester per academic year. Students can now make direct slot changes for available seats.
                   </p>
                 )}
@@ -1042,122 +932,24 @@ export default function DirectorDashboard() {
 
             {/* Re-Run Warning Confirmation Modal */}
             {showRerunConfirm && (
-              <div
-                style={{
-                  position: 'fixed',
-                  inset: 0,
-                  background: 'rgba(0, 0, 0, 0.8)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  zIndex: 1000,
-                  padding: '1rem',
-                }}
-              >
-                <div
-                  style={{
-                    background: "var(--portal-primary,#0f172a)",
-                    border: "1px solid var(--portal-danger-border,#ef4444)",
-                    borderRadius: '12px',
-                    padding: '1.75rem',
-                    maxWidth: '480px',
-                    width: '100%',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '1rem',
-                  }}
-                >
-                  <h3 style={{ fontSize: '1.15rem', fontWeight: 700, color: "var(--portal-danger-text,#f87171)", margin: 0 }}>
-                    Re-Run Allocation Confirmation
-                  </h3>
-                  <p style={{ fontSize: '0.85rem', color: "var(--portal-info-text,#cbd5e1)", lineHeight: 1.5, margin: 0 }}>
-                    This will reset all elective allocations including any manual HOD placements. Fixed slot assignments are preserved.
-                  </p>
-                  <p style={{ fontSize: '0.8rem', color: "var(--portal-info-text,#94a3b8)", margin: 0 }}>
-                    Are you sure you want to proceed with re-running the allocation engine for Semester {allocationSemester}?
-                  </p>
-
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '0.5rem' }}>
-                    <button
-                      className={styles.primaryBtn}
-                      onClick={() => setShowRerunConfirm(false)}
-                      style={{ background: '#334155' }}
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      className={styles.primaryBtn}
-                      onClick={() => handleRunAllocation()}
-                      style={{ background: '#dc2626' }}
-                    >
-                      Yes, Re-Run Allocation →
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <ConfirmAction title="Run allocation again?" action="Run allocation again"
+                onClose={() => setShowRerunConfirm(false)} onConfirm={handleRunAllocation}>
+                <p>This resets elective allocations for semester {allocationSemester}, including manual HOD placements. Fixed slot assignments are preserved.</p>
+              </ConfirmAction>
             )}
 
             {/* Registration Window Open Warning Modal */}
             {showWindowOpenWarning && (
-              <div
-                style={{
-                  position: 'fixed',
-                  inset: 0,
-                  background: 'rgba(0, 0, 0, 0.8)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  zIndex: 1000,
-                  padding: '1rem',
-                }}
-              >
-                <div
-                  style={{
-                    background: "var(--portal-primary,#0f172a)",
-                    border: "1px solid var(--portal-warning-border,#f59e0b)",
-                    borderRadius: '12px',
-                    padding: '1.75rem',
-                    maxWidth: '500px',
-                    width: '100%',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '1rem',
-                  }}
-                >
-                  <h3 style={{ fontSize: '1.15rem', fontWeight: 700, color: "var(--portal-warning-text,#fbbf24)", margin: 0 }}>
-                    Registration Window Still Open
-                  </h3>
-                  <p style={{ fontSize: '0.85rem', color: "var(--portal-info-text,#cbd5e1)", lineHeight: 1.5, margin: 0 }}>
-                    The course registration window is currently <strong>OPEN</strong>. According to academic protocol, student preference submissions must be closed and frozen before executing the course allocation engine.
-                  </p>
-                  <p style={{ fontSize: '0.8rem', color: "var(--portal-info-text,#94a3b8)", margin: 0 }}>
-                    Would you like to close the registration window immediately and proceed with running course allocation?
-                  </p>
-
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '0.5rem', flexWrap: 'wrap' }}>
-                    <button
-                      className={styles.primaryBtn}
-                      onClick={() => setShowWindowOpenWarning(false)}
-                      style={{ background: '#334155' }}
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      className={styles.primaryBtn}
-                      onClick={handleCloseAndRunAllocation}
-                      style={{ background: '#d97706' }}
-                    >
-                      Close Window & Run Allocation →
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <ConfirmAction title="Close registration and run allocation?" action="Close and run allocation"
+                onClose={() => setShowWindowOpenWarning(false)} onConfirm={handleCloseAndRunAllocation}>
+                <p>Students can still submit preferences. Continuing closes registration immediately for this campus and starts allocation for semester {allocationSemester}.</p>
+              </ConfirmAction>
             )}
           </div>
         )}
 
         </fieldset>
-      </div>
+      </main>
     </div>
   )
 }

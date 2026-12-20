@@ -86,7 +86,19 @@ export default function ManualTimetableEditor({ academicYear, semester, onSaved,
     } catch (error) { if (id === requestId.current) setError((error as Error).message); }
     finally { if (id === requestId.current) setChecking(false); }
   }
-  useEffect(() => { requestId.current++; setReport(null); setCanSave(true); setChecking(false); setAcknowledged(false); }, [entries, mode, reason]);
+  useEffect(() => {
+    requestId.current++;
+    setChecking(false);
+    setAcknowledged(false);
+    // A load, save or undo can restore the exact revision the server reviewed.
+    if (state && !dirty) {
+      setReport(state.report);
+      setCanSave(mode === 'allow_overrides' ? !!reason.trim() : state.report.blockingViolations.length === 0);
+    } else {
+      setReport(null);
+      setCanSave(true);
+    }
+  }, [entries, mode, reason, state, dirty]);
 
   function change(next: ManualEntry[]) {
     setUndo(previous => [...previous.slice(-19), entries]); setEntries(next);
