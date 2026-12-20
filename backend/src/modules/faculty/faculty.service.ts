@@ -186,7 +186,9 @@ export class FacultyService {
 
     const students = await fetchByIdChunks<any>(studentIds, ids => {
       const query = this.supabase.admin.from('students')
-        .select('id, full_name, campus_id, departments (name, code)').in('id', ids)
+        .select(assessment
+          ? 'id, full_name, campus_id, register_number, cap_application_number, profile_photo_path, departments (name, code)'
+          : 'id, full_name, campus_id, departments (name, code)').in('id', ids)
         .eq('campus_id', deliveryCampusId).order('id')
       return assessment ? query.eq('current_semester', scope.semester) : query
     }, true)
@@ -198,6 +200,8 @@ export class FacultyService {
     })
 
     const roster = students.map((student: any) => ({
+      ...(assessment ? { register_number: student.register_number, cap_application_number: student.cap_application_number,
+        profile_photo_path: student.profile_photo_path } : {}),
       id: student.id,
       full_name: student.full_name,
       department: student.departments?.name ?? 'Unknown',

@@ -13,9 +13,24 @@ import { fetchAllPaginated, fetchByIdChunks } from '../../core/database/paginati
 import { SupabaseService } from '../../core/database/supabase.service'
 import { AuditLoggerService } from '../../core/logging/audit-logger.service'
 import { FacultyService } from './faculty.service'
+import { ProfilePhotoService } from '../student/profile-photo.service'
 import { calculateSheet, Component, Mark, points, rulesSchema, selectComponents } from './assessment-selection'
 
+const component = z.strictObject({
+  id: z.uuid(), name: z.string().trim().min(1).max(100), type: z.string().trim().min(1).max(60),
+  maximum_marks: points.positive(), revision: z.number().int().nonnegative().nullable(), deleted: z.literal(false),
+})
+const batch = z.strictObject({
+  action: z.literal('batch'),
+  components: z.array(z.union([component, z.strictObject({
+    id: z.uuid(), revision: z.number().int().nonnegative(), deleted: z.literal(true),
+  })])).refine(rows => new Set(rows.map(c => c.id.toLowerCase())).size === rows.length),
+  marks: z.array(z.strictObject({
+    component_id: z.uuid(), student_id: z.uuid(), marks_obtained: points.nullable(),
+  })).refine(rows => new Set(rows.map(m => (m.student_id + m.component_id).toLowerCase())).size === rows.length),
+})
 const command = z.discriminatedUnion('action', [
+  batch,
   z.strictObject({ action: z.literal('load') }),
   z.strictObject({ action: z.literal('create'), name: z.string().trim().min(1).max(100),
     type: z.string().trim().min(1).max(60), maximum_marks: points.positive() }),
@@ -29,17 +44,19 @@ const command = z.discriminatedUnion('action', [
 @Roles('teacher')
 export class AssessmentController {
   constructor(private readonly faculty: FacultyService, private readonly db: SupabaseService,
-    private readonly audit: AuditLoggerService) {}
+    private readonly audit: AuditLoggerService, private readonly photos: ProfilePhotoService) {}
 
   private async snapshot(course: string, delivery: string, user: AuthUser) {
     const { scope, roster } = await this.faculty.getRosterContext(course, user, delivery, true)
     const components = await fetchAllPaginated<Component>(this.db.admin.from('assessment_components')
-      .select('id,name,type,maximum_marks').match(scope).order('name').order('id'))
+      .select('id,name,type,maximum_marks,revision').match(scope).order('name').order('id'))
     const enrolled = new Set(roster.students.map(s => s.id))
     const marks = await fetchByIdChunks<Mark>(components.map(c => c.id), ids =>
       this.db.admin.from('assessment_marks').select('component_id,student_id,marks_obtained')
         .eq('course_id', course).in('component_id', ids).order('component_id').order('student_id'))
-    return { scope, students: roster.students, components, marks: marks.filter(m => enrolled.has(m.student_id)) }
+    const students = roster.students.map(({ profile_photo_path, ...student }) => student)
+    return { scope, students, components, marks: marks.filter(m => enrolled.has(m.student_id)),
+      photoPaths: roster.students.map(s => ({ userId: s.id, objectPath: s.profile_photo_path })) }
   }
 
   @Post(':course/:delivery')
@@ -54,25 +71,31 @@ export class AssessmentController {
     const log = (status: 'success' | 'failure', count?: number) => this.audit.log({
       eventType: 'assessment_' + input.action, action: input.action, resourceType: 'assessment',
       resourceId: course, userId: user.userId, userRole: user.role, status,
-      metadata: { course_id: course, delivery_id: delivery, student_count: count },
+      metadata: { course_id: course, delivery_id: delivery, student_count: count,
+        ...(input.action === 'batch' ? { changed_marks: input.marks.length,
+          removed_components: input.components.filter(c => c.deleted).length } : {}) },
     })
     try {
-      if (input.action === 'create' || input.action === 'save') {
-        const { data, error } = await this.db.admin.rpc('write_assessment', {
+      if (input.action === 'create' || input.action === 'save' || input.action === 'batch') {
+        const { data, error } = await this.db.admin.rpc(input.action === 'batch' ? 'save_assessment_book' : 'write_assessment', {
           p_actor: user.userId, p_course: course, p_delivery: delivery, p_input: input,
         })
         if (error?.code === 'P4030') throw new ForbiddenException('You are no longer assigned to this course.')
         if (error?.code === '23505') throw new ConflictException('Choose a unique component name.')
-        if (error?.code === 'P4090') throw new ConflictException('Roster changed. Reopen assessments.')
+        if (error?.code === 'P4090') throw new ConflictException('The roster or mark book changed. Copy your edits and reload this paper.')
         if (error && ['22023', '23514', '21000'].includes(error.code)) {
           throw new BadRequestException('Check the component, student IDs and mark limits.')
         }
         if (error || !data) throw new InternalServerErrorException()
-        await log('success', data.saved)
+        await log('success', input.action === 'batch' ? new Set(input.marks.map(m => m.student_id)).size : data.saved)
         return data
       }
       const before = await this.snapshot(course, delivery, user)
-      if (input.action === 'load') return before
+      if (input.action === 'load') {
+        const signed = await this.photos.createSignedPhotoUrls(before.photoPaths)
+        return { components: before.components, marks: before.marks,
+          students: before.students.map(s => ({ ...s, photoUrl: signed.get(s.id) ?? null })) }
+      }
       const selections = await selectComponents(before.students, before.components, before.marks, input.groups)
       // The request cache otherwise reuses completed database reads across the AI call.
       readContext.getStore()?.pending.clear()

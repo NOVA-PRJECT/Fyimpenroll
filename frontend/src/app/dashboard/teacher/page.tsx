@@ -20,7 +20,8 @@ import { useState, useEffect, useEffectEvent, useMemo, useRef, useCallback } fro
 import { useRouter } from 'next/navigation'
 import { LogOut } from 'lucide-react'
 import styles from './teacher-dashboard.module.css'
-import AssessmentPanel from './AssessmentPanel'
+import { Settings } from 'lucide-react'
+import AssessmentPanel, { type AssessmentGuard } from './AssessmentPanel'
 import { useBfcacheGuard } from '@/core/hooks/useBfcacheGuard'
 import UniversityLogo from '@/components/UniversityLogo';
 
@@ -236,6 +237,19 @@ export default function TeacherDashboard() {
   const dataRevision = useDataRevision(["catalogue","people","enrollment","assignments","timetable","attendance"])
   const [activeTab, setActiveTab] = useState<'schedule' | 'timetable' | 'rosters' | 'assessments'>('schedule')
   const [assessmentDelivery, setAssessmentDelivery] = useState('')
+  const [showSettings, setShowSettings] = useState(false)
+  const assessmentGuard = useRef<AssessmentGuard>(null)
+  function leaveAssessment(next: () => void) {
+    if (activeTab === 'assessments' && assessmentGuard.current) assessmentGuard.current.leave(next)
+    else next()
+  }
+  function choosePaper(id: string, settings = false) {
+    if (id === assessmentDelivery) return setShowSettings(settings)
+    leaveAssessment(() => {
+      setAssessmentDelivery(id)
+      setShowSettings(settings)
+    })
+  }
 
   // Teacher Profile State
   const [teacherName, setTeacherName] = useState('')
@@ -717,7 +731,7 @@ export default function TeacherDashboard() {
         <button
           type="button"
           className={`${styles.tabBtn} ${activeTab === 'schedule' ? styles.tabActive : ''}`}
-          onClick={() => setActiveTab('schedule')}
+          onClick={() => leaveAssessment(() => setActiveTab('schedule'))}
         >
           <span>Today&apos;s Schedule & Attendance</span>
           <span className={styles.tabCountBadge}>{schedulePeriods.length}</span>
@@ -725,7 +739,7 @@ export default function TeacherDashboard() {
         <button
           type="button"
           className={`${styles.tabBtn} ${activeTab === 'timetable' ? styles.tabActive : ''}`}
-          onClick={() => setActiveTab('timetable')}
+          onClick={() => leaveAssessment(() => setActiveTab('timetable'))}
         >
           <span>Weekly Timetable</span>
           <span className={styles.tabCountBadge}>{weeklySchedule.length}</span>
@@ -733,7 +747,7 @@ export default function TeacherDashboard() {
         <button
           type="button"
           className={`${styles.tabBtn} ${activeTab === 'rosters' ? styles.tabActive : ''}`}
-          onClick={() => setActiveTab('rosters')}
+          onClick={() => leaveAssessment(() => setActiveTab('rosters'))}
         >
           <span>My Assigned Papers & Class Rosters</span>
           <span className={styles.tabCountBadge}>{assignedCourses.length}</span>
@@ -765,36 +779,41 @@ export default function TeacherDashboard() {
           </div>
         )}
 
-        {/* Keep the open mark book mounted while the teacher checks another tab. */}
-        <div hidden={activeTab !== 'assessments'}>
-          {assessmentCourse ? (
-            <AssessmentPanel key={assessmentCourse.delivery_id} course={assessmentCourse.id}
-              delivery={assessmentCourse.delivery_id} code={assessmentCourse.course_code}
-              title={assessmentCourse.title} onClose={() => setAssessmentDelivery('')} />
-          ) : (
-            <section className={styles.filterCard}>
-              <div className={styles.filterCardHeader}>
-                <h2 className={styles.assessmentHeading}>Internal Assessments</h2>
-                <SectionRefreshButton className={styles.todayQuickBtn} label="Refresh assigned papers"
-                  endpoints={['/api/faculty/courses']} onRefresh={fetchTeacherCourses} disabled={loadingProfile} />
-              </div>
-              {loadingProfile ? <p role="status">Loading assigned papers…</p> : !assignedCourses.length
-                ? <p>No papers are currently assigned to you.</p>
-                : <>
-                  <p>Choose a paper to enter marks, set selection rules and download the final sheet out of 50.</p>
-                  <div className={styles.assessmentPapers}>
-                    {assignedCourses.map(c => (
-                      <button type="button" key={c.delivery_id} onClick={() => setAssessmentDelivery(c.delivery_id)}>
-                        <span>{c.course_code} · Semester {c.semester} · {c.academic_year}</span>
-                        <strong>{c.title}</strong>
-                        <span>Open assessments →</span>
-                      </button>
-                    ))}
-                  </div>
-                </>}
-            </section>
-          )}
-        </div>
+        {activeTab === 'assessments' && (
+          <div className={styles.assessmentLayout}>
+            <aside className={styles.assessmentSidebar} aria-label="Assigned papers">
+              <h2>Assigned papers</h2>
+              {!assignedCourses.length && <p>{loadingProfile ? 'Loading papers…' : 'No papers assigned.'}</p>}
+              {assignedCourses.map(c => (
+                <div key={c.delivery_id} className={styles.paperRow} data-active={c.delivery_id === assessmentDelivery}>
+                  <button type="button" aria-pressed={c.delivery_id === assessmentDelivery}
+                    onClick={() => choosePaper(c.delivery_id)}>
+                    <small>{c.course_code} · Sem {c.semester}</small>
+                    <strong>{c.title}</strong>
+                    <small>{c.academic_year}</small>
+                  </button>
+                  <button type="button" title="Manage components" aria-label={'Manage components for ' + c.course_code}
+                    onClick={() => choosePaper(c.delivery_id, true)}><Settings size={18} /></button>
+                </div>
+              ))}
+            </aside>
+            {assessmentCourse ? (
+              <AssessmentPanel key={assessmentCourse.delivery_id} course={assessmentCourse.id}
+                delivery={assessmentCourse.delivery_id} code={assessmentCourse.course_code}
+                title={assessmentCourse.title} ref={assessmentGuard}
+                settings={showSettings} onSettings={setShowSettings} />
+            ) : (
+              <section className={styles.filterCard}>
+                <div className={styles.filterCardHeader}>
+                  <h2 className={styles.assessmentHeading}>Internal Assessments</h2>
+                  <SectionRefreshButton className={styles.todayQuickBtn} label="Refresh assigned papers"
+                    endpoints={['/api/faculty/courses']} onRefresh={fetchTeacherCourses} disabled={loadingProfile} />
+                </div>
+                <p>Select a paper to enter marks. Use the settings icon beside a paper to manage its components.</p>
+              </section>
+            )}
+          </div>
+        )}
 
         {/* TAB 1: SCHEDULE & ATTENDANCE */}
         {activeTab === 'schedule' && (
@@ -1246,15 +1265,6 @@ export default function TeacherDashboard() {
                     <p className={styles.statLabel}>Departments</p>
                   </div>
                 </div>
-
-                {selectedCourseId && <button type="button" className={styles.todayQuickBtn}
-                  onClick={() => {
-                    if (!assessmentCourse) setAssessmentDelivery(selectedCourseId)
-                    setActiveTab('assessments')
-                  }}>
-                  {assessmentCourse && assessmentDelivery !== selectedCourseId
-                    ? `Resume assessments for ${assessmentCourse.course_code}` : 'Open internal assessments'}
-                </button>}
 
                 {Object.keys(rosterData.department_breakdown).length > 0 && (
                   <div className={styles.breakdownCard}>

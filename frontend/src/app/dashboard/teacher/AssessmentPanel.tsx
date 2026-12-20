@@ -1,12 +1,24 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { ClipboardList, Download, Plus } from 'lucide-react'
+import { type Ref, useEffect, useImperativeHandle, useMemo, useState } from 'react'
+import { Download, Plus, Settings } from 'lucide-react'
 import { apiErrorMessage } from '@/core/api-error'
+import AccessibleModal from '@/components/AccessibleModal'
+import { getStudentInitials } from '@/core/profile-photo'
+import ComponentSettings, { type Component } from './ComponentSettings'
 import styles from './assessment.module.css'
 
-type Student = { id: string; full_name: string; department: string }
-type Component = { id: string; name: string; type: string; maximum_marks: number }
+export type AssessmentGuard = { leave: (next: () => void) => void }
+type Student = { id: string; full_name: string; department: string; register_number?: string; cap_application_number?: string; photoUrl?: string }
+function register(student: Student) {
+  return student.register_number || (student.cap_application_number ? 'CAP ' + student.cap_application_number : '—')
+}
+function Profile({ student }: { student: Student }) {
+  const [failed, setFailed] = useState(false)
+  return <span className={styles.avatar}>{student.photoUrl && !failed
+    ? <img src={student.photoUrl} alt="" loading="lazy" onError={() => setFailed(true)} />
+    : getStudentInitials(student.full_name)}</span>
+}
 type Mark = { student_id: string; component_id: string; marks_obtained: number }
 type Book = { components: Component[]; students: Student[]; marks: Mark[] }
 type Group = { mode: 'best' | 'mandatory' | 'alternative'; ids: string[]; count: number }
@@ -18,8 +30,8 @@ function download(code: string, results: Result[]) {
     const safe = /^\s*[=+@-]/.test(value) ? "'" + value : value
     return '"' + safe.replaceAll('"', '""') + '"'
   }
-  const rows = [['Course', 'Student ID', 'Student name', 'Department', 'Selected components', 'Internal mark / 50'],
-    ...results.map(r => [code, r.student.id, r.student.full_name, r.student.department,
+  const rows = [['Course', 'Student ID', 'Register number / CAP', 'Student name', 'Department', 'Selected components', 'Internal mark / 50'],
+    ...results.map(r => [code, r.student.id, register(r.student), r.student.full_name, r.student.department,
       r.components.join(' • '), r.final.toFixed(2)])]
   const csv = rows.map(row => row.map(quote).join(',')).join('\r\n')
   const link = document.createElement('a')
@@ -29,11 +41,13 @@ function download(code: string, results: Result[]) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
 
-export default function AssessmentPanel({ course, delivery, code, title, onClose }: {
-  course: string; delivery: string; code: string; title: string; onClose: () => void
+export default function AssessmentPanel({ course, delivery, code, title, settings, onSettings, ref }: {
+  course: string; delivery: string; code: string; title: string; ref: Ref<AssessmentGuard>
+  settings: boolean; onSettings: (open: boolean) => void
 }) {
   const [book, setBook] = useState<Book>()
-  const [current, setCurrent] = useState('')
+  const [components, setComponents] = useState<Component[]>([])
+  const [pending, setPending] = useState<(() => void) | null>(null)
   const [changes, setChanges] = useState<Record<string, string>>({})
   const [groups, setGroups] = useState<Group[]>([emptyGroup()])
   const [results, setResults] = useState<Result[]>()
@@ -54,7 +68,7 @@ export default function AssessmentPanel({ course, delivery, code, title, onClose
         const data = await response.json()
         if (!response.ok) throw new Error(apiErrorMessage(data, 'Unable to load marks.', response.status))
         setBook(data)
-        setCurrent(data.components[0]?.id ?? '')
+        setComponents(data.components)
       } catch (err) {
         if (!controller.signal.aborted) setError(err instanceof Error ? err.message : 'Unable to load marks.')
       } finally {
@@ -88,86 +102,135 @@ export default function AssessmentPanel({ course, delivery, code, title, onClose
     }
   }
 
-  const component = book?.components.find(c => c.id === current)
-  const saved = new Map(book?.marks.filter(m => m.component_id === current).map(m => [m.student_id, m.marks_obtained]))
-  const dirty = Object.keys(changes).length > 0
+  const saved = useMemo(() => new Map(book?.marks.map(m => [m.student_id + '/' + m.component_id, m.marks_obtained])), [book])
+  const componentIds = new Set(components.map(c => c.id))
+  const removed = book?.components.filter(c => !componentIds.has(c.id)) ?? []
+  const dirty = !!book && (Object.keys(changes).length > 0 || JSON.stringify(components) !== JSON.stringify(book.components))
+  useImperativeHandle(ref, () => ({
+    leave(next) {
+      if (busy && book) return
+      if (dirty) setPending(() => next)
+      else next()
+    },
+  }))
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+
   function go(next: number) {
     setStep(next)
     setError('')
     setNotice('')
     setResults(undefined)
   }
+  function valueAt(key: string) {
+    return changes[key] ?? String(saved.get(key) ?? '')
+  }
+  function invalid(value: string, maximum: number) {
+    return value !== '' && (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(value) || Number(value) > maximum)
+  }
+  function save(next?: () => void) {
+    if (!book) return
+    setPending(null)
+    const marks = []
+    const updated: Mark[] = []
+    for (const s of book.students) {
+      for (const c of components) {
+        const key = s.id + '/' + c.id
+        const value = valueAt(key)
+        if (invalid(value, c.maximum_marks)) {
+          setError('Check ' + c.name + ' for ' + s.full_name + '. Enter 0 to ' + c.maximum_marks + ' with up to two decimal places.')
+          return
+        }
+        const ids = { student_id: s.id, component_id: c.id }
+        if (key in changes) marks.push({ ...ids, marks_obtained: value === '' ? null : Number(value) })
+        if (value !== '') updated.push({ ...ids, marks_obtained: Number(value) })
+      }
+    }
+    submit<{ revisions: Record<string, number> }>('Saving all changes…', {
+      action: 'batch', marks, components: [
+        ...components.map(c => ({ ...c, deleted: false })),
+        ...removed.map(({ id, revision }) => ({ id, revision, deleted: true })),
+      ],
+    }, data => {
+      const committed = components.map(c => ({ ...c, revision: data.revisions[c.id] }))
+      setBook({ ...book, components: committed, marks: updated })
+      setComponents(committed)
+      setChanges({})
+      setNotice('All changes saved.')
+      next?.()
+    })
+  }
 
   return <section className={styles.panel} aria-label="Internal assessment">
     <div className={styles.row}>
-      <h3><ClipboardList size={19} /> {code} · {title}</h3>
-      <button type="button" disabled={(!!book && !!busy) || dirty} onClick={onClose}>Back to papers</button>
+      <div><h3>{code} · {title}</h3>{book && <p>{book.students.length} students · {components.length} components</p>}</div>
+      <button disabled={!book || !!busy} onClick={() => onSettings(true)}><Settings size={16} /> Components</button>
     </div>
+    {settings && book && <ComponentSettings code={code} components={components} onClose={() => onSettings(false)}
+      onApply={next => {
+        setComponents(next)
+        setChanges(Object.fromEntries(Object.entries(changes).filter(([k]) => next.some(c => c.id === k.split('/')[1]))))
+        setGroups([emptyGroup()])
+        onSettings(false)
+        go(1)
+      }} />}
+    {pending && <AccessibleModal className={styles.overlay} label="Unsaved changes" onClose={() => setPending(null)}>
+      <div className={styles.dialog}>
+        <h3>Unsaved changes in {code}</h3>
+        <p>Save your component and mark edits before leaving this paper?</p>
+        <div className={styles.row}>
+          <button onClick={() => setPending(null)}>Stay</button>
+          <button onClick={() => { setPending(null); pending() }}>Discard and leave</button>
+          <button className={styles.primary} onClick={() => save(pending)}>Save and leave</button>
+        </div>
+      </div>
+    </AccessibleModal>}
+    {(busy || notice) && <p role="status">{busy || notice}</p>}
+    {error && <p role="alert">{error}</p>}
     {book && <fieldset disabled={!!busy}>
       <div className={styles.row}>
-        <button aria-pressed={step === 1} onClick={() => go(1)}>1 · Components &amp; marks</button>
-        <button aria-pressed={step === 2} disabled={dirty || !component || !book.students.length}
+        <button aria-pressed={step === 1} onClick={() => go(1)}>1 · Marks</button>
+        <button aria-pressed={step === 2} disabled={dirty || !components.length || !book.students.length}
           onClick={() => go(2)}>2 · Selection rules</button>
         <span aria-current={step === 3 ? 'step' : undefined}>3 · Final sheet</span>
       </div>
       {step === 1 && <>
-        <form className={styles.row} onSubmit={event => {
-          event.preventDefault()
-          const form = event.currentTarget
-          const fields = new FormData(form)
-          submit<{ component: Component }>('Adding component…', {
-            action: 'create', name: fields.get('name'), type: fields.get('type'), maximum_marks: Number(fields.get('max')),
-          }, ({ component }) => {
-            setBook({ ...book, components: [...book.components, component] })
-            setCurrent(component.id)
-            form.reset()
-          })
-        }}>
-          <label>Component name<input name="name" required maxLength={100} placeholder="Exam 1" /></label>
-          <label>Type<input name="type" list="assessment-types" required maxLength={60} placeholder="Choose or enter type" /></label>
-          <datalist id="assessment-types">{['Exam', 'Assignment', 'Seminar', 'Viva', 'Debate'].map(t => <option key={t}>{t}</option>)}</datalist>
-          <label>Maximum<input name="max" type="number" required min="0.01" max="999999.99" step="0.01" /></label>
-          <button disabled={dirty}><Plus size={16} /> Add component</button>
-        </form>
-        {component && <>
-          <label>Enter marks for<select disabled={dirty} value={current} onChange={e => {
-            setCurrent(e.target.value)
-            setNotice('')
-          }}>{book.components.map(c => <option key={c.id} value={c.id}>{c.name} · {c.type} / {c.maximum_marks}</option>)}</select></label>
-          <p>{saved.size} of {book.students.length} saved. A blank means unmarked. Enter 0 for a zero score.</p>
-          <form onSubmit={event => {
-            event.preventDefault()
-            const marks = Object.entries(changes).map(([student_id, value]) => ({
-              student_id, marks_obtained: Number(value), component_id: current,
-            }))
-            submit('Saving marks…', { action: 'save', component_id: current,
-              marks: marks.map(({ student_id, marks_obtained }) => ({ student_id, marks_obtained })) }, () => {
-              setBook({ ...book, marks: [...book.marks.filter(m => m.component_id !== current || !(m.student_id in changes)), ...marks] })
-              setChanges({})
-              setNotice('Marks saved for ' + component.name + '.')
-            })
-          }}>
-            <div className={styles.scroll}><table>
-              <thead><tr><th>Student</th><th>Department</th><th>Mark / {component.maximum_marks}</th></tr></thead>
-              <tbody>{book.students.map(s => <tr key={s.id}>
-                <td>{s.full_name}<small>{s.id}</small></td><td>{s.department}</td>
-                <td><input type="number" min="0" step="0.01" max={component.maximum_marks} aria-label={'Mark for ' + s.full_name}
-                  required={s.id in changes} value={changes[s.id] ?? saved.get(s.id) ?? ''}
-                  onChange={e => {
-                    const next = { ...changes, [s.id]: e.target.value }
-                    if (e.target.value === String(saved.get(s.id) ?? '')) delete next[s.id]
-                    setChanges(next)
-                    setNotice('')
-                  }} /></td>
-              </tr>)}</tbody>
-            </table></div>
-            <div className={styles.row}>
-              <button className={styles.primary} disabled={!dirty}>Save marks</button>
-              {dirty && <button type="button" onClick={() => setChanges({})}>Discard edits</button>}
-              <button type="button" disabled={dirty || !book.students.length} onClick={() => go(2)}>Choose selection rules →</button>
-            </div>
-          </form>
-        </>}
+        <div className={styles.row}>
+          <p>{dirty ? 'Unsaved changes' : 'Blank means unmarked. Enter 0 for a zero score.'}</p>
+          {dirty && <button onClick={() => { setComponents(book.components); setChanges({}); go(1) }}>Discard edits</button>}
+          <button className={styles.primary} disabled={!dirty} onClick={() => save()}>Save all changes</button>
+        </div>
+        {!!removed.length && <p role="alert">Saving deletes these components and all their marks: {removed.map(c => c.name).join(', ')}</p>}
+        {!components.length && <p>Open Components to add the first assessment column.</p>}
+        {!book.students.length && <p>No students are enrolled for this paper.</p>}
+        <div className={styles.scroll}><table className={styles.grid}>
+          <thead><tr><th scope="col">Profile</th><th scope="col">Name</th><th scope="col">Register number</th>
+            {components.map(c => <th scope="col" key={c.id}>{c.name}<small>{c.type} · / {c.maximum_marks}</small></th>)}
+          </tr></thead>
+          <tbody>{book.students.map(s => <tr key={s.id}>
+            <td><Profile student={s} /></td><td>{s.full_name}</td><td>{register(s)}</td>
+            {components.map(c => {
+              const key = s.id + '/' + c.id
+              const value = valueAt(key)
+              return <td key={c.id}><input inputMode="decimal" aria-label={c.name + ' for ' + s.full_name}
+                data-edited={key in changes} aria-invalid={invalid(value, c.maximum_marks)}
+                placeholder="—" value={value} onChange={e => {
+                  const text = e.target.value
+                  setChanges(previous => {
+                    const next = { ...previous, [key]: text }
+                    if (text === String(saved.get(key) ?? '')) delete next[key]
+                    return next
+                  })
+                  setNotice('')
+                  setError('')
+                }} /></td>
+            })}
+          </tr>)}</tbody>
+        </table></div>
       </>}
       {step === 2 && <form onSubmit={event => {
         event.preventDefault()
@@ -216,12 +279,10 @@ export default function AssessmentPanel({ course, delivery, code, title, onClose
           <button className={styles.primary} onClick={() => download(code, results)}><Download size={16} /> Download CSV</button></div>
         <div className={styles.scroll}><table>
           <thead><tr><th>Student</th><th>Selected components</th><th>Mark / 50</th></tr></thead>
-          <tbody>{results.map(r => <tr key={r.student.id}><td>{r.student.full_name}<small>{r.student.department} · {r.student.id}</small></td>
+          <tbody>{results.map(r => <tr key={r.student.id}><td>{r.student.full_name}<small>{r.student.department} · {register(r.student)}</small></td>
             <td>{r.components.join(', ')}</td><td><strong>{r.final.toFixed(2)}</strong></td></tr>)}</tbody>
         </table></div>
       </>}
     </fieldset>}
-    {(busy || notice) && <p role="status">{busy || notice}</p>}
-    {error && <p role="alert">{error}</p>}
   </section>
 }

@@ -71,6 +71,29 @@ test('generation rechecks authoritative data and audits failure without rules or
   assert.doesNotMatch(JSON.stringify(logs), /mandatory|marks_obtained|Anna/)
 })
 
+test('controller signs roster photos only on load and sends one validated batch without leaking marks to logs', async () => {
+  const writes = [], logs = []
+  const teacher = { role: 'teacher', userId: uid(42) }
+  const controller = new AssessmentController({}, { admin: { rpc: async (name, args) => {
+    writes.push({ name, args })
+    return { data: { revisions: { [uid(1)]: 1 } } }
+  } } }, { log: event => logs.push(event) }, { createSignedPhotoUrls: async () => new Map([[students[0].id, 'signed']]) })
+  controller.snapshot = async () => ({ students, components, marks, photoPaths: ['private'] })
+  const run = input => controller.run(uid(10), uid(11), teacher, input)
+  const book = await run({ action: 'load' })
+  assert.equal(book.students[0].photoUrl, 'signed')
+  assert.equal(book.photoPaths, undefined)
+  const input = { action: 'batch', components: [{ ...components[1], revision: 0, deleted: false }],
+    marks: [{ ...marks[1], marks_obtained: null }, marks[7]] }
+  await run(input)
+  await assert.rejects(run({ ...input, marks: [marks[1], marks[1]] }), /Check component/)
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0].name, 'save_assessment_book')
+  assert.deepEqual(writes[0].args.p_input, input)
+  assert.equal(logs[0].metadata.student_count, 2)
+  assert.doesNotMatch(JSON.stringify(logs), /marks_obtained|Anna|signed/)
+})
+
 test('bootstrap, assigned writes, limits, mixed-roster rollback and revoked delivery', async t => {
   const db = await openFinalDatabase()
   t.after(() => db.close())
@@ -94,6 +117,24 @@ test('bootstrap, assigned writes, limits, mixed-roster rollback and revoked deli
   await assert.rejects(save(-1), /check constraint/)
   await assert.rejects(save(4, [{ student_id: uid(88), marks_obtained: 3 }]), /Roster/)
   assert.deepEqual((await db.query('select marks_obtained::float8 as score from assessment_marks')).rows, [{ score: 8.5 }])
+  const batch = async (components, marks, actor = f.teacher) => (await db.query(
+    'select public.save_assessment_book($1,$2,$3,$4::jsonb) result',
+    [actor, f.course, delivery, JSON.stringify({ action: 'batch', components, marks })])).rows[0].result
+  const first = { ...component, name: 'Exam', revision: 0, deleted: false }
+  const second = { ...first, id: uid(508), name: 'Viva', revision: null }
+  const cell = (c, marks_obtained) => ({ component_id: c.id, student_id: f.students[0], marks_obtained })
+  const both = [first, second]
+  await assert.rejects(batch(both, [], f.hod), /assignment/)
+  await assert.rejects(batch(both, [cell(first, 6), cell(second, 11)]), /maximum/)
+  await assert.rejects(batch(both, [{ ...cell(first, 6), student_id: uid(99) }]), /Roster/)
+  await assert.rejects(batch([{ ...first, maximum_marks: 5 }], []), /maximum/)
+  assert.deepEqual((await db.query('select name from assessment_components')).rows, [{ name: 'Seminar' }])
+  const result = await batch(both, [cell(first, 6), cell(second, 0)])
+  assert.deepEqual(result.revisions, { [first.id]: 1, [second.id]: 0 })
+  await assert.rejects(batch(both, []), /changed/)
+  await batch([{ ...first, revision: 1 }, { id: second.id, deleted: true, revision: 0 }], [cell(first, null)])
+  assert.deepEqual((await db.query('select name from assessment_components')).rows, [{ name: 'Exam' }])
+  assert.equal((await db.query('select * from assessment_marks')).rows.length, 0)
   await db.exec('reset role')
   await db.query('delete from teacher_course_assignments where id=$1', [delivery])
   await assert.rejects(save(2), /assignment/)

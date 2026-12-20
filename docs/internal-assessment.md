@@ -2,7 +2,9 @@
 
 ## Setup
 
-Apply [the assessment migration](../supabase/migrations/20261220000000_internal_assessment.sql) once on an existing FYIMP database with the current term and review changes. Fresh installations include it in the baseline bootstrap.
+Existing installations that already ran the original assessment migration only need [the batch mark book migration](../supabase/migrations/20261220010000_assessment_book.sql). If installing the module for the first time on an existing database, apply [the original migration](../supabase/migrations/20261220000000_internal_assessment.sql) first. Fresh installations include both in the baseline bootstrap.
+
+The optional `students.register_number` must be populated from university records. Students without one display a separately labelled CAP application number. The migration does not derive or overwrite any student identifiers.
 
 Configure these backend variables and restart the API.
 
@@ -14,7 +16,9 @@ Use a provider configured for no retention, including request logs. The API tran
 
 ## Teacher workflow
 
-Open **Internal Assessments** on the teacher dashboard and select an assigned paper. Teachers assigned to the same course, campus, year, semester and term version share the mark book. Add each component with a unique name and a positive maximum. Enter scores with up to two decimal places. Save before changing components or returning to the paper list. Saved scores can be corrected.
+Open **Internal Assessments** and select an assigned paper in the sidebar. Teachers assigned to the same course, campus, year, semester and term version share the mark book. Use the gear beside a paper to add, edit or remove components. Give each a unique name and positive maximum. **Apply changes** updates the columns locally.
+
+Enter scores with up to two decimal places. Clear a cell to remove a mark. **Save all changes** commits all edited marks and components in one transaction, including removal of marks belonging to deleted components. Switching papers or tabs prompts you to save, discard or stay. If another teacher saved first, copy your pending edits and reopen the paper before retrying.
 
 Choose **Selection rules** and make one group per decision. For example, choose the best two exams, add a best-one assignment group, then add a seminar/viva alternative. Use a mandatory group for anything that must always count. Select each component at most once. Click order sets tie priority, shown by the numbers beside checked components. Every candidate in a group needs an entered score for every student. Zero counts as an entered score.
 

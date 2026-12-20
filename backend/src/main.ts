@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { Logger } from '@nestjs/common'
 import { configureManualTimetableBodyParser } from './core/http/manual-timetable-body-parser'
+import { json, NextFunction, Request, Response } from 'express'
 import { AppModule } from './app.module'
 import { ReviewWorker } from './core/jobs/review-worker'
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -13,6 +14,9 @@ async function bootstrap() {
   // A campus draft contains every scheduled period and can exceed Express's
   // default 100 KB. Keep the larger bound specific to the manual editor API.
   configureManualTimetableBodyParser(app)
+  // One submission can contain edits across the entire class and all components.
+  const assessmentJson = json({ limit: '4mb' })
+  app.use('/api/assessments', (req: Request, res: Response, next: NextFunction) => assessmentJson(req, res, next))
 
   // Match the actual ingress. Do not accept arbitrary leftmost forwarded headers.
   const proxyHops = Number(process.env.TRUST_PROXY_HOPS ?? 0)

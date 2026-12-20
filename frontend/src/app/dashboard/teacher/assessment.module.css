@@ -48,5 +48,59 @@
 .choice:has(:checked) { border-color: #5286bb; background: var(--portal-surface, white); }
 @media (max-width: 580px) {
   .panel form > .row > label { width: 100%; }
-  .panel td:first-child { min-width: 130px; }
+}
+.panel .grid th, .panel .grid td { border-right: 1px solid var(--portal-border, #dde5ee); }
+.panel .grid th { z-index: 2; vertical-align: bottom; }
+.grid th:nth-child(n+4) { min-width: 124px; max-width: 200px; overflow-wrap: anywhere; }
+.grid td:nth-child(2) { min-width: 150px; font-weight: 600; }
+.grid td:nth-child(3) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.grid tr:hover { background: var(--portal-info-bg, #f4f8fc); }
+.grid td input { width: 88px; text-align: center; font-variant-numeric: tabular-nums; }
+.grid input[data-edited=true] { border-color: #558cc7; background: var(--portal-info-bg, #eef6ff); }
+.grid input[aria-invalid=true] { border-color: #bf2030; box-shadow: 0 0 0 1px #bf2030; }
+.avatar {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  color: #17436f;
+  background: #e4effa;
+  font-size: .78rem;
+  font-weight: 700;
+}
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.overlay[open] { display: grid; place-items: center; background: transparent; }
+.overlay::backdrop { background: rgba(0, 22, 51, .55); }
+.panel .dialog {
+  width: min(690px, 94vw);
+  box-sizing: border-box;
+  max-height: 90dvh;
+  overflow: auto;
+  display: grid;
+  padding: clamp(14px, 3vw, 24px);
+  gap: 16px;
+  border-radius: 16px;
+  background: var(--portal-surface, white);
+  box-shadow: 0 12px 48px #00163333;
+}
+.dialog .row { justify-content: space-between; align-items: center; }
+.componentCard {
+  padding: 16px;
+  border-radius: 10px;
+  background: var(--portal-canvas, #f3f6fa);
+  border: 1px solid var(--portal-border, #dae3ef);
+  border-left: 4px solid #527da8;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.componentCard button { color: #b92335; }
+.fields { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; margin-top: 12px; }
+@media (min-width: 700px) {
+  .grid td:nth-child(2), .panel .grid th:nth-child(2) { position: sticky; left: 0; background: var(--portal-surface, white); }
+  .grid td:nth-child(2) { z-index: 1; }
+}
+@media (max-width: 600px) {
+  .fields { grid-template-columns: minmax(0, 1fr); }
 }

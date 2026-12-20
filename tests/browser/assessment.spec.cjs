@@ -2,51 +2,79 @@ const { test, expect } = require('@playwright/test')
 const fs = require('node:fs/promises')
 
 test('teacher creates a component, saves marks, configures groups and downloads the verified sheet', async ({ page }) => {
-  const student = { id: 's1', full_name: '=Student', department: 'English' }
+  const student = { id: 's1', full_name: '=Student', department: 'English', register_number: 'REG42' }
   const calls = []
   page.on('pageerror', error => { throw error })
   await page.route('**/api/assessments/paper/delivery', async route => {
     const input = route.request().postDataJSON()
     calls.push(input)
     const responses = {
-      load: { components: [{ name: 'Exam', type: 'Exam', id: 'a', maximum_marks: 20 }],
+      load: { components: [{ name: 'Exam', type: 'Exam', id: 'a', maximum_marks: 20, revision: 0 }],
         students: [student], marks: [{ student_id: 's1', component_id: 'a', marks_obtained: 17 }] },
-      create: { component: { ...input, id: 'b' } },
-      save: { saved: 1 },
+      batch: { revisions: Object.fromEntries((input.components ?? []).map(c => [c.id, 1])) },
       generate: { results: [{ student, components: ['Exam', 'Viva'], final: 41.67 }] },
     }
     await route.fulfill({ json: responses[input.action] })
   })
   await page.route('**/api/faculty/courses', route => route.fulfill({ json: {
     teacherName: 'Teacher', courses: [{ id: 'paper', delivery_id: 'delivery', course_code: 'CS101',
-      title: 'Computing', semester: 1, academic_year: '2026-27' }],
+      title: 'Computing', semester: 1, academic_year: '2026-27' },
+      { id: 'other', delivery_id: 'other', course_code: 'CS102', title: 'Databases', semester: 1, academic_year: '2026-27' }],
   } }))
   await page.route('**/api/attendance/period/teacher-schedule*', route => route.fulfill({ json: {} }))
   await page.goto('/dashboard/teacher')
   const click = name => page.getByRole('button', { name }).click()
   await click('Internal Assessments')
-  await click('Open assessments')
-  await page.getByLabel('Component name').fill('Viva')
-  await page.getByLabel('Type', { exact: true }).fill('Viva')
-  await page.getByLabel('Maximum').fill('10')
+  await click('Manage components for CS101')
   await click('Add component')
-  await expect(page.getByLabel('Enter marks for')).toHaveValue('b')
-  await page.getByLabel('Mark for =Student').fill('8')
+  await page.getByLabel('Component name').last().fill('Viva')
+  await page.getByLabel('Type', { exact: true }).last().fill('Viva')
+  await page.getByLabel('Maximum').last().fill('10')
+  await click('Apply changes')
+  await expect(page.getByText('REG42')).toBeVisible()
+  await page.getByLabel('Viva for =Student').fill('9')
+  await page.getByLabel('Exam for =Student').fill('16')
+  await click('Databases')
+  await expect(page.getByRole('dialog', { name: 'Unsaved changes' })).toBeVisible()
+  await click('Stay')
   await click('Weekly Timetable')
-  await click('Internal Assessments')
-  await expect(page.getByLabel('Mark for =Student')).toHaveValue('8')
-  await click('Save marks')
-  await click('Choose selection rules')
+  await click('Stay')
+  await expect(page.getByLabel('Viva for =Student')).toHaveValue('9')
+  expect(calls.map(call => call.action)).toEqual(['load'])
+  await click('Save all changes')
+  await click('Selection rules')
   await page.getByLabel(/What counts/).selectOption('mandatory')
   await page.getByLabel('Exam / 20').check()
   await page.getByLabel('Viva / 10').check()
   await click('Generate marks')
   await expect(page.getByText('41.67')).toBeVisible()
-  expect(calls[2]).toEqual({ action: 'save', component_id: 'b', marks: [{ student_id: 's1', marks_obtained: 8 }] })
-  expect(calls[3].groups).toEqual([{ mode: 'mandatory', ids: ['a', 'b'], count: 2 }])
+  expect(calls.map(call => call.action)).toEqual(['load', 'batch', 'generate'])
+  const viva = calls[1].components[1].id
+  expect(calls[1].marks).toEqual([{ student_id: 's1', component_id: 'a', marks_obtained: 16 },
+    { student_id: 's1', component_id: viva, marks_obtained: 9 }])
+  expect(calls[2].groups).toEqual([{ mode: 'mandatory', ids: ['a', viva], count: 2 }])
   const pending = page.waitForEvent('download')
   await click('Download CSV')
   const download = await pending
   expect(download.suggestedFilename()).toBe('CS101-internal-marks.csv')
   expect(await fs.readFile(await download.path(), 'utf8')).toContain(`"'=Student","English","Exam • Viva","41.67"`)
+  await click('1 · Marks')
+  await click('Manage components for CS101')
+  await page.getByLabel('Component name').first().fill('Midterm')
+  page.once('dialog', dialog => dialog.accept())
+  await click('Delete Viva')
+  await click('Apply changes')
+  await page.getByLabel('Midterm for =Student').fill('')
+  await click('Weekly Timetable')
+  await click('Save and leave')
+  await expect(page.getByRole('region', { name: 'Internal assessment', exact: true })).toHaveCount(0)
+  expect(calls[3].components[0].name).toBe('Midterm')
+  expect(calls[3].components[1]).toEqual({ id: viva, revision: 1, deleted: true })
+  expect(calls[3].marks).toEqual([{ student_id: 's1', component_id: 'a', marks_obtained: null }])
+  await click('Internal Assessments')
+  await page.getByLabel('Exam for =Student').fill('10')
+  await click('Weekly Timetable')
+  await click('Discard and leave')
+  await expect(page.getByRole('region', { name: 'Internal assessment', exact: true })).toHaveCount(0)
+  expect(calls.map(c => c.action)).toEqual(['load', 'batch', 'generate', 'batch', 'load'])
 })
