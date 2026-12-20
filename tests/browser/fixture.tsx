@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import DataProvider from '../../frontend/src/components/DataProvider'
+const StudentDashboard = React.lazy(() => import('../../frontend/src/app/dashboard/student/page'))
 const DirectorDashboard = React.lazy(() => import('../../frontend/src/app/dashboard/director/page'))
 const DirectorTimetable = React.lazy(() => import('../../frontend/src/app/dashboard/director/timetable/page'))
 import TeacherDashboard from '../../frontend/src/app/dashboard/teacher/page'
@@ -21,6 +22,7 @@ function PrivateView() {
 }
 function Fixture() {
   const pathname = usePathname()
+  if (pathname === '/dashboard/student') return <StudentDashboard />
   if (pathname === '/dashboard/director') return <DirectorDashboard />
   if (pathname === '/dashboard/director/timetable') return <DirectorTimetable />
   if (pathname === '/dashboard/teacher') return <TeacherDashboard />

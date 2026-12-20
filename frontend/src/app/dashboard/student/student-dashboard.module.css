@@ -317,13 +317,7 @@
   background: #ea580c;
 }
 
-.tabBadgeCountMobile {
-  display: none;
-}
 
-.mobileStudentPill {
-  display: none;
-}
 
 .tabBadge {
   margin-left: 0.2rem;
@@ -2728,220 +2722,161 @@
   display: none;
 }
 
+.appActions, .dock, .studentPass, .deadline, .hubLink { display: none; }
+
+.accountOverlay { background: transparent; }
+.sheetBackdrop {
+  display: grid;
+  justify-items: center;
+  align-items: end;
+  height: 100%;
+  background: #04153280;
+}
+.sheet {
+  width: min(100%, 32rem);
+  max-height: 95dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 1.25rem 1.25rem calc(1rem + env(safe-area-inset-bottom));
+  border-radius: 24px 24px 0 0;
+  background: var(--portal-surface, white);
+  color: var(--portal-brand-text, #102949);
+}
+.sheet header, .sheet button { display: flex; align-items: center; gap: .75rem; }
+.sheet header { justify-content: space-between; }
+.sheet h2 { font-size: 1.2rem; font-weight: 700; }
+.sheet p { margin: .25rem 0; color: var(--portal-muted, #52647c); }
+.sheet button { min-height: 48px; cursor: pointer; font-weight: 600; }
+.sheet header button { min-width: 44px; justify-content: center; }
+.sheet > button { width: 100%; margin-top: .75rem; border-top: 1px solid var(--portal-border, #dce4ee); }
+.sheet > button:last-child { color: var(--portal-danger-text, #bc293e); }
+
 @media (max-width: 768px) {
-  /* ── 1. FIXED BOTTOM NAVIGATION BAR ── */
-  .tabBar {
-    position: fixed !important;
-    bottom: 0 !important;
-    left: 0 !important;
-    right: 0 !important;
-    top: auto !important;
-    z-index: 1000 !important;
-    background: var(--portal-surface,#ffffff) !important;
-    border-top: 1px solid var(--portal-strong-border,#e2e8f0) !important;
-    border-bottom: none !important;
-    box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.08) !important;
-    display: flex !important;
-    justify-content: space-around !important;
-    align-items: center !important;
-    padding: 0.35rem 0.2rem !important;
-    padding-bottom: max(0.45rem, env(safe-area-inset-bottom)) !important;
-    height: auto !important;
-    min-height: 58px !important;
-    overflow-x: hidden !important;
+  .app {
+    --gutter: clamp(12px, 4vw, 24px);
+    --ink: var(--portal-brand-text, #102949);
+    --accent: var(--portal-info-text, #005eb2);
+    overflow: visible;
+    background: var(--portal-canvas, #f3f6fb);
+    overflow-wrap: anywhere;
   }
-
-  .tabBtn {
-    flex: 1;
-    flex-direction: column !important;
-    justify-content: center !important;
-    gap: 0.18rem !important;
-    padding: 0.3rem 0.15rem !important;
-    border-bottom: none !important;
-    border-top: 2.5px solid transparent !important;
-    border-radius: 0.5rem !important;
-    font-size: 0.65rem !important;
-    min-width: 0 !important;
-    line-height: 1.1 !important;
+  .app :is(button, a) { touch-action: manipulation; scroll-margin-block: 85px 110px; }
+  .app :is(button, a):active { opacity: .75; }
+  .app :is(.topBarRight, .tabBar, .heroProfileCard, .quickNavCard, .academicCard, .regHintText),
+  .studyCard > :not(.hubLink) { display: none; }
+  .app .topBar {
+    padding: calc(.55rem + env(safe-area-inset-top)) var(--gutter) .55rem;
+    gap: .5rem;
+    border-color: var(--portal-border, #e0e6ef);
   }
-
-  .tabBtn:hover {
-    background: transparent !important;
-  }
-
-  .tabActive {
-    border-top-color: var(--portal-info-border,#002147) !important;
-    border-bottom-color: transparent !important;
-    color: var(--portal-brand-text,#002147) !important;
-    background: var(--portal-info-bg,#f1f5f9) !important;
-    font-weight: 700 !important;
-  }
-
-  .tabIcon {
-    width: 19px !important;
-    height: 19px !important;
-  }
-
-  .tabText {
-    font-size: 0.62rem !important;
-    font-weight: 600 !important;
-    letter-spacing: -0.01em !important;
-    white-space: nowrap !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
-    max-width: 100% !important;
-  }
-
-  .tabBadge {
-    display: none !important;
-  }
-
-  .tabBadgeCountMobile {
-    display: flex;
-    position: absolute;
-    top: -4px;
-    right: -7px;
-    background: var(--portal-primary,#002147);
-    color: #ffffff;
-    font-size: 0.55rem;
-    font-weight: 800;
-    min-width: 13px;
-    height: 13px;
-    border-radius: 9999px;
-    align-items: center;
-    justify-content: center;
-    padding: 0 0.2rem;
-    border: 1px solid var(--portal-border,#ffffff);
-  }
-
-  /* ── 2. PAGE & VIEWPORT CONTENT ADJUSTMENTS ── */
-  .pageWrapper {
-    min-height: 100dvh;
-    padding-bottom: 0;
-  }
-
-  .tabContentWrapper {
-    margin: 0.75rem auto 5rem !important;
-    padding: 0 0.75rem !important;
-    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)) !important;
-    gap: 1rem !important;
-  }
-
-  /* ── 3. TOP BAR ADAPTATIONS ── */
-  .topBar {
-    padding: 0.45rem 0.75rem !important;
-    position: sticky !important;
-    top: 0 !important;
-  }
-
-  .topBarDivider {
-    display: none !important;
-  }
-
-  .studentIdentity {
-    display: none !important;
-  }
-
-  .mobileStudentPill {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    background: var(--portal-info-bg,#f1f5f9);
-    border: 1px solid var(--portal-strong-border,#e2e8f0);
-    padding: 0.2rem 0.5rem;
-    border-radius: 9999px;
-  }
-
-  .mobileAvatar {
-    width: 22px;
-    height: 22px;
+  .app .topBarSubtitle { display: none; }
+  .app .topBarTitle { font-size: 1.03rem; letter-spacing: -.025em; }
+  .appActions { display: flex; align-items: center; gap: .4rem; }
+  .appActions button {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
-    background: var(--portal-primary,#002147);
-    color: #ffffff;
-    font-size: 0.7rem;
+    color: var(--ink);
+    overflow: hidden;
+  }
+  .appActions button:last-child, .appActions button[aria-pressed=true] {
+    background: var(--portal-info-bg, #e1efff);
+    color: var(--accent);
     font-weight: 700;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    font-size: .9rem;
   }
-
-  .mobileSemText {
-    font-size: 0.65rem;
-    font-weight: 700;
-    color: var(--portal-brand-text,#002147);
+  .updateDot {
+    position: absolute;
+    top: 9px;
+    right: 10px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #fa703c;
+    border: 2px solid var(--portal-surface, white);
   }
-
-  .logoutText {
-    display: none !important;
+  .dock {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 99;
+    background: var(--portal-surface, white);
+    box-shadow: 0 -5px 24px #001f4510;
+    border-top: 1px solid var(--portal-border, #dce5ef);
+    padding: 6px 2px calc(7px + env(safe-area-inset-bottom));
   }
-
-  .logoutBtn {
-    padding: 0.45rem 0.55rem !important;
-    border-radius: 0.4rem !important;
+  .dock button {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    min-height: 54px;
+    gap: 3px;
+    font-size: clamp(.6875rem, 3vw, .8125rem);
+    font-weight: 600;
+    color: var(--portal-muted, #576982);
   }
-
-  /* ── 4. OVERVIEW TAB ADAPTATIONS ── */
-  .heroProfileCard {
-    padding: 1rem !important;
-    gap: 0.85rem !important;
-    flex-direction: column !important;
-    align-items: center !important;
-    text-align: center !important;
+  .dock span { display: grid; place-items: center; width: min(54px, 95%); height: 31px; border-radius: 22px; }
+  .dock [aria-current] { color: var(--accent); font-weight: 750; }
+  .dock [aria-current] span { background: var(--portal-info-bg, #e1efff); }
+  .app .tabContentWrapper {
+    margin: 1rem auto 0;
+    padding: 0 var(--gutter) calc(6rem + env(safe-area-inset-bottom));
+    gap: .9rem;
   }
-
-  .heroAvatar {
-    width: 3.25rem !important;
-    height: 3.25rem !important;
-    font-size: 1.25rem !important;
+  .studentPass {
+    display: block;
+    color: white;
+    padding: 1.25rem 1.15rem .3rem;
+    border-radius: 20px;
+    background:
+      repeating-radial-gradient(circle at 110% 0%, transparent 0 16px, #ffffff0d 17px 18px, transparent 19px 26px),
+      linear-gradient(115deg, #072652, #094c87 68%, #006c85);
+    box-shadow: 0 6px 16px #082c561a;
   }
-
-  .heroMeta {
-    min-width: 0 !important;
-    width: 100% !important;
-    align-items: center !important;
+  .studentPass > span {
+    background: #ffffff1c;
+    border: 1px solid #ffffff38;
+    border-radius: 16px;
+    padding: .25rem .65rem;
+    font-weight: 600;
+    font-size: .75rem;
   }
-
-  .heroChips {
-    justify-content: center !important;
-  }
-
-  .heroName {
-    font-size: 1.15rem !important;
-  }
-
-  .dashboardGrid {
-    grid-template-columns: 1fr !important;
-    gap: 1rem !important;
-  }
-
-  .registrationCard {
-    padding: 1.15rem !important;
-  }
-
-  .regCtaBtn {
-    width: 100% !important;
-    text-align: center !important;
-    padding: 0.85rem 1rem !important;
-    font-size: 0.88rem !important;
-    box-sizing: border-box !important;
-  }
-
-  .academicCard {
-    padding: 1.15rem !important;
-  }
-
-  .detailGrid {
-    grid-template-columns: 1fr 1fr !important;
-    gap: 0.5rem !important;
-  }
-
-  .quickNavCard {
-    padding: 1.15rem !important;
-  }
-
+  .studentPass h1 { font-size: clamp(1.35rem, 6vw, 1.75rem); font-weight: 700; letter-spacing: -.03em; line-height: 1.2; margin: .9rem 0 .25rem; }
+  .studentPass p { font-size: .9rem; color: #d8ecff; }
+  .studentPass div { display: flex; border-top: 1px solid #ffffff38; margin-top: 1rem; }
+  .studentPass button { flex: 1; display: flex; align-items: center; gap: .35rem; font-size: .8rem; min-height: 52px; }
+  .studentPass button + button { justify-content: end; }
+  .studentPass strong { font-size: 1.2rem; }
+  .dashboardGrid { grid-template-columns: minmax(0, 1fr); gap: .9rem; }
+  .app .registrationCard, .studyCard { border-radius: 18px; border-width: 1px; padding: 1rem; gap: .8rem; }
+  .regCardHeader { gap: .45rem; }
+  .app .regCtaBtn { width: 100%; min-height: 48px; padding: .75rem; text-align: center; border-radius: 12px; }
+  .deadline, .hubLink { display: flex; align-items: center; gap: .5rem; font-size: .8rem; color: var(--accent); min-height: 44px; }
+  .deadline svg:last-child { margin-left: auto; }
+  .studyCard { padding: 0; }
+  .app .hubLink { text-decoration: none; padding: 1rem; gap: .8rem; color: var(--portal-muted, #546881); }
+  .hubLink svg { color: var(--accent); flex-shrink: 0; }
+  .hubLink span { flex: 1; }
+  .hubLink strong { display: block; font-size: .95rem; color: var(--ink); }
+  .app .daySelectorBar { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+  .app .daySelectBtn { padding: 0; min-width: 0; min-height: 44px; border-radius: 12px; }
+  .app .daySelectBtn[data-mobile-active=true] { color: white; background: #07579b; }
+  .app .timetableRefreshBtn { min-height: 44px; }
+  .app .cardDeptName { white-space: normal; }
+  .photoModalCard { max-height: 90dvh; overflow-y: auto; }
+  .photoModalHint, .photoModalProgressText { color: var(--portal-muted, #52647c); }
+  .topBarDivider, .studentIdentity { display: none; }
   /* ── 5. COURSES TAB ADAPTATIONS ── */
   .enrolledSection {
-    margin-top: 0 !important;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+    border: 0;
+    background: transparent;
   }
 
   .enrolledHeader {
@@ -3012,10 +2947,28 @@
   }
 
   .timetableContainer {
-    padding: 0.75rem 0.65rem !important;
-    border-radius: 0.75rem !important;
-    overflow-x: visible !important;
+    padding: 0;
+    background: transparent;
+    border: none;
   }
+  .mobileDayHeader, .verticalPeriodHeader, .notificationCardHeader { flex-wrap: wrap; }
+  .mobileDayTitle, .verticalCourseTitle { color: var(--ink); }
+  .mobileDaySub, .verticalPeriodTime, .verticalCategoryBadge { color: var(--portal-muted, #52647c); }
+  .verticalPeriodCard {
+    padding: .75rem;
+    background: var(--portal-surface, white);
+    border-color: var(--portal-border, #dce5ef);
+    border-radius: 14px;
+  }
+  .verticalPeriodTimeCol { border-color: var(--portal-border, #dce5ef); }
+  .verticalPeriodTime { font-size: .7rem; }
+  .verticalPeriodNum, .verticalCourseCode { color: var(--accent); }
+  .verticalPeriodLab .verticalCourseCode { color: var(--portal-purple-text, #7031a8); }
+  .verticalPeriodFilled, .verticalPeriodEmpty { background: transparent; border: 0; padding: 0; }
+  .verticalCourseTitle { font-size: .9rem; }
+  .verticalCategoryBadge { background: var(--portal-info-bg, #e1efff); }
+  .app [role=alert] { color: var(--portal-danger-text, #b42332); }
+  .app .courseCard { border-radius: 16px; }
 
   /* ── 7. NOTIFICATIONS TAB ADAPTATIONS ── */
   .notificationCard {
@@ -3038,20 +2991,14 @@
   }
 
   .topBarTitle {
-    font-size: 0.8rem !important;
+    font-size: 0.8rem;
   }
 
   .topBarSubtitle {
     font-size: 0.6rem !important;
   }
 
-  .tabBtn {
-    padding: 0.25rem 0.1rem !important;
-  }
 
-  .tabText {
-    font-size: 0.58rem !important;
-  }
 }
 
 /* A blueprint paper is a plan, not proof of registration or allocation. */
