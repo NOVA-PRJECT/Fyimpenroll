@@ -21,8 +21,8 @@ function Profile({ student }: { student: Student }) {
 }
 type Mark = { student_id: string; component_id: string; marks_obtained: number }
 type Book = { components: Component[]; students: Student[]; marks: Mark[] }
-type Sheet = {
-  explanation: string[]
+type Interpretation = { aiExplanation: string; explanation: string[] }
+type Sheet = Interpretation & {
   columns: { id: string; name: string }[]
   results: { student: Student; components: string[]; selected: string[]; scores: (number | null)[]; final: number }[]
 }
@@ -81,11 +81,11 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
   const [pending, setPending] = useState<(() => void) | null>(null)
   const [changes, setChanges] = useState<Record<string, string>>({})
   const [prompt, setPrompt] = useState('')
-  const [feedback, setFeedback] = useState<{ question?: string; missing?: string[]; explanation?: string[] }>({})
+  const [feedback, setFeedback] = useState<Partial<Interpretation> & { question?: string; missing?: string[] }>({})
   const [sheet, setSheet] = useState<Sheet>()
   const results = sheet?.results
   const missingIds = feedback.missing ?? []
-  const explanation = sheet?.explanation ?? feedback.explanation
+  const { explanation, aiExplanation } = sheet ?? feedback
   const [busy, setBusy] = useState('Loading marks…')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -142,7 +142,7 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
           return
         }
         if (generating && Array.isArray(data?.missing)) {
-          setFeedback({ missing: data.missing, explanation: data.explanation })
+          setFeedback({ missing: data.missing, explanation: data.explanation, aiExplanation: data.aiExplanation })
         }
         fail(response.status === 413 ? 'This batch is too large. Save fewer edits at a time.'
           : generating && response.status === 502 ? 'AI selection failed validation or was unavailable. No sheet generated. Try again.'
@@ -396,7 +396,11 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
           <strong>AI needs clarification</strong><span>{feedback.question}</span>
         </div>}
         {!!explanation?.length && <section className={styles.interpretation} role="status" aria-label="AI interpretation">
-          <h4>How AI interpreted your instructions</h4>
+          {aiExplanation && <div className={styles.aiResponse}>
+            <h4>AI explanation</h4>
+            <p>{aiExplanation}</p>
+          </div>}
+          <h4>Verified selection rules</h4>
           <ul>{explanation.map(line => <li key={line}>{line}</li>)}</ul>
         </section>}
         {dirty ? <div className={styles.warning}>

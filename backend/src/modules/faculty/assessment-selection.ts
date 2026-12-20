@@ -10,6 +10,7 @@ type Student = { id: string; full_name: string; cap_application_number?: string 
 
 const planSchema = z.strictObject({
   question: z.string(),
+  aiExplanation: z.string(),
   status: z.enum(['ok', 'clarify']),
   groups: z.array(z.strictObject({
     mode: z.enum(['mandatory', 'best', 'alternative']),
@@ -84,7 +85,11 @@ const interpret = [
   'requests for grades, weights, changes to the formula, student-specific rules or unsupported instructions.',
   'For clarify, give one short plain English question using component names in the question field.',
   'Do not include IDs, technical details, formatting, provider names or student data.',
-  'Otherwise return status ok with an empty question. Never calculate marks.',
+  'For clarify, leave aiExplanation empty. Otherwise return status ok with an empty question.',
+  'For ok, write aiExplanation directly to the teacher in one or two short plain English sentences.',
+  'Explain which components count and how alternatives are chosen, using the supplied names.',
+  'Keep it under 500 characters. No IDs, student details, provider names, formatting, links or scores.',
+  'Never calculate marks.',
 ].join(' ')
 
 const choose = [
@@ -104,6 +109,20 @@ function checkText(students: Student[], fields: string[]) {
   }
 }
 
+// Keep model prose separate from the selection and calculation paths.
+function teacherText(students: Student[], value: string, limit: number) {
+  const text = value.trim()
+  if (!text || text.length > limit ||
+      /[{}[\]<>\r\n]|https?:|\b(?:gemini|C\d+|S[a-f0-9]{10})\b/i.test(text)) return ''
+  try {
+    checkText(students, [text])
+    return text
+  } catch (error) {
+    if (error instanceof BadRequestException) return ''
+    throw error
+  }
+}
+
 export async function selectComponents(students: Student[], components: Component[], marks: Mark[], prompt: string) {
   if (!students.length || !components.length || !prompt.trim()) {
     throw new BadRequestException('Add students, components and instructions before generating a sheet.')
@@ -117,16 +136,14 @@ export async function selectComponents(students: Student[], components: Componen
   const catalogue = Array.from(byAlias, ([id, c]) => ({ id, name: c.name }))
   const plan = await requestJson(planSchema, interpret, { prompt, components: catalogue })
   if (plan.status === 'clarify') {
-    const question = plan.question.trim()
-    const readable = question.length <= 300 && question.endsWith('?') &&
-      !/[{}\[\]<>\r\n]|https?:|\b(?:gemini|C\d+|S[a-f0-9]{10})\b/i.test(question)
-    if (readable) checkText(students, [question])
+    const question = teacherText(students, plan.question, 300)
     throw new BadRequestException({
-      message: readable ? question : 'Please specify the component names and how many to include.',
+      message: question.endsWith('?') ? question : 'Please specify the component names and how many to include.',
       clarification: true,
     })
   }
   if (plan.question.trim()) throw invalid()
+  const aiExplanation = teacherText(students, plan.aiExplanation, 500)
   const ids = plan.groups.flatMap(g => g.ids)
   const all = [...ids, ...plan.excluded]
   if (!ids.length || all.length !== components.length || new Set(all).size !== all.length ||
@@ -170,7 +187,7 @@ export async function selectComponents(students: Student[], components: Componen
     return { student, index, alias, comparisons, rankings }
   })
   if (missing.size) throw new BadRequestException({
-    message: 'Enter the missing marks for the selected components, then try again.', missing: [...missing], explanation,
+    message: 'Enter the missing marks for the selected components, then try again.', missing: [...missing], explanation, aiExplanation,
   })
   // Do not expose the order of the roster. The mapping lives only for this invocation.
   for (let i = prepared.length - 1; i > 0; i--) {
@@ -196,7 +213,7 @@ export async function selectComponents(students: Student[], components: Componen
     })
   })
   const selections = results.flat().sort((a, b) => a.index - b.index).map(({ student, selected }) => ({ student, selected }))
-  return { selections, explanation }
+  return { selections, explanation, aiExplanation }
 }
 
 // Called only after re-reading and checking the authoritative snapshot.

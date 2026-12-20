@@ -14,7 +14,7 @@ test('teacher saves marks, describes selections and downloads the verified sheet
       load: { components: [{ name: 'Exam', type: 'Exam', id: 'a', maximum_marks: 20, revision: 0 }],
         students: [student], marks: [{ student_id: 's1', component_id: 'a', marks_obtained: 17 }] },
       batch: { revisions: Object.fromEntries((input.components ?? []).map(c => [c.id, 1])) },
-      generate: { explanation: ['Always include Viva.', 'Leave out Exam.'], columns: calls[1]?.components, results: [{ student, components: ['Viva'],
+      generate: { aiExplanation: 'I counted only the Viva for each student.', explanation: ['Always include Viva.', 'Leave out Exam.'], columns: calls[1]?.components, results: [{ student, components: ['Viva'],
         scores: [16, 9], selected: [calls[1]?.components[1]?.id], final: 45 }] },
     }
     await route.fulfill({ json: responses[input.action] })
@@ -57,7 +57,11 @@ test('teacher saves marks, describes selections and downloads the verified sheet
   await click('Generate final marks')
   await expect(page.getByText('45.00')).toBeVisible()
   await expect(page.getByText('AI needs clarification')).toHaveCount(0)
-  await expect(page.getByLabel('AI interpretation')).toContainText('Leave out Exam.')
+  const interpretation = page.getByLabel('AI interpretation')
+  await expect(interpretation.getByRole('heading', { name: 'AI explanation' })).toBeVisible()
+  await expect(interpretation).toContainText('I counted only the Viva for each student.')
+  await expect(interpretation.getByRole('heading', { name: 'Verified selection rules' })).toBeVisible()
+  await expect(interpretation).toContainText('Leave out Exam.')
   expect(calls.map(call => call.action)).toEqual(['load', 'batch', 'batch', 'generate'])
   const viva = calls[1].components[1].id
   expect(calls[2].marks).toEqual([{ student_id: 's1', component_id: 'a', marks_obtained: 16 },

@@ -254,3 +254,6 @@
 .interpretation h4 { color: var(--accent); }
 .interpretation ul { margin: .5rem 0 0; padding-left: 1.25rem; list-style: disc; }
 .interpretation li + li { margin-top: .3rem; }
+
+.aiResponse { border-bottom: 1px solid var(--portal-info-border, #bdd4ea); padding-bottom: .85rem; margin-bottom: .85rem; }
+.aiResponse p { color: inherit; margin-top: .4rem; }

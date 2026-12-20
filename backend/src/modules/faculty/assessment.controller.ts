@@ -98,7 +98,7 @@ export class AssessmentController {
       }
       // Match the Final Marksheet list even immediately after adding or renaming a column.
       const catalogue = [...before.components].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
-      const { selections, explanation } = await selectComponents(before.students, catalogue, before.marks, input.prompt)
+      const { selections, explanation, aiExplanation } = await selectComponents(before.students, catalogue, before.marks, input.prompt)
       // The request cache otherwise reuses completed database reads across the AI call.
       readContext.getStore()?.pending.clear()
       const after = await this.snapshot(course, delivery, user)
@@ -107,7 +107,7 @@ export class AssessmentController {
       }
       const results = calculateSheet(selections, after.components, after.marks)
       await log('success', results.length)
-      return { results, explanation, columns: after.components.map(({ id, name }) => ({ id, name })) }
+      return { results, explanation, aiExplanation, columns: after.components.map(({ id, name }) => ({ id, name })) }
     } catch (error) {
       await log('failure')
       throw error
