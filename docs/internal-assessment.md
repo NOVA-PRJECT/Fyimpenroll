@@ -24,9 +24,9 @@ One generation uses one interpretation call plus one or more selection batches. 
 
 ## Teacher workflow
 
-Open **Internal Assessments** and select an assigned paper in the sidebar. Teachers assigned to the same course, campus, year, semester and term version share the mark book. Use the gear beside a paper to add, edit or remove components. Give each a unique name and positive maximum. **Apply changes** updates the columns locally.
+Open **Internal Assessments** and select an assigned paper in the sidebar. Teachers assigned to the same course, campus, year, semester and term version share the mark book. Use the gear beside a paper to add, edit or remove components. Give each a unique name and positive maximum. **Apply changes** saves the components immediately. Removing a component permanently deletes its marks when you apply. Unsaved marks in other columns stay editable.
 
-Enter scores with up to two decimal places. Clear a cell to remove a mark. **Save all changes** commits all edited marks and components in one transaction, including removal of marks belonging to deleted components. Switching papers or tabs prompts you to save, discard or stay. If another teacher saved first, copy your pending edits and reopen the paper before retrying.
+Enter scores with up to two decimal places. Clear a cell to remove a mark. **Save marks** commits only the edited marks in one transaction. Switching papers or tabs with unsaved marks prompts you to save, discard or stay. If another teacher saved first, copy your pending edits and reopen the paper before retrying.
 
 Open **Final Marksheet** and describe the components to count in English. For example, “Use the best two exams, the best assignment and the better of seminar or viva. Always include the debate.” Select **Generate final marks**. If Gemini needs clarification, edit the text and retry. Each candidate component must have a saved mark for each student. **Review missing marks** returns to the relevant cells and preserves the prompt.
 

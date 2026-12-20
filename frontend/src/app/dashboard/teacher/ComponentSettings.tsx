@@ -11,10 +11,11 @@ export type Component = {
   revision: number | null
 }
 
-export default function ComponentSettings({ code, components, onApply, onClose }: {
+export default function ComponentSettings({ code, components, busy, onApply, onClose }: {
   code: string
   components: Component[]
-  onApply: (next: Component[]) => void
+  busy: boolean
+  onApply: (next: Component[], fail: (message: string) => void) => void
   onClose: () => void
 }) {
   const [rows, setRows] = useState(() => components.map(c => ({ ...c, maximum_marks: String(c.maximum_marks) })))
@@ -41,8 +42,8 @@ export default function ComponentSettings({ code, components, onApply, onClose }
     setRows(rows.map(c => c.id === id ? { ...c, [field]: value } : c))
     setError('')
   }
-  return <AccessibleModal className={styles.overlay} label="Manage components" onClose={close}>
-    <form className={styles.dialog} onSubmit={event => {
+  return <AccessibleModal className={styles.overlay} label="Manage components" busy={busy} onClose={close}>
+    <form className={styles.dialog} inert={busy} onSubmit={event => {
       event.preventDefault()
       if (confirmClose || deleting) return
       const next = rows.map(c => ({ ...c, name: c.name.trim(), type: c.type.trim(), maximum_marks: Number(c.maximum_marks) }))
@@ -53,13 +54,14 @@ export default function ComponentSettings({ code, components, onApply, onClose }
         document.getElementById('component-' + (blank || duplicate)?.id)?.focus()
         return
       }
-      onApply(next)
+      setError('')
+      onApply(next, setError)
     }}>
       <div className={styles.row}>
         <h3>{code} · Manage components</h3>
         <button type="button" aria-label="Close settings" onClick={close}><X size={18} /></button>
       </div>
-      <p>Each component becomes a column. Apply your edits here, then save the mark book.</p>
+      <p>Apply changes to save components immediately. Student marks are saved separately.</p>
       <datalist id="assessment-types">
         {['Exam', 'Assignment', 'Seminar', 'Viva', 'Debate'].map(t => <option key={t} value={t} />)}
       </datalist>
@@ -74,7 +76,7 @@ export default function ComponentSettings({ code, components, onApply, onClose }
             onClick={() => c.revision !== null ? setDeleting(c.id) : remove(c.id)}><Trash2 size={16} /> Delete</button>
         </div>
         {deleting === c.id && <div className={styles.warning}>
-          <span>Saving the mark book will delete {c.name} and all its marks.</span>
+          <span>Applying changes will permanently delete {c.name}, its saved marks and any unsaved edits in this column.</span>
           <button type="button" onClick={() => setDeleting('')}>Keep component</button>
           <button type="button" onClick={() => remove(c.id)}>Remove component</button>
         </div>}
@@ -96,7 +98,7 @@ export default function ComponentSettings({ code, components, onApply, onClose }
           <button type="button" onClick={onClose}>Discard</button>
         </div> : <div className={styles.row}>
           <button type="button" onClick={close}>Cancel</button>
-          <button disabled={!!deleting || !dirty} className={styles.primary}>Apply changes</button>
+          <button disabled={busy || !!deleting || !dirty} className={styles.primary}>{busy ? 'Saving components…' : 'Apply changes'}</button>
         </div>}
       </div>
     </form>

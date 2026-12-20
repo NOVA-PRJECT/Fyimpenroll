@@ -40,19 +40,20 @@ test('teacher saves marks, describes selections and downloads the verified sheet
   await click('Weekly Timetable')
   await click('Stay')
   await expect(page.getByLabel('Viva for =Student')).toHaveValue('9')
-  expect(calls.map(call => call.action)).toEqual(['load'])
-  await click('Save all changes')
+  expect(calls.map(call => call.action)).toEqual(['load', 'batch'])
+  expect(calls[1].marks).toEqual([])
+  await click('Save marks')
   await click('Final Marksheet')
   await expect(page.getByText('Selection rules')).toHaveCount(0)
   const prompt = 'Include both Exam and Viva.'
   await page.getByLabel('Instructions for Gemini').fill(prompt)
   await click('Generate final marks')
   await expect(page.getByText('41.67')).toBeVisible()
-  expect(calls.map(call => call.action)).toEqual(['load', 'batch', 'generate'])
+  expect(calls.map(call => call.action)).toEqual(['load', 'batch', 'batch', 'generate'])
   const viva = calls[1].components[1].id
-  expect(calls[1].marks).toEqual([{ student_id: 's1', component_id: 'a', marks_obtained: 16 },
+  expect(calls[2].marks).toEqual([{ student_id: 's1', component_id: 'a', marks_obtained: 16 },
     { student_id: 's1', component_id: viva, marks_obtained: 9 }])
-  expect(calls[2]).toEqual({ action: 'generate', prompt })
+  expect(calls[3]).toEqual({ action: 'generate', prompt })
   const pending = page.waitForEvent('download')
   await click('Download CSV')
   const download = await pending
@@ -72,13 +73,58 @@ test('teacher saves marks, describes selections and downloads the verified sheet
   await click('Weekly Timetable')
   await click('Save and leave')
   await expect(page.getByRole('region', { name: 'Internal assessment', exact: true })).toHaveCount(0)
-  expect(calls[3].components[0].name).toBe('Midterm')
-  expect(calls[3].components[1]).toEqual({ id: viva, revision: 1, deleted: true })
-  expect(calls[3].marks).toEqual([{ student_id: 's1', component_id: 'a', marks_obtained: null }])
+  expect(calls[4].components[0].name).toBe('Midterm')
+  expect(calls[4].components[1]).toEqual({ id: viva, revision: 1, deleted: true })
+  expect(calls[4].marks).toEqual([])
+  expect(calls[5].components).toEqual([calls[4].components[0]])
+  expect(calls[5].marks).toEqual([{ student_id: 's1', component_id: 'a', marks_obtained: null }])
   await click('Internal Assessments')
   await page.getByLabel('Exam for =Student').fill('10')
   await click('Weekly Timetable')
   await click('Discard and leave')
   await expect(page.getByRole('region', { name: 'Internal assessment', exact: true })).toHaveCount(0)
-  expect(calls.map(c => c.action)).toEqual(['load', 'batch', 'generate', 'batch', 'load'])
+  expect(calls.map(c => c.action)).toEqual(['load', 'batch', 'batch', 'generate', 'batch', 'batch', 'load'])
+})
+
+test('component retries and saves leave mark drafts independent', async ({ page }) => {
+  const writes = []
+  await page.route('**/api/faculty/courses', route => route.fulfill({ json: {
+    teacherName: 'Teacher', courses: [{ id: 'paper', delivery_id: 'delivery', course_code: 'CS101',
+      title: 'Computing', semester: 1, academic_year: '2026-27' }],
+  } }))
+  await page.route('**/api/attendance/period/teacher-schedule*', route => route.fulfill({ json: {} }))
+  await page.route('**/api/assessments/paper/delivery', route => {
+    const input = route.request().postDataJSON()
+    if (input.action === 'load') return route.fulfill({ json: {
+      components: [{ name: 'Exam', type: 'Exam', id: 'a', maximum_marks: 20, revision: 0 }],
+      students: [{ id: 's1', full_name: 'Anita', department: 'English', cap_application_number: 'REG11' }],
+      marks: [{ student_id: 's1', component_id: 'a', marks_obtained: 17 }],
+    } })
+    writes.push(input)
+    return route.fulfill(writes.length === 1
+      ? { status: 409, json: { message: 'The mark book changed.' } }
+      : { json: { revisions: { a: 1 } } })
+  })
+  await page.goto('/dashboard/teacher')
+  const click = name => page.getByRole('button', { name }).click()
+  await click('Internal Assessments')
+  await click('Computing')
+  await page.getByLabel('Exam for Anita').fill('18')
+  await click('Manage components for CS101')
+  await page.getByLabel('Component name').fill('Midterm')
+  await page.getByLabel('Maximum').fill('16')
+  await click('Apply changes')
+  const alert = page.getByRole('dialog').getByRole('alert')
+  await expect(alert).toContainText('A saved mark exceeds')
+  expect(writes).toHaveLength(0)
+  await page.getByLabel('Maximum').fill('20')
+  await click('Apply changes')
+  await expect(alert).toContainText('The mark book changed')
+  await expect(page.getByLabel('Component name')).toHaveValue('Midterm')
+  await click('Apply changes')
+  await expect(page.getByLabel('Midterm for Anita')).toHaveValue('18')
+  await click('Discard edits')
+  await expect(page.getByLabel('Midterm for Anita')).toHaveValue('17')
+  await expect(page.getByRole('button', { name: 'Save marks' })).toBeDisabled()
+  expect(writes.map(write => write.marks)).toEqual([[], []])
 })

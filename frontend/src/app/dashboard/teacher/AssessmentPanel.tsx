@@ -44,7 +44,7 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
   settings: boolean; onSettings: (open: boolean) => void
 }) {
   const [book, setBook] = useState<Book>()
-  const [components, setComponents] = useState<Component[]>([])
+  const components = book?.components ?? []
   const [pending, setPending] = useState<(() => void) | null>(null)
   const [changes, setChanges] = useState<Record<string, string>>({})
   const [prompt, setPrompt] = useState('')
@@ -73,7 +73,6 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
           throw new Error('The mark book did not load completely. Try again.')
         }
         setBook(data)
-        setComponents(data.components)
       } catch (err) {
         if (!controller.signal.aborted) setError(err instanceof Error && !(err instanceof TypeError) ? err.message : 'Could not reach the mark book. Check your connection and try again.')
       } finally {
@@ -91,7 +90,7 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
     setReload(n => n + 1)
   }
 
-  async function submit<T>(label: string, payload: object, done: (data: T) => void) {
+  async function submit<T>(label: string, payload: object, done: (data: T) => void, fail: (message: string) => void = setError) {
     setBusy(label)
     setError('')
     setNotice('')
@@ -103,7 +102,7 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
       const generating = 'prompt' in payload
       if (!response.ok || !data) {
         if (generating && Array.isArray(data?.missing)) setMissingIds(data.missing)
-        setError(response.status === 413 ? 'This batch is too large. Save fewer edits at a time.'
+        fail(response.status === 413 ? 'This batch is too large. Save fewer edits at a time.'
           : generating && response.status === 502 ? 'AI selection failed validation or was unavailable. No sheet generated. Try again.'
           : generating && response.status === 503 ? 'Assessment service unavailable. Ask the administrator to check AI configuration.'
           : apiErrorMessage(data, generating ? 'Could not generate the sheet. Your instructions are still here. Try again.'
@@ -112,16 +111,15 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
       }
       done(data)
     } catch {
-      setError('Connection interrupted. Check your connection and retry.')
+      fail('Connection interrupted. Check your connection and retry.')
     } finally {
       setBusy('')
     }
   }
 
   const saved = useMemo(() => new Map(book?.marks.map(m => [m.student_id + '/' + m.component_id, m.marks_obtained])), [book])
-  const componentIds = new Set(components.map(c => c.id))
-  const removed = book?.components.filter(c => !componentIds.has(c.id)) ?? []
-  const dirty = !!book && (Object.keys(changes).length > 0 || JSON.stringify(components) !== JSON.stringify(book.components))
+  const editedCount = Object.keys(changes).length
+  const dirty = editedCount > 0
   useImperativeHandle(ref, () => ({
     leave(next) {
       if (busy && book) return
@@ -158,10 +156,40 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
   const visible = students.filter(s =>
     (!search || (s.full_name + ' ' + register(s)).toLowerCase().includes(search)) &&
     (!missingFilter || columns.some(c => !saved.has(s.id + '/' + c.id))))
-  const editedCount = Object.keys(changes).length
   function resetFilter() {
     setQuery('')
     setMissingFilter(null)
+  }
+  function applyComponents(next: Component[], fail: (message: string) => void) {
+    if (!book || busy) return
+    const kept = new Set(next.map(c => c.id))
+    const removed = components.filter(c => !kept.has(c.id))
+    for (const c of next) {
+      if (book.marks.some(m => m.component_id === c.id && m.marks_obtained > c.maximum_marks)) {
+        fail('A saved mark exceeds the new maximum for ' + c.name + '. Adjust the saved marks first or raise the maximum.')
+        return
+      }
+    }
+    submit<{ revisions: Record<string, number> }>('Saving components…', {
+      action: 'batch', marks: [], components: [
+        ...next.map(c => ({ ...c, deleted: false })),
+        ...removed.map(({ id, revision }) => ({ id, revision, deleted: true })),
+      ],
+    }, data => {
+      const retained = Object.fromEntries(Object.entries(changes).filter(([key]) => kept.has(key.split('/')[1])))
+      setBook({
+        ...book,
+        components: next.map(c => ({ ...c, revision: data.revisions[c.id] })),
+        marks: book.marks.filter(m => kept.has(m.component_id)),
+      })
+      setChanges(retained)
+      setResults(undefined)
+      setMissingIds([])
+      resetFilter()
+      onSettings(false)
+      go(1)
+      setNotice(Object.keys(retained).length ? 'Components saved. Your mark edits are still unsaved.' : 'Components saved.')
+    }, fail)
   }
   function save(next?: () => void) {
     if (!book) return
@@ -183,19 +211,16 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
         if (value !== '') updated.push({ ...ids, marks_obtained: Number(value) })
       }
     }
-    submit<{ revisions: Record<string, number> }>('Saving all changes…', {
-      action: 'batch', marks, components: [
-        ...components.map(c => ({ ...c, deleted: false })),
-        ...removed.map(({ id, revision }) => ({ id, revision, deleted: true })),
-      ],
+    // The batch RPC checks the committed component snapshot for concurrent edits.
+    submit<{ revisions: Record<string, number> }>('Saving marks…', {
+      action: 'batch', marks, components: book.components.map(c => ({ ...c, deleted: false })),
     }, data => {
       const committed = components.map(c => ({ ...c, revision: data.revisions[c.id] }))
       setBook({ ...book, components: committed, marks: updated })
-      setComponents(committed)
       setChanges({})
       setMissingIds([])
       setResults(undefined)
-      setNotice('All changes saved.')
+      setNotice('Marks saved.')
       resetFilter()
       next?.()
     })
@@ -208,21 +233,12 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
       </div>
       <button className={styles.settingsButton} disabled={!book || !!busy} onClick={() => onSettings(true)}><Settings size={16} /> Components</button>
     </div>
-    {settings && book && <ComponentSettings code={code} components={components} onClose={() => onSettings(false)}
-      onApply={next => {
-        if (JSON.stringify(next) === JSON.stringify(components)) return onSettings(false)
-        resetFilter()
-        setComponents(next)
-        setChanges(Object.fromEntries(Object.entries(changes).filter(([k]) => next.some(c => c.id === k.split('/')[1]))))
-        setResults(undefined)
-        setMissingIds([])
-        onSettings(false)
-        go(1)
-      }} />}
+    {settings && book && <ComponentSettings code={code} components={components} busy={!!busy}
+      onClose={() => onSettings(false)} onApply={applyComponents} />}
     {pending && <AccessibleModal className={styles.overlay} label="Unsaved changes" onClose={() => setPending(null)}>
       <div className={styles.dialog}>
         <h3>Unsaved changes in {code}</h3>
-        <p>Save your component and mark edits before leaving this paper?</p>
+        <p>Save your mark edits before leaving this paper?</p>
         <div className={styles.row}>
           <button onClick={() => setPending(null)}>Stay</button>
           <button onClick={() => { setPending(null); pending() }}>Discard and leave</button>
@@ -249,10 +265,9 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
               <small>Save before generating the final marksheet.</small></> :
               <span>Leave unmarked scores blank. Enter 0 for a zero score.</span>}
           </div>
-          {dirty && <button onClick={() => { setComponents(book.components); setChanges({}); resetFilter(); go(1) }}>Discard edits</button>}
-          <button className={styles.primary} disabled={!dirty} onClick={() => save()}><Save size={16} /> Save all changes</button>
+          {dirty && <button onClick={() => { setChanges({}); resetFilter(); go(1) }}>Discard edits</button>}
+          <button className={styles.primary} disabled={!dirty} onClick={() => save()}><Save size={16} /> Save marks</button>
         </div>}
-        {!!removed.length && <div role="alert" className={styles.message}>Saving will permanently delete these components and their marks: {removed.map(c => c.name).join(', ')}</div>}
         {!components.length && <div className={styles.empty}>
           <TableProperties size={31} /><h4>No components yet</h4>
           <p>Create a column for each exam, assignment or activity you want to assess.</p>
