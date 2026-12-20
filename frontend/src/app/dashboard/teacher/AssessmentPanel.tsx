@@ -1,7 +1,7 @@
 'use client'
 
 import { type Ref, useEffect, useImperativeHandle, useMemo, useState } from 'react'
-import { Download, Plus, Settings } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Download, LoaderCircle, Plus, RefreshCw, Save, Search, Settings, TableProperties, Users } from 'lucide-react'
 import { apiErrorMessage } from '@/core/api-error'
 import AccessibleModal from '@/components/AccessibleModal'
 import { getStudentInitials } from '@/core/profile-photo'
@@ -55,6 +55,9 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [step, setStep] = useState(1)
+  const [reload, setReload] = useState(0)
+  const [query, setQuery] = useState('')
+  const [missingFilter, setMissingFilter] = useState<'all' | 'selected' | null>(null)
   const endpoint = '/api/assessments/' + course + '/' + delivery
 
   useEffect(() => {
@@ -65,19 +68,29 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'load' }), signal: controller.signal,
         })
-        const data = await response.json()
+        const data = await response.json().catch(() => null)
         if (!response.ok) throw new Error(apiErrorMessage(data, 'Unable to load marks.', response.status))
+        if (!Array.isArray(data?.components) || !Array.isArray(data.students) || !Array.isArray(data.marks)) {
+          throw new Error('The mark book did not load completely. Try again.')
+        }
         setBook(data)
         setComponents(data.components)
       } catch (err) {
-        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : 'Unable to load marks.')
+        if (!controller.signal.aborted) setError(err instanceof Error && !(err instanceof TypeError) ? err.message : 'Could not reach the mark book. Check your connection and try again.')
       } finally {
         if (!controller.signal.aborted) setBusy('')
       }
     }
     void load()
     return () => controller.abort()
-  }, [endpoint])
+  }, [endpoint, reload])
+
+  function retryLoad() {
+    setError('')
+    setNotice('')
+    setBusy('Loading marks…')
+    setReload(n => n + 1)
+  }
 
   async function submit<T>(label: string, payload: object, done: (data: T) => void) {
     setBusy(label)
@@ -87,11 +100,14 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
       const response = await fetch(endpoint, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
       })
-      const data = await response.json()
-      if (!response.ok) {
-        setError(response.status === 502 ? 'AI selection failed validation or was unavailable. No sheet generated. Try again.'
-          : response.status === 503 ? 'Assessment service unavailable. Ask the administrator to check AI configuration.'
-          : apiErrorMessage(data, 'Could not complete this request. Please retry.', response.status))
+      const data = await response.json().catch(() => null)
+      const generating = 'groups' in payload
+      if (!response.ok || !data) {
+        setError(response.status === 413 ? 'This batch is too large. Save fewer edits at a time.'
+          : generating && response.status === 502 ? 'AI selection failed validation or was unavailable. No sheet generated. Try again.'
+          : generating && response.status === 503 ? 'Assessment service unavailable. Ask the administrator to check AI configuration.'
+          : apiErrorMessage(data, generating ? 'Could not generate the sheet. Your selection rules are still here. Try again.'
+            : 'Could not save changes. Your edits are still here. Try saving again.', response.status))
         return
       }
       done(data)
@@ -132,6 +148,26 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
   function invalid(value: string, maximum: number) {
     return value !== '' && (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(value) || Number(value) > maximum)
   }
+  const students = book?.students ?? []
+  const search = query.trim().toLowerCase()
+  const selectedIds = groups.flatMap(g => g.ids)
+  const incomplete = useMemo(() => new Map(components.map(c => [c.id,
+    book?.students.filter(s => !saved.has(s.id + '/' + c.id)).length ?? 0])), [book, components, saved])
+  const columns = missingFilter === 'selected'
+    ? components.filter(c => selectedIds.includes(c.id) && incomplete.get(c.id))
+    : components
+  // Keep rows in place during entry, even after the last empty cell is filled.
+  const visible = students.filter(s =>
+    (!search || (s.full_name + ' ' + register(s)).toLowerCase().includes(search)) &&
+    (!missingFilter || columns.some(c => !saved.has(s.id + '/' + c.id))))
+  const missing = selectedIds.reduce((sum, id) => sum + (incomplete.get(id) ?? 0), 0)
+  const invalidGroups = groups.some(g => g.ids.length < (g.mode === 'alternative' ? 2 : 1) ||
+    g.count < 1 || g.count > g.ids.length || !Number.isInteger(g.count))
+  const editedCount = Object.keys(changes).length
+  function resetFilter() {
+    setQuery('')
+    setMissingFilter(null)
+  }
   function save(next?: () => void) {
     if (!book) return
     setPending(null)
@@ -142,6 +178,8 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
         const key = s.id + '/' + c.id
         const value = valueAt(key)
         if (invalid(value, c.maximum_marks)) {
+          resetFilter()
+          requestAnimationFrame(() => document.getElementById('mark-' + key)?.focus())
           setError('Check ' + c.name + ' for ' + s.full_name + '. Enter 0 to ' + c.maximum_marks + ' with up to two decimal places.')
           return
         }
@@ -161,17 +199,22 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
       setComponents(committed)
       setChanges({})
       setNotice('All changes saved.')
+      resetFilter()
       next?.()
     })
   }
 
   return <section className={styles.panel} aria-label="Internal assessment">
     <div className={styles.row}>
-      <div><h3>{code} · {title}</h3>{book && <p>{book.students.length} students · {components.length} components</p>}</div>
-      <button disabled={!book || !!busy} onClick={() => onSettings(true)}><Settings size={16} /> Components</button>
+      <div className={styles.title}><small>{code}</small><h3>{title}</h3>
+        {book && <p>{students.length} {students.length === 1 ? 'student' : 'students'} · {components.length} {components.length === 1 ? 'component' : 'components'}</p>}
+      </div>
+      <button className={styles.settingsButton} disabled={!book || !!busy} onClick={() => onSettings(true)}><Settings size={16} /> Components</button>
     </div>
     {settings && book && <ComponentSettings code={code} components={components} onClose={() => onSettings(false)}
       onApply={next => {
+        if (JSON.stringify(next) === JSON.stringify(components)) return onSettings(false)
+        resetFilter()
         setComponents(next)
         setChanges(Object.fromEntries(Object.entries(changes).filter(([k]) => next.some(c => c.id === k.split('/')[1]))))
         setGroups([emptyGroup()])
@@ -189,35 +232,69 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
         </div>
       </div>
     </AccessibleModal>}
-    {(busy || notice) && <p role="status">{busy || notice}</p>}
-    {error && <p role="alert">{error}</p>}
+    {(busy || notice) && <div role="status" className={busy ? styles.loading : styles.success}>
+      {busy ? <LoaderCircle size={18} /> : <CheckCircle2 size={18} />}{busy || notice}
+    </div>}
+    {error && <div role="alert" className={styles.message}>
+      <AlertCircle size={18} /><span>{error}</span>
+      {!book && <button onClick={retryLoad}><RefreshCw size={15} /> Retry</button>}
+    </div>}
     {book && <fieldset disabled={!!busy}>
-      <div className={styles.row}>
+      <div className={styles.steps}>
         <button aria-pressed={step === 1} onClick={() => go(1)}>1 · Marks</button>
         <button aria-pressed={step === 2} disabled={dirty || !components.length || !book.students.length}
           onClick={() => go(2)}>2 · Selection rules</button>
         <span aria-current={step === 3 ? 'step' : undefined}>3 · Final sheet</span>
       </div>
       {step === 1 && <>
-        <div className={styles.row}>
-          <p>{dirty ? 'Unsaved changes' : 'Blank means unmarked. Enter 0 for a zero score.'}</p>
-          {dirty && <button onClick={() => { setComponents(book.components); setChanges({}); go(1) }}>Discard edits</button>}
-          <button className={styles.primary} disabled={!dirty} onClick={() => save()}>Save all changes</button>
-        </div>
-        {!!removed.length && <p role="alert">Saving deletes these components and all their marks: {removed.map(c => c.name).join(', ')}</p>}
-        {!components.length && <p>Open Components to add the first assessment column.</p>}
-        {!book.students.length && <p>No students are enrolled for this paper.</p>}
-        <div className={styles.scroll}><table className={styles.grid}>
+        {(!!components.length || dirty) && <div className={styles.toolbar}>
+          <div className={styles.hint}>
+            {dirty ? <><strong>Unsaved changes{editedCount ? ' · ' + editedCount + (editedCount === 1 ? ' mark edited' : ' marks edited') : ''}</strong>
+              <small>Save before choosing selection rules.</small></> :
+              <span>Leave unmarked scores blank. Enter 0 for a zero score.</span>}
+          </div>
+          {dirty && <button onClick={() => { setComponents(book.components); setChanges({}); resetFilter(); go(1) }}>Discard edits</button>}
+          <button className={styles.primary} disabled={!dirty} onClick={() => save()}><Save size={16} /> Save all changes</button>
+        </div>}
+        {!!removed.length && <div role="alert" className={styles.message}>Saving will permanently delete these components and their marks: {removed.map(c => c.name).join(', ')}</div>}
+        {!components.length && <div className={styles.empty}>
+          <TableProperties size={31} /><h4>No components yet</h4>
+          <p>Create a column for each exam, assignment or activity you want to assess.</p>
+          <button className={styles.primary} onClick={() => onSettings(true)}><Plus size={16} /> Add components</button>
+        </div>}
+        {!students.length && <div className={styles.empty}>
+          <Users size={30} /><h4>No students enrolled</h4>
+          <p>Students will appear here when they register for this paper.</p>
+          {!dirty && <button onClick={retryLoad}><RefreshCw size={15} /> Refresh students</button>}
+        </div>}
+        {!!students.length && <>
+          <div className={styles.tools}>
+            <label className={styles.search}><Search size={17} />
+              <input type="search" placeholder="Name or register number" aria-label="Find a student"
+                value={query} onChange={e => setQuery(e.target.value)} />
+            </label>
+            {!!components.length && <button aria-pressed={!!missingFilter} onClick={() => setMissingFilter(missingFilter ? null : 'all')}>
+              {missingFilter === 'selected' ? 'Show all components' : 'Missing marks'}
+            </button>}
+            <small>{visible.length} of {students.length} shown</small>
+          </div>
+          {!visible.length && <div className={styles.empty}>
+            <Search size={24} /><h4>{missingFilter && !search ? 'All marks saved' : 'No matching students'}</h4>
+            <button onClick={resetFilter}>Show all students</button>
+          </div>}
+        </>}
+        {!!visible.length && <div className={styles.scroll} tabIndex={0} role="region" aria-label="Student marks"><table className={styles.grid}>
           <thead><tr><th scope="col">Profile</th><th scope="col">Name</th><th scope="col">Register number</th>
-            {components.map(c => <th scope="col" key={c.id}>{c.name}<small>{c.type} · / {c.maximum_marks}</small></th>)}
+            {columns.map(c => <th scope="col" key={c.id}>{c.name}<small>{c.type} · Max {c.maximum_marks}</small></th>)}
           </tr></thead>
-          <tbody>{book.students.map(s => <tr key={s.id}>
-            <td><Profile student={s} /></td><td>{s.full_name}</td><td>{register(s)}</td>
-            {components.map(c => {
+          <tbody>{visible.map(s => <tr key={s.id}>
+            <td><Profile student={s} /></td><td>{s.full_name}<small className={styles.mobileNumber}>{register(s)}</small></td><td>{register(s)}</td>
+            {columns.map(c => {
               const key = s.id + '/' + c.id
               const value = valueAt(key)
-              return <td key={c.id}><input inputMode="decimal" aria-label={c.name + ' for ' + s.full_name}
-                data-edited={key in changes} aria-invalid={invalid(value, c.maximum_marks)}
+              const bad = invalid(value, c.maximum_marks)
+              return <td key={c.id}><input id={'mark-' + key} inputMode="decimal" aria-label={c.name + ' for ' + s.full_name}
+                data-edited={key in changes} aria-invalid={bad} aria-describedby={bad ? 'invalid-' + key : undefined}
                 placeholder="—" value={value} onChange={e => {
                   const text = e.target.value
                   setChanges(previous => {
@@ -227,18 +304,20 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
                   })
                   setNotice('')
                   setError('')
-                }} /></td>
+                }} />{bad && <small className={styles.invalid} id={'invalid-' + key}>0–{c.maximum_marks}, up to 2 decimals</small>}</td>
             })}
           </tr>)}</tbody>
-        </table></div>
+        </table></div>}
       </>}
       {step === 2 && <form onSubmit={event => {
         event.preventDefault()
         submit<{ results: Result[] }>('Checking selections and calculating…', { action: 'generate', groups },
           data => { setResults(data.results); setStep(3) })
       }}>
-        <p>Combine groups to build the sheet. Best scores use percentages. Earlier choices in each group win ties.
-          Unchecked components are excluded. Rules are temporary.</p>
+        <div className={styles.ruleIntro}>
+          <h4>Choose what counts</h4>
+          <p>Best scores use percentages. Select components in tie-break order. These rules apply only to this calculation.</p>
+        </div>
         {groups.map((g, index) => {
           const update = (patch: Partial<Group>) => {
             const next = { ...g, ...patch }
@@ -258,29 +337,45 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
                 value={g.count || ''} onChange={e => update({ count: Number(e.target.value) })} /></label>}
               {groups.length > 1 && <button type="button" onClick={() => setGroups(groups.filter(item => item !== g))}>Remove group</button>}
             </div>
-            <p>Which components? {g.mode === 'alternative' && 'Choose at least two.'}</p>
-            <div className={styles.row}>{book.components.map(c =>
-              <label key={c.id} className={styles.choice}>
+            <p>{g.mode === 'alternative' ? 'Choose at least two. Only the highest score counts.' :
+              g.mode === 'mandatory' ? 'Every selected component counts.' : 'Choose the scores to compare.'}</p>
+            <div className={styles.choices}>{book.components.map(c => {
+              const other = groups.findIndex(group => group !== g && group.ids.includes(c.id))
+              const order = g.ids.indexOf(c.id) + 1
+              const blanks = incomplete.get(c.id)
+              return <label key={c.id} className={styles.choice}>
                 <input type="checkbox" checked={g.ids.includes(c.id)}
-                  disabled={groups.some(other => other !== g && other.ids.includes(c.id))}
+                  disabled={other >= 0}
                   onChange={e => update({ ids: e.target.checked ? [...g.ids, c.id] : g.ids.filter(id => id !== c.id) })} />
-                {g.ids.includes(c.id) && (g.ids.indexOf(c.id) + 1) + '. '}{c.name} / {c.maximum_marks}
-              </label>)}</div>
+                <span>{c.name} / {c.maximum_marks}
+                  <small>{other >= 0 ? 'Used in group ' + (other + 1) : blanks ? blanks + ' unmarked' : c.type}</small>
+                </span>
+                {order > 0 && <b>{order}</b>}
+              </label>
+            })}</div>
+            {!g.ids.length && <small>Choose at least {g.mode === 'alternative' ? 'two components' : 'one component'}.</small>}
+            {g.mode === 'best' && !!g.ids.length && (!Number.isInteger(g.count) || g.count < 1 || g.count > g.ids.length) &&
+              <small className={styles.invalid}>Enter a whole number from 1 to {g.ids.length}.</small>}
           </div>
         })}
-        <div className={styles.row}>
-          <button type="button" onClick={() => setGroups([...groups, emptyGroup()])}><Plus size={16} /> Add group</button>
-          <button className={styles.primary} disabled={groups.some(g => g.ids.length < (g.mode === 'alternative' ? 2 : 1))}>
+        {missing > 0 && <div className={styles.warning}>
+          <span>{missing} {missing === 1 ? 'mark is' : 'marks are'} missing from the selected components.</span>
+          <button type="button" onClick={() => { setQuery(''); setMissingFilter('selected'); go(1) }}>Review missing marks</button>
+        </div>}
+        <div className={styles.toolbar}>
+          <button type="button" disabled={selectedIds.length === components.length || groups.length >= components.length}
+            onClick={() => setGroups([...groups, emptyGroup()])}><Plus size={16} /> Add group</button>
+          <button className={styles.primary} disabled={invalidGroups || missing > 0}>
             Generate marks out of 50</button>
         </div>
       </form>}
       {results && <>
-        <div className={styles.row}><strong>{code} · {results.length} students</strong>
+        <div className={styles.toolbar}><strong>Final marks · {results.length} {results.length === 1 ? 'student' : 'students'}</strong>
           <button className={styles.primary} onClick={() => download(code, results)}><Download size={16} /> Download CSV</button></div>
         <div className={styles.scroll}><table>
           <thead><tr><th>Student</th><th>Selected components</th><th>Mark / 50</th></tr></thead>
           <tbody>{results.map(r => <tr key={r.student.id}><td>{r.student.full_name}<small>{r.student.department} · {register(r.student)}</small></td>
-            <td>{r.components.join(', ')}</td><td><strong>{r.final.toFixed(2)}</strong></td></tr>)}</tbody>
+            <td>{r.components.join(', ')}</td><td><strong className={styles.score}>{r.final.toFixed(2)}</strong></td></tr>)}</tbody>
         </table></div>
       </>}
     </fieldset>}

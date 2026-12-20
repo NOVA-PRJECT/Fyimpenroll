@@ -20,7 +20,7 @@ import { useState, useEffect, useEffectEvent, useMemo, useRef, useCallback } fro
 import { useRouter } from 'next/navigation'
 import { LogOut } from 'lucide-react'
 import styles from './teacher-dashboard.module.css'
-import { Settings } from 'lucide-react'
+import { BookOpenCheck, CircleAlert, ClipboardList, LoaderCircle, Settings } from 'lucide-react'
 import AssessmentPanel, { type AssessmentGuard } from './AssessmentPanel'
 import { useBfcacheGuard } from '@/core/hooks/useBfcacheGuard'
 import UniversityLogo from '@/components/UniversityLogo';
@@ -302,6 +302,10 @@ export default function TeacherDashboard() {
 
   // Tab 2: Assigned Papers & Rosters State
   const [assignedCourses, setAssignedCourses] = useState<Course[]>([])
+  const [courseError, setCourseError] = useState('')
+  const [paperQuery, setPaperQuery] = useState('')
+  const matchingPapers = assignedCourses.filter(c =>
+    [c.course_code, c.title, c.academic_year].join(' ').toLowerCase().includes(paperQuery.trim().toLowerCase()))
   const assessmentCourse = assignedCourses.find(c => c.delivery_id === assessmentDelivery)
   const [selectedSemester, setSelectedSemester] = useState('all')
   const [selectedCourseId, setSelectedCourseId] = useState('')
@@ -320,17 +324,19 @@ export default function TeacherDashboard() {
   // 1. Fetch Teacher Assigned Papers
   const fetchTeacherCourses = useCallback(async () => {
     setLoadingProfile(true)
+    setCourseError('')
     try {
       const res = await entryFetch('/api/faculty/courses')
       const data = await res.json()
-      if (!res.ok) {
+      if (res.status === 401) {
         router.push('/login')
         return
       }
+      if (!res.ok || !Array.isArray(data.courses)) throw new Error('Courses unavailable')
       setTeacherName(data.teacherName || '')
       setAssignedCourses(data.courses || [])
     } catch {
-      setGlobalError('Failed to load assigned courses.')
+      setCourseError('Could not load your assigned papers. Check your connection and refresh the list.')
     } finally {
       setLoadingProfile(false)
     }
@@ -761,7 +767,8 @@ export default function TeacherDashboard() {
 
       {/* Main Content */}
       <div className={styles.mainContent}>
-        {globalError && <div className={styles.errorBanner}>{globalError}</div>}
+        {globalError && activeTab !== 'assessments' && <div className={styles.errorBanner}>{globalError}</div>}
+        {courseError && activeTab !== 'assessments' && <div role="alert" className={styles.errorBanner}>{courseError}</div>}
         {globalSuccess && (
           <div
             style={{
@@ -782,15 +789,29 @@ export default function TeacherDashboard() {
         {activeTab === 'assessments' && (
           <div className={styles.assessmentLayout}>
             <aside className={styles.assessmentSidebar} aria-label="Assigned papers">
-              <h2>Assigned papers</h2>
-              {!assignedCourses.length && <p>{loadingProfile ? 'Loading papers…' : 'No papers assigned.'}</p>}
-              {assignedCourses.map(c => (
+              {assessmentCourse && <div className={styles.paperPicker}>
+                <select aria-label="Switch paper" value={assessmentDelivery} onChange={e => choosePaper(e.target.value)}>
+                  {assignedCourses.map(c => <option key={c.delivery_id} value={c.delivery_id}>
+                    {c.course_code} · {c.title} · Sem {c.semester}
+                  </option>)}
+                </select>
+                <button type="button" aria-label={'Manage components for ' + assessmentCourse.course_code}
+                  onClick={() => setShowSettings(true)}><Settings size={19} /></button>
+              </div>}
+              <h2><UiBookOpen size={17} /> Assigned papers <span>{assignedCourses.length}</span></h2>
+              {assignedCourses.length > 4 && <label className={styles.paperSearch}>
+                <UiSearch size={16} /><input type="search" aria-label="Search papers" placeholder="Find a paper"
+                  value={paperQuery} onChange={e => setPaperQuery(e.target.value)} />
+              </label>}
+              {!assignedCourses.length && <p>{loadingProfile ? 'Loading papers…' : courseError ? 'List unavailable' : 'No papers assigned'}</p>}
+              {assignedCourses.length > 4 && !matchingPapers.length && <p>No matches. <button onClick={() => setPaperQuery('')}>Clear search</button></p>}
+              {(assignedCourses.length > 4 ? matchingPapers : assignedCourses).map(c => (
                 <div key={c.delivery_id} className={styles.paperRow} data-active={c.delivery_id === assessmentDelivery}>
                   <button type="button" aria-pressed={c.delivery_id === assessmentDelivery}
                     onClick={() => choosePaper(c.delivery_id)}>
                     <small>{c.course_code} · Sem {c.semester}</small>
                     <strong>{c.title}</strong>
-                    <small>{c.academic_year}</small>
+                    <small>{c.academic_year}{c.enrolled_count != null && ' · ' + c.enrolled_count + ' enrolled'}</small>
                   </button>
                   <button type="button" title="Manage components" aria-label={'Manage components for ' + c.course_code}
                     onClick={() => choosePaper(c.delivery_id, true)}><Settings size={18} /></button>
@@ -803,13 +824,20 @@ export default function TeacherDashboard() {
                 title={assessmentCourse.title} ref={assessmentGuard}
                 settings={showSettings} onSettings={setShowSettings} />
             ) : (
-              <section className={styles.filterCard}>
-                <div className={styles.filterCardHeader}>
-                  <h2 className={styles.assessmentHeading}>Internal Assessments</h2>
-                  <SectionRefreshButton className={styles.todayQuickBtn} label="Refresh assigned papers"
-                    endpoints={['/api/faculty/courses']} onRefresh={fetchTeacherCourses} disabled={loadingProfile} />
-                </div>
-                <p>Select a paper to enter marks. Use the settings icon beside a paper to manage its components.</p>
+              <section className={styles.assessmentWelcome} aria-label="Internal assessments">
+                <span className={styles.welcomeIcon}>
+                  {loadingProfile ? <LoaderCircle size={32} /> : courseError ? <CircleAlert size={32} /> :
+                    assignedCourses.length ? <ClipboardList size={32} /> : <BookOpenCheck size={32} />}
+                </span>
+                <h2>{loadingProfile ? 'Loading assigned papers…' : courseError ? 'Papers unavailable' :
+                  assignedCourses.length ? 'Select a paper to get started' : 'No assigned papers yet'}</h2>
+                {!loadingProfile && <p role={courseError ? 'alert' : undefined}>
+                  {courseError || (assignedCourses.length
+                    ? 'Choose a paper to enter marks, set selection rules and download the final sheet. Use the gear beside a paper to manage components.'
+                    : 'Your papers will appear here once your department assigns them. If a paper is missing, check with your department head.')}
+                </p>}
+                <SectionRefreshButton className={styles.todayQuickBtn} label={courseError ? 'Try again' : 'Refresh assigned papers'}
+                  endpoints={['/api/faculty/courses']} onRefresh={fetchTeacherCourses} disabled={loadingProfile} />
               </section>
             )}
           </div>

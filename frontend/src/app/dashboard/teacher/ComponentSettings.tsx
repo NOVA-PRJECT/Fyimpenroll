@@ -19,38 +19,67 @@ export default function ComponentSettings({ code, components, onApply, onClose }
 }) {
   const [rows, setRows] = useState(() => components.map(c => ({ ...c, maximum_marks: String(c.maximum_marks) })))
   const [error, setError] = useState('')
+  const [deleting, setDeleting] = useState('')
+  const [confirmClose, setConfirmClose] = useState(false)
+  const dirty = JSON.stringify(rows) !== JSON.stringify(components.map(c => ({ ...c, maximum_marks: String(c.maximum_marks) })))
+  function close() {
+    if (dirty) setConfirmClose(true)
+    else onClose()
+  }
+  function remove(id: string) {
+    setRows(rows.filter(c => c.id !== id))
+    setDeleting('')
+    setError('')
+  }
+  function add() {
+    const id = crypto.randomUUID()
+    setRows([...rows, { id, name: '', type: '', maximum_marks: '', revision: null }])
+    setError('')
+    requestAnimationFrame(() => document.getElementById('component-' + id)?.focus())
+  }
   function edit(id: string, field: 'name' | 'type' | 'maximum_marks', value: string) {
     setRows(rows.map(c => c.id === id ? { ...c, [field]: value } : c))
     setError('')
   }
-  return <AccessibleModal className={styles.overlay} label="Manage components" onClose={onClose}>
+  return <AccessibleModal className={styles.overlay} label="Manage components" onClose={close}>
     <form className={styles.dialog} onSubmit={event => {
       event.preventDefault()
+      if (confirmClose || deleting) return
       const next = rows.map(c => ({ ...c, name: c.name.trim(), type: c.type.trim(), maximum_marks: Number(c.maximum_marks) }))
-      if (next.some(c => !c.name || !c.type) || new Set(next.map(c => c.name.toLowerCase())).size !== next.length) {
-        setError('Give each component a unique name and a type.')
+      const duplicate = next.find((c, i) => next.some((other, j) => j < i && c.name.toLowerCase() === other.name.toLowerCase()))
+      const blank = next.find(c => !c.name || !c.type)
+      if (blank || duplicate) {
+        setError(blank ? 'Enter a name and type for every component.' : '“' + duplicate?.name + '” is already used. Give each column a unique name.')
+        document.getElementById('component-' + (blank || duplicate)?.id)?.focus()
         return
       }
       onApply(next)
     }}>
       <div className={styles.row}>
         <h3>{code} · Manage components</h3>
-        <button type="button" aria-label="Close settings" onClick={onClose}><X size={18} /></button>
+        <button type="button" aria-label="Close settings" onClick={close}><X size={18} /></button>
       </div>
       <p>Each component becomes a column. Apply your edits here, then save the mark book.</p>
       <datalist id="assessment-types">
         {['Exam', 'Assignment', 'Seminar', 'Viva', 'Debate'].map(t => <option key={t} value={t} />)}
       </datalist>
+      {!rows.length && <div className={styles.empty}>
+        <h4>No components</h4>
+        <p>Add an exam, assignment or another activity. You can set a different maximum for each one.</p>
+      </div>}
       {rows.map((c, index) => <section className={styles.componentCard} key={c.id}>
         <div className={styles.row}>
           <strong>{index + 1} · {c.name || 'New component'}</strong>
-          <button type="button" aria-label={'Delete ' + (c.name || 'new component')} onClick={() => {
-            if (c.revision !== null && !window.confirm('Remove ' + c.name + '? Saving will permanently delete its marks for every student.')) return
-            setRows(rows.filter(row => row.id !== c.id))
-          }}><Trash2 size={16} /> Delete</button>
+          <button type="button" aria-label={'Delete ' + (c.name || 'new component')}
+            onClick={() => c.revision !== null ? setDeleting(c.id) : remove(c.id)}><Trash2 size={16} /> Delete</button>
         </div>
+        {deleting === c.id && <div className={styles.warning}>
+          <span>Saving the mark book will delete {c.name} and all its marks.</span>
+          <button type="button" onClick={() => setDeleting('')}>Keep component</button>
+          <button type="button" onClick={() => remove(c.id)}>Remove component</button>
+        </div>}
         <div className={styles.fields}>
-          <label>Component name<input required maxLength={100} value={c.name} placeholder="Exam 1"
+          <label>Component name<input id={'component-' + c.id} required maxLength={100} value={c.name} placeholder="Exam 1"
             onChange={e => edit(c.id, 'name', e.target.value)} /></label>
           <label>Type<input required maxLength={60} value={c.type} list="assessment-types" placeholder="Choose or enter"
             onChange={e => edit(c.id, 'type', e.target.value)} /></label>
@@ -58,13 +87,17 @@ export default function ComponentSettings({ code, components, onApply, onClose }
             onChange={e => edit(c.id, 'maximum_marks', e.target.value)} /></label>
         </div>
       </section>)}
-      <button type="button" onClick={() => setRows([...rows, {
-        id: crypto.randomUUID(), name: '', type: '', maximum_marks: '', revision: null,
-      }])}><Plus size={16} /> Add component</button>
-      {error && <p role="alert">{error}</p>}
-      <div className={styles.row}>
-        <button type="button" onClick={onClose}>Cancel</button>
-        <button className={styles.primary}>Apply changes</button>
+      <button type="button" onClick={add}><Plus size={16} /> Add component</button>
+      <div className={styles.dialogFooter}>
+        {error && <div className={styles.message} role="alert">{error}</div>}
+        {confirmClose ? <div className={styles.warning}>
+          <strong>Discard unapplied component edits?</strong>
+          <button type="button" onClick={() => setConfirmClose(false)}>Keep editing</button>
+          <button type="button" onClick={onClose}>Discard</button>
+        </div> : <div className={styles.row}>
+          <button type="button" onClick={close}>Cancel</button>
+          <button disabled={!!deleting || !dirty} className={styles.primary}>Apply changes</button>
+        </div>}
       </div>
     </form>
   </AccessibleModal>

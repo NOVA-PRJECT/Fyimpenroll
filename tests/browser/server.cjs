@@ -6,7 +6,7 @@ const output = path.resolve('scratch/browser-fixture')
 const config = { mode:'development',devtool:false,entry:path.resolve('tests/browser/fixture.tsx'),output:{path:output,filename:'fixture.js'},
   resolve:{extensions:['.tsx','.ts','.js','.cjs'],alias:{'@':path.resolve('frontend/src'),
     'next/image':path.resolve('tests/browser/image.tsx'),'next/navigation':path.resolve('tests/browser/navigation.ts')}},
-  module:{rules:[{test:/\.module\.css$/,type:'asset/source'}, {test:/\.png$/,type:'asset/inline'},
+  module:{rules:[{test:/\.module\.css$/,use:path.resolve('tests/browser/styles-loader.cjs')}, {test:/\.png$/,type:'asset/inline'},
     {test:/\.tsx?$/,exclude:/node_modules/,use:path.resolve('tests/browser/transpile-loader.cjs')}]}}
 webpack(config,(error,stats)=>{
   if(error||stats.hasErrors()){console.error(error||stats.toString({all:false,errors:true}));process.exitCode=1;return}
@@ -41,7 +41,11 @@ webpack(config,(error,stats)=>{
       const send=()=>{if(!res.destroyed){res.setHeader('X-Data-Scope','verified-session-'+account);json({name:'Private account '+account})}}
       if(holdA&&account==='A')held.push(send);else send();return
     }
-    res.writeHead(200,{'Content-Type':'text/html','Cache-Control':'no-store'});res.end('<!doctype html><div id="root"></div><script src="/fixture.js"></script>')
+    const theme=fs.readFileSync('frontend/src/app/theme.css','utf8')
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'})
+    res.end(`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
+      <style>*{box-sizing:border-box;border:0;margin:0;padding:0}button,input,select{font:inherit;color:inherit;background:transparent}body{font:16px/1.5 system-ui}${theme}</style>
+      <div id="root"></div><script src="/fixture.js"></script>`)
   })
   server.listen(4178,'127.0.0.1')
   process.once('SIGTERM',()=>server.close())

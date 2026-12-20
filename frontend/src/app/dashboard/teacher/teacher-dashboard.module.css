@@ -1531,12 +1531,43 @@
   display: none;
 }
 
-.assessmentHeading {
-  margin: 0;
-  font-size: 1.1rem;
-  color: var(--portal-brand-text, #002147);
+.assessmentWelcome {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: clamp(320px, 55vh, 560px);
+  text-align: center;
+  padding: 2rem 1.25rem;
+  gap: .85rem;
+  border: 1px solid var(--portal-border, #dde5ee);
+  border-radius: 1rem;
+  background: var(--portal-surface, white);
 }
-
+.assessmentWelcome h2 { margin: 0; font-size: clamp(1.18rem, 2vw, 1.45rem); font-weight: 700; color: var(--portal-brand-text, #002147); }
+.assessmentWelcome p, .assessmentSidebar p { font-size: .9rem; line-height: 1.6; color: var(--portal-muted, #52647a); margin: 0 auto .6rem; max-width: 46ch; }
+.assessmentWelcome [role=alert] { color: var(--portal-danger-text, #a51b30); }
+.welcomeIcon {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 22px;
+  color: var(--portal-info-text, #215e9c);
+  background: var(--portal-info-bg, #eaf3ff);
+}
+.assessmentLayout :is(button,input,select):focus-visible { outline: 3px solid var(--portal-info-text, #1868b2); outline-offset: 2px; }
+.paperSearch {
+  margin: 0 .2rem .75rem;
+  display: flex;
+  align-items: center;
+  padding: .55rem .65rem;
+  gap: .4rem;
+  border: 1px solid var(--portal-strong-border, #bac9db);
+  border-radius: .6rem;
+  color: var(--portal-muted, #52647a);
+}
+.paperSearch input { min-width: 0; width: 100%; background: transparent; font: inherit; font-size: .88rem; border: 0; }
+.assessmentSidebar p button { color: var(--portal-info-text, #215e9c); text-decoration: underline; cursor: pointer; }
 .mainContent:has(.assessmentLayout) { max-width: 100rem; }
 .assessmentLayout {
   display: grid;
@@ -1552,7 +1583,12 @@
   max-height: 72vh;
   overflow: auto;
 }
+.assessmentSidebar h2 span { margin-left: auto; background: var(--portal-surface-soft,#edf2f8); padding: .2rem .55rem; border-radius: 1rem; font-size: .75rem; }
 .assessmentSidebar h2 {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  font-weight: 700;
   margin: .3rem .45rem .9rem;
   font-size: .95rem;
   color: var(--portal-brand-text, #002147);
@@ -1579,9 +1615,36 @@
   cursor: pointer;
   overflow-wrap: anywhere;
 }
-.paperRow button:hover { background: #739bc52b; }
+.paperRow:hover { background: var(--portal-surface-soft, #f1f5fa); }
+.paperRow button:last-child { margin-right: 4px; padding: .6rem; justify-content: center; }
+.paperRow button:last-child:hover { background: var(--portal-surface-raised, #dbe7f5); }
 .paperRow small { font-size: .75rem; opacity: .85; }
-.paperRow[data-active=true] { background: var(--portal-primary, #002147); color: white; }
+.paperRow[data-active=true] {
+  background: var(--portal-info-bg,#ebf3ff);
+  color: var(--portal-brand-text,#073663);
+  box-shadow: inset 3px 0 var(--portal-info-text,#2468ae), inset 0 0 0 1px var(--portal-info-border,#bdd6f1);
+}
+.paperRow[data-active=true] small { color: var(--portal-info-text, #215e9c); opacity: 1; }
+.assessmentSidebar { scrollbar-width: thin; }
+.paperPicker { display: none; }
+@media (max-width: 820px) {
+  .assessmentSidebar:has(.paperPicker) > :not(.paperPicker) { display: none; }
+  .assessmentSidebar:has(.paperPicker) { padding: .4rem; }
+  .paperPicker { display: grid; grid-template-columns: minmax(0,1fr) 44px; gap: .45rem; }
+  .paperPicker select, .paperPicker button {
+    background: var(--portal-info-bg,#edf4fc);
+    color: var(--portal-brand-text,#002147);
+    padding: .55rem;
+    border: 1px solid var(--portal-info-border,#c5d7ec);
+    font: inherit;
+    border-radius: .55rem;
+    text-overflow: ellipsis;
+  }
+  .paperPicker button { display: grid; place-items: center; min-height: 44px; cursor: pointer; }
+  .assessmentWelcome { min-height: 245px; padding: 1.25rem 1rem; }
+  .welcomeIcon { width: 54px; height: 54px; border-radius: 16px; }
+  .paperRow button:first-child { gap: .1rem; padding: .55rem .7rem; }
+}
 @media (max-width: 820px) {
   .assessmentLayout { grid-template-columns: minmax(0, 1fr); }
   .assessmentSidebar { max-height: 30vh; }
