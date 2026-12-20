@@ -833,7 +833,7 @@ export default function TeacherDashboard() {
                   assignedCourses.length ? 'Select a paper to get started' : 'No assigned papers yet'}</h2>
                 {!loadingProfile && <p role={courseError ? 'alert' : undefined}>
                   {courseError || (assignedCourses.length
-                    ? 'Choose a paper to enter marks, set selection rules and download the final sheet. Use the gear beside a paper to manage components.'
+                    ? 'Choose a paper to enter marks, describe what counts and download the final sheet. Use the gear beside a paper to manage components.'
                     : 'Your papers will appear here once your department assigns them. If a paper is missing, check with your department head.')}
                 </p>}
                 <SectionRefreshButton className={styles.todayQuickBtn} label={courseError ? 'Try again' : 'Refresh assigned papers'}

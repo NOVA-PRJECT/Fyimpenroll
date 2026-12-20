@@ -9,66 +9,120 @@ const components = [10, 20, 10, 10, 5, 10].map((maximum_marks, i) =>
   ({ id: uid(i), name: 'Test ' + i, type: 'Exam', maximum_marks }))
 const marks = [[9, 15, 8, 0, 4, 7], [4, 20, 5, 6.25, 3, 9]].flatMap((values, i) =>
   values.map((marks_obtained, j) => ({ student_id: students[i].id, component_id: uid(j), marks_obtained })))
-const groups = [
-  { mode: 'best', ids: [uid(0), uid(1), uid(2)], count: 2 },
-  { mode: 'mandatory', ids: [uid(3)], count: 1 },
-  { mode: 'alternative', ids: [uid(4), uid(5)], count: 1 },
-]
-const valid = { row0: [0, 2, 3, 4].map(uid), row1: [1, 2, 3, 5].map(uid) }
-function mockAI(t, answer) {
-  process.env.ASSESSMENT_AI_URL = 'https://example.invalid'
-  process.env.ASSESSMENT_AI_MODEL = 'test'
-  return t.mock.method(global, 'fetch', async (_, init) => {
-    const payload = JSON.parse(init.body)
-    assert.equal(payload.store, false)
-    assert.ok(!init.body.includes('Anna') && !init.body.includes(uid(40)))
-    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(answer) } }] })
+const prompt = 'Best two of Test 0, Test 1 and Test 2, mandatory Test 3, and the better of Test 4 or Test 5.'
+const plan = { status: 'ok', excluded: [], groups: [
+  { mode: 'best', ids: ['C1', 'C2', 'C3'], count: 2 },
+  { mode: 'mandatory', ids: ['C4'], count: 1 },
+  { mode: 'alternative', ids: ['C5', 'C6'], count: 1 },
+] }
+function mockAI(t, options = {}) {
+  const previous = process.env.GEMINI_API_KEY
+  process.env.GEMINI_API_KEY = 'synthetic-key'
+  t.after(() => {
+    if (previous === undefined) delete process.env.GEMINI_API_KEY
+    else process.env.GEMINI_API_KEY = previous
   })
+  const requests = []
+  t.mock.method(global, 'fetch', async (url, init) => {
+    const body = JSON.parse(init.body)
+    const input = JSON.parse(body.contents[0].parts[0].text)
+    requests.push({ url, body, input })
+    let output = options.plan || plan
+    if (input.rows) {
+      const selections = input.rows.map(({ alias, comparisons }) => ({
+        alias, ids: comparisons.C1 === 3 ? ['C1','C3','C4','C5'] : ['C2','C3','C4','C6'],
+      }))
+      if (options.mutate) options.mutate(selections)
+      output = { selections }
+    }
+    return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(output) }] } }] })
+  })
+  return requests
 }
 
-test('different valid IDs per student, normalized ranking, zero and weighted final out of 50', async t => {
-  mockAI(t, valid)
-  const selected = await selectComponents(students, components, marks, groups)
+test('Gemini interprets the prompt and returns independent, randomly aliased selections without identities or actual marks', async t => {
+  const calls = mockAI(t)
+  const selected = await selectComponents(students, components, marks, prompt)
   const sheet = calculateSheet(selected, components, marks)
   assert.deepEqual(sheet.map(r => r.final), [30, 40.25])
   assert.deepEqual(sheet[0].components, ['Test 0', 'Test 2', 'Test 3', 'Test 4'])
-})
-
-test('rejects missing marks and overlapping groups before sending data', async t => {
-  const ai = mockAI(t, valid)
-  await assert.rejects(selectComponents(students, components, marks.slice(1), groups), /Anna/)
-  await assert.rejects(selectComponents(students, components, marks, [...groups, groups[0]]), /group sizes/)
-  assert.equal(ai.mock.callCount(), 0)
-})
-
-test('fails closed on partial, foreign, duplicate, extra, lower-ranked or tied out-of-order IDs', async t => {
-  const answer = { ...valid }
-  mockAI(t, answer)
-  for (const ids of [undefined, [0,2,4], [0,2,3,99], [0,2,3,4,4], [0,1,2,3,4], [0,1,3,4], [0,2,3,5]]) {
-    answer.row0 = ids?.map(uid)
-    await assert.rejects(selectComponents(students, components, marks, groups), /invalid AI/)
+  await selectComponents(students, components, marks, prompt)
+  assert.equal(calls.length, 4)
+  assert.equal(calls[0].input.prompt, prompt)
+  assert.equal(calls[0].input.components[0].name, 'Test 0')
+  assert.equal(calls[0].input.rows, undefined)
+  assert.deepEqual(Object.keys(calls[1].input), ['groups', 'rows'])
+  assert.equal(new Set([1,3].flatMap(i => calls[i].input.rows.map(r => r.alias))).size, 4)
+  for (const call of calls) {
+    assert.equal(new URL(call.url).hostname, 'generativelanguage.googleapis.com')
+    assert.doesNotMatch(JSON.stringify(call), /Anna|Ben|00000000-|6\.25|synthetic-key/)
+    assert.equal(call.body.generationConfig.responseMimeType, 'application/json')
   }
-  answer.row0 = valid.row0
-  answer.final = 50
-  await assert.rejects(selectComponents(students, components, marks, groups), /invalid AI/)
-  delete answer.final
-  answer.row0 = [0,2,3,5].map(uid)
+})
+
+test('rejects identifiers before sending, incomplete marks before selecting, and ambiguous or overlapping interpretations', async t => {
+  const options = {}
+  const calls = mockAI(t, options)
+  for (const text of ['Include Anna', 'Exclude REG42', 'Include ' + uid(40)]) {
+    await assert.rejects(selectComponents([{ ...students[0], cap_application_number: 'REG42' }], components, marks, text), /identifiers/)
+  }
+  await assert.rejects(selectComponents(students, [{ ...components[0], name: 'Anna' }], marks, prompt), /identifiers/)
+  assert.equal(calls.length, 0)
+  await assert.rejects(selectComponents(students, components, marks.slice(1), prompt), e => {
+    assert.deepEqual(e.getResponse().missing, [uid(0)])
+    return true
+  })
+  options.plan = { ...plan, groups: [...plan.groups, plan.groups[0]] }
+  await assert.rejects(selectComponents(students, components, marks, prompt), /invalid AI/)
+  options.plan = { status: 'clarify', groups: [], excluded: [] }
+  await assert.rejects(selectComponents(students, components, marks, prompt), /Please specify/)
+  assert.ok(calls.every(c => !c.input.rows))
+})
+
+test('rejects missing, duplicate or foreign aliases and components, lower scores, extra totals and incorrect ties', async t => {
+  const options = {}
+  mockAI(t, options)
+  for (const mutate of [
+    a => a.pop(), a => a.push(a[0]), a => { a[1].alias = a[0].alias }, a => { a[0].alias = 'unknown' },
+    a => a[0].ids.pop(), a => a[0].ids.push('C99'), a => a[0].ids.push('C3'),
+    a => { a[0].ids[1] = 'C99' }, a => { a[0].final = 50 },
+    a => { a.find(r => r.ids.includes('C1')).ids[1] = 'C2' },
+  ]) {
+    options.mutate = mutate
+    await assert.rejects(selectComponents(students, components, marks, prompt), /invalid AI/)
+  }
+  options.mutate = a => { a.find(r => r.ids.includes('C1')).ids[3] = 'C6' }
   const tied = marks.map((m,i) => i === 5 ? { ...m, marks_obtained: 8 } : m)
-  await assert.rejects(selectComponents(students, components, tied, groups), /invalid AI/)
+  await assert.rejects(selectComponents(students, components, tied, prompt), /invalid AI/)
 })
 
 test('generation rechecks authoritative data and audits failure without rules or scores', async t => {
-  mockAI(t, valid)
+  mockAI(t)
   const logs = []
   const controller = new AssessmentController({}, {}, { log: entry => logs.push(entry) })
   let reads = 0
   controller.snapshot = async () => ({ students, components, marks: ++reads === 1 ? marks : marks.slice(1) })
-  const run = role => controller.run(uid(90), uid(91), { role, userId: uid(92) }, { action: 'generate', groups })
+  const run = role => controller.run(uid(90), uid(91), { role, userId: uid(92) }, { action: 'generate', prompt })
   await assert.rejects(run('hod'), /Forbidden/)
   await assert.rejects(run('teacher'), /changed/)
   assert.equal(reads, 2)
   assert.equal(logs[0].status, 'failure')
-  assert.doesNotMatch(JSON.stringify(logs), /mandatory|marks_obtained|Anna/)
+  assert.doesNotMatch(JSON.stringify(logs), /mandatory|marks_obtained|Anna|Best two/)
+})
+
+test('a valid subset ignores unused unmarked components and verifies each selection batch', async t => {
+  const options = {
+    plan: { status: 'ok', groups: [plan.groups[0]], excluded: ['C4', 'C5', 'C6'] },
+    mutate: rows => rows.forEach(row => { row.ids = row.ids.slice(0, 2) }),
+  }
+  const requests = mockAI(t, options)
+  const roster = Array.from({ length: 35 }, (_, i) => ({ id: uid(100 + i), full_name: 'Student ' + i }))
+  const scores = roster.flatMap(s => marks.slice(0, 3).map(m => ({ ...m, student_id: s.id })))
+  const result = await selectComponents(roster, components, scores, 'Only the best two of Test 0, Test 1 and Test 2')
+  assert.equal(requests.length, 3)
+  assert.deepEqual(result.map(row => row.student), roster)
+  assert.ok(result.every(row => row.selected.join() === [uid(0), uid(2)].join()))
+  assert.equal(new Set(requests.slice(1).flatMap(call => call.input.rows.map(r => r.alias))).size, 35)
 })
 
 test('controller signs roster photos only on load and sends one validated batch without leaking marks to logs', async () => {

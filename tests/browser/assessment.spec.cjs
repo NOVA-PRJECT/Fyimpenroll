@@ -1,7 +1,7 @@
 const { test, expect } = require('@playwright/test')
 const fs = require('node:fs/promises')
 
-test('teacher creates a component, saves marks, configures groups and downloads the verified sheet', async ({ page }) => {
+test('teacher saves marks, describes selections and downloads the verified sheet', async ({ page }) => {
   const student = { id: 's1', full_name: '=Student', department: 'English', cap_application_number: 'REG42' }
   const calls = []
   page.on('pageerror', error => { throw error })
@@ -42,17 +42,17 @@ test('teacher creates a component, saves marks, configures groups and downloads 
   await expect(page.getByLabel('Viva for =Student')).toHaveValue('9')
   expect(calls.map(call => call.action)).toEqual(['load'])
   await click('Save all changes')
-  await click('Selection rules')
-  await page.getByLabel(/What counts/).selectOption('mandatory')
-  await page.getByLabel('Exam / 20').check()
-  await page.getByLabel('Viva / 10').check()
-  await click('Generate marks')
+  await click('Final Marksheet')
+  await expect(page.getByText('Selection rules')).toHaveCount(0)
+  const prompt = 'Include both Exam and Viva.'
+  await page.getByLabel('Instructions for Gemini').fill(prompt)
+  await click('Generate final marks')
   await expect(page.getByText('41.67')).toBeVisible()
   expect(calls.map(call => call.action)).toEqual(['load', 'batch', 'generate'])
   const viva = calls[1].components[1].id
   expect(calls[1].marks).toEqual([{ student_id: 's1', component_id: 'a', marks_obtained: 16 },
     { student_id: 's1', component_id: viva, marks_obtained: 9 }])
-  expect(calls[2].groups).toEqual([{ mode: 'mandatory', ids: ['a', viva], count: 2 }])
+  expect(calls[2]).toEqual({ action: 'generate', prompt })
   const pending = page.waitForEvent('download')
   await click('Download CSV')
   const download = await pending
@@ -60,7 +60,9 @@ test('teacher creates a component, saves marks, configures groups and downloads 
   const csv = await fs.readFile(await download.path(), 'utf8')
   expect(csv).toContain('"Register number"')
   expect(csv).toContain(`"REG42","'=Student","English","Exam • Viva","41.67"`)
-  await click('1 · Marks')
+  await page.getByLabel('Instructions for Gemini').fill('Take only Exam')
+  await expect(page.getByText('Download CSV')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Marks', exact: true }).click()
   await click('Manage components for CS101')
   await page.getByLabel('Component name').first().fill('Midterm')
   await click('Delete Viva')

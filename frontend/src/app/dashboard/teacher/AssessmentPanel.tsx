@@ -21,9 +21,7 @@ function Profile({ student }: { student: Student }) {
 }
 type Mark = { student_id: string; component_id: string; marks_obtained: number }
 type Book = { components: Component[]; students: Student[]; marks: Mark[] }
-type Group = { mode: 'best' | 'mandatory' | 'alternative'; ids: string[]; count: number }
 type Result = { student: Student; components: string[]; final: number }
-const emptyGroup = (): Group => ({ mode: 'best', count: 1, ids: [] })
 
 function download(code: string, results: Result[]) {
   const quote = (value: string) => {
@@ -49,7 +47,8 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
   const [components, setComponents] = useState<Component[]>([])
   const [pending, setPending] = useState<(() => void) | null>(null)
   const [changes, setChanges] = useState<Record<string, string>>({})
-  const [groups, setGroups] = useState<Group[]>([emptyGroup()])
+  const [prompt, setPrompt] = useState('')
+  const [missingIds, setMissingIds] = useState<string[]>([])
   const [results, setResults] = useState<Result[]>()
   const [busy, setBusy] = useState('Loading marks…')
   const [error, setError] = useState('')
@@ -101,12 +100,13 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
       })
       const data = await response.json().catch(() => null)
-      const generating = 'groups' in payload
+      const generating = 'prompt' in payload
       if (!response.ok || !data) {
+        if (generating && Array.isArray(data?.missing)) setMissingIds(data.missing)
         setError(response.status === 413 ? 'This batch is too large. Save fewer edits at a time.'
           : generating && response.status === 502 ? 'AI selection failed validation or was unavailable. No sheet generated. Try again.'
           : generating && response.status === 503 ? 'Assessment service unavailable. Ask the administrator to check AI configuration.'
-          : apiErrorMessage(data, generating ? 'Could not generate the sheet. Your selection rules are still here. Try again.'
+          : apiErrorMessage(data, generating ? 'Could not generate the sheet. Your instructions are still here. Try again.'
             : 'Could not save changes. Your edits are still here. Try saving again.', response.status))
         return
       }
@@ -140,7 +140,6 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
     setStep(next)
     setError('')
     setNotice('')
-    setResults(undefined)
   }
   function valueAt(key: string) {
     return changes[key] ?? String(saved.get(key) ?? '')
@@ -150,19 +149,15 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
   }
   const students = book?.students ?? []
   const search = query.trim().toLowerCase()
-  const selectedIds = groups.flatMap(g => g.ids)
   const incomplete = useMemo(() => new Map(components.map(c => [c.id,
     book?.students.filter(s => !saved.has(s.id + '/' + c.id)).length ?? 0])), [book, components, saved])
   const columns = missingFilter === 'selected'
-    ? components.filter(c => selectedIds.includes(c.id) && incomplete.get(c.id))
+    ? components.filter(c => missingIds.includes(c.id) && incomplete.get(c.id))
     : components
   // Keep rows in place during entry, even after the last empty cell is filled.
   const visible = students.filter(s =>
     (!search || (s.full_name + ' ' + register(s)).toLowerCase().includes(search)) &&
     (!missingFilter || columns.some(c => !saved.has(s.id + '/' + c.id))))
-  const missing = selectedIds.reduce((sum, id) => sum + (incomplete.get(id) ?? 0), 0)
-  const invalidGroups = groups.some(g => g.ids.length < (g.mode === 'alternative' ? 2 : 1) ||
-    g.count < 1 || g.count > g.ids.length || !Number.isInteger(g.count))
   const editedCount = Object.keys(changes).length
   function resetFilter() {
     setQuery('')
@@ -198,6 +193,8 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
       setBook({ ...book, components: committed, marks: updated })
       setComponents(committed)
       setChanges({})
+      setMissingIds([])
+      setResults(undefined)
       setNotice('All changes saved.')
       resetFilter()
       next?.()
@@ -217,7 +214,8 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
         resetFilter()
         setComponents(next)
         setChanges(Object.fromEntries(Object.entries(changes).filter(([k]) => next.some(c => c.id === k.split('/')[1]))))
-        setGroups([emptyGroup()])
+        setResults(undefined)
+        setMissingIds([])
         onSettings(false)
         go(1)
       }} />}
@@ -241,16 +239,14 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
     </div>}
     {book && <fieldset disabled={!!busy}>
       <div className={styles.steps}>
-        <button aria-pressed={step === 1} onClick={() => go(1)}>1 · Marks</button>
-        <button aria-pressed={step === 2} disabled={dirty || !components.length || !book.students.length}
-          onClick={() => go(2)}>2 · Selection rules</button>
-        <span aria-current={step === 3 ? 'step' : undefined}>3 · Final sheet</span>
+        <button aria-pressed={step === 1} onClick={() => go(1)}>Marks</button>
+        <button aria-pressed={step === 2} onClick={() => go(2)}>Final Marksheet</button>
       </div>
       {step === 1 && <>
         {(!!components.length || dirty) && <div className={styles.toolbar}>
           <div className={styles.hint}>
             {dirty ? <><strong>Unsaved changes{editedCount ? ' · ' + editedCount + (editedCount === 1 ? ' mark edited' : ' marks edited') : ''}</strong>
-              <small>Save before choosing selection rules.</small></> :
+              <small>Save before generating the final marksheet.</small></> :
               <span>Leave unmarked scores blank. Enter 0 for a zero score.</span>}
           </div>
           {dirty && <button onClick={() => { setComponents(book.components); setChanges({}); resetFilter(); go(1) }}>Discard edits</button>}
@@ -297,6 +293,7 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
                 data-edited={key in changes} aria-invalid={bad} aria-describedby={bad ? 'invalid-' + key : undefined}
                 placeholder="—" value={value} onChange={e => {
                   const text = e.target.value
+                  setResults(undefined)
                   setChanges(previous => {
                     const next = { ...previous, [key]: text }
                     if (text === String(saved.get(key) ?? '')) delete next[key]
@@ -309,67 +306,53 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
           </tr>)}</tbody>
         </table></div>}
       </>}
-      {step === 2 && <form onSubmit={event => {
+      {step === 2 && <form className={styles.instructions} onSubmit={event => {
         event.preventDefault()
-        submit<{ results: Result[] }>('Checking selections and calculating…', { action: 'generate', groups },
-          data => { setResults(data.results); setStep(3) })
+        if (dirty || !prompt.trim() || !students.length || !components.length) return
+        setMissingIds([])
+        setResults(undefined)
+        submit<{ results: Result[] }>('Gemini is selecting components. FYIMP will verify and calculate the marks…',
+          { action: 'generate', prompt: prompt.trim() }, data => setResults(data.results))
       }}>
-        <div className={styles.ruleIntro}>
-          <h4>Choose what counts</h4>
-          <p>Best scores use percentages. Select components in tie-break order. These rules apply only to this calculation.</p>
+        <div>
+          <h4>How should the final mark be calculated?</h4>
+          <p>Describe which components to include for every student. Best scores use percentages. Ties follow the component order below.</p>
         </div>
-        {groups.map((g, index) => {
-          const update = (patch: Partial<Group>) => {
-            const next = { ...g, ...patch }
-            if (next.mode === 'mandatory') next.count = next.ids.length
-            if (next.mode === 'alternative') next.count = 1
-            setGroups(groups.map((item, i) => i === index ? next : item))
-          }
-          return <div className={styles.group} key={index}>
-            <div className={styles.row}>
-              <label>Group {index + 1} · What counts?
-                <select value={g.mode} onChange={e => update({ mode: e.target.value as Group['mode'], count: 1 })}>
-                  <option value="best">Best N scores</option><option value="mandatory">All mandatory</option>
-                  <option value="alternative">One best alternative</option>
-                </select>
-              </label>
-              {g.mode === 'best' && <label>How many?<input type="number" required min={1} max={g.ids.length || 1}
-                value={g.count || ''} onChange={e => update({ count: Number(e.target.value) })} /></label>}
-              {groups.length > 1 && <button type="button" onClick={() => setGroups(groups.filter(item => item !== g))}>Remove group</button>}
-            </div>
-            <p>{g.mode === 'alternative' ? 'Choose at least two. Only the highest score counts.' :
-              g.mode === 'mandatory' ? 'Every selected component counts.' : 'Choose the scores to compare.'}</p>
-            <div className={styles.choices}>{book.components.map(c => {
-              const other = groups.findIndex(group => group !== g && group.ids.includes(c.id))
-              const order = g.ids.indexOf(c.id) + 1
-              const blanks = incomplete.get(c.id)
-              return <label key={c.id} className={styles.choice}>
-                <input type="checkbox" checked={g.ids.includes(c.id)}
-                  disabled={other >= 0}
-                  onChange={e => update({ ids: e.target.checked ? [...g.ids, c.id] : g.ids.filter(id => id !== c.id) })} />
-                <span>{c.name} / {c.maximum_marks}
-                  <small>{other >= 0 ? 'Used in group ' + (other + 1) : blanks ? blanks + ' unmarked' : c.type}</small>
-                </span>
-                {order > 0 && <b>{order}</b>}
-              </label>
-            })}</div>
-            {!g.ids.length && <small>Choose at least {g.mode === 'alternative' ? 'two components' : 'one component'}.</small>}
-            {g.mode === 'best' && !!g.ids.length && (!Number.isInteger(g.count) || g.count < 1 || g.count > g.ids.length) &&
-              <small className={styles.invalid}>Enter a whole number from 1 to {g.ids.length}.</small>}
-          </div>
-        })}
-        {missing > 0 && <div className={styles.warning}>
-          <span>{missing} {missing === 1 ? 'mark is' : 'marks are'} missing from the selected components.</span>
+        {!!components.length && <div className={styles.catalogue} aria-label="Available components">
+          {[...components].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0).map(c => <span key={c.id}>{c.name} / {c.maximum_marks}
+            {!!incomplete.get(c.id) && <small>{incomplete.get(c.id)} unmarked</small>}
+          </span>)}
+        </div>}
+        <label>Instructions for Gemini
+          <textarea value={prompt} maxLength={1500} rows={4} autoComplete="off" spellCheck={false}
+            aria-describedby="prompt-help"
+            placeholder="Take the best two exams, the best assignment and the better of seminar or viva. Always include the debate."
+            onChange={event => {
+              setPrompt(event.target.value)
+              setResults(undefined)
+              setMissingIds([])
+              setError('')
+            }} />
+        </label>
+        <p id="prompt-help">Use component names only. Do not enter names of students, register numbers, marks or other private information. Instructions are temporary.</p>
+        {dirty ? <div className={styles.warning}>
+          Save your changes before generating a sheet.
+          <button type="button" onClick={() => go(1)}>Return to marks</button>
+        </div> : !components.length || !students.length ? <div className={styles.warning}>
+          {!components.length ? 'Add at least one component to generate a sheet.' : 'No students are enrolled in this paper.'}
+          {!components.length && <button type="button" onClick={() => onSettings(true)}>Add components</button>}
+        </div> : !!missingIds.length && <div className={styles.warning}>
+          <span>Complete the selected components before generating the sheet.</span>
           <button type="button" onClick={() => { setQuery(''); setMissingFilter('selected'); go(1) }}>Review missing marks</button>
         </div>}
         <div className={styles.toolbar}>
-          <button type="button" disabled={selectedIds.length === components.length || groups.length >= components.length}
-            onClick={() => setGroups([...groups, emptyGroup()])}><Plus size={16} /> Add group</button>
-          <button className={styles.primary} disabled={invalidGroups || missing > 0}>
-            Generate marks out of 50</button>
+          <small>{prompt.length} / 1500 characters</small>
+          <button type="submit" className={styles.primary}
+            disabled={!prompt.trim() || dirty || !students.length || !components.length || !!missingIds.length}>
+            Generate final marks</button>
         </div>
       </form>}
-      {results && <>
+      {step === 2 && results && <>
         <div className={styles.toolbar}><strong>Final marks · {results.length} {results.length === 1 ? 'student' : 'students'}</strong>
           <button className={styles.primary} onClick={() => download(code, results)}><Download size={16} /> Download CSV</button></div>
         <div className={styles.scroll}><table>

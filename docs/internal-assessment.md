@@ -8,13 +8,19 @@ The mark book and CSV use the existing `students.cap_application_number` as the 
 
 If the earlier batch migration already added `students.register_number`, run only [the cleanup migration](../supabase/migrations/20261220020000_remove_redundant_register_number.sql). It skips an absent column and stops if the column contains data.
 
-Configure these backend variables and restart the API.
+## Gemini setup
 
-- `ASSESSMENT_AI_URL` is the full HTTPS URL of an approved Chat Completions endpoint. It must accept JSON object mode and `store: false`.
-- `ASSESSMENT_AI_MODEL` names the model deployed there.
-- `ASSESSMENT_AI_KEY` supplies the bearer token when required.
+Set `GEMINI_API_KEY` in the ignored `backend/.env` file or the backend host's secret manager, then restart the API. The default model is `gemini-3.1-flash-lite`. Set `GEMINI_ASSESSMENT_MODEL` to override it. Never put the key in the frontend or in version control.
 
-Use a provider configured for no retention, including request logs. The API transmits anonymous row aliases, component UUIDs, percentage scores and temporary groups. It excludes student identifiers, names and free-text component labels. Each response must map every alias to an array of selected UUIDs. Missing configuration blocks generation. Component creation and mark entry remain available.
+Run `npm run build:backend` and then `node --env-file=backend/.env scripts/check-assessment-gemini.cjs` from the project root for a live check with two fictional students. This uses API quota and does not access Supabase. Without a Gemini key, the previous `ASSESSMENT_AI_URL`, `ASSESSMENT_AI_MODEL` and `ASSESSMENT_AI_KEY` settings can still target an approved JSON Chat Completions endpoint.
+
+## Data sent to the provider
+
+1. The interpretation request includes the teacher's instructions, component names, types, maxima and temporary component IDs. It contains no roster. The server checks for known student names, register numbers and common identifier patterns. These checks cannot detect every possible disclosure in free text.
+2. Selection requests contain temporary component groups, fresh random student aliases in shuffled order, and relative performance levels within each group. Levels preserve percentage ordering and ties. Mandatory items carry a constant value. The selection requests omit raw marks, percentages, prompts, names and database IDs.
+3. FYIMP validates the plan, checks each returned selection against saved marks, rechecks the roster and calculates the sheet. The alias mapping, prompt and interpretation stay in request memory on the server. The teacher's draft stays in the open paper in the browser. FYIMP audit logs contain operational metadata only.
+
+One generation uses one interpretation call plus one or more selection batches. Free-tier limits can interrupt generation. Aliases are pseudonyms. Do not enter confidential information in prompts or component labels. Review [Google's Gemini API terms](https://ai.google.dev/gemini-api/terms#unpaid-services) and your institution's data policy before using real classes.
 
 ## Teacher workflow
 
@@ -22,6 +28,6 @@ Open **Internal Assessments** and select an assigned paper in the sidebar. Teach
 
 Enter scores with up to two decimal places. Clear a cell to remove a mark. **Save all changes** commits all edited marks and components in one transaction, including removal of marks belonging to deleted components. Switching papers or tabs prompts you to save, discard or stay. If another teacher saved first, copy your pending edits and reopen the paper before retrying.
 
-Choose **Selection rules** and make one group per decision. For example, choose the best two exams, add a best-one assignment group, then add a seminar/viva alternative. Use a mandatory group for anything that must always count. Select each component at most once. Click order sets tie priority, shown by the numbers beside checked components. Every candidate in a group needs an entered score for every student. Zero counts as an entered score.
+Open **Final Marksheet** and describe the components to count in English. For example, “Use the best two exams, the best assignment and the better of seminar or viva. Always include the debate.” Select **Generate final marks**. If Gemini needs clarification, edit the text and retry. Each candidate component must have a saved mark for each student. **Review missing marks** returns to the relevant cells and preserves the prompt.
 
-**Generate marks out of 50** checks selections against exact score ratios and rereads the roster and marks. The backend divides the sum of selected scores by the sum of selected maxima, scales to 50 and rounds once to two decimals. Invalid selections or changes during generation stop the sheet. Download the CSV before closing. Only component definitions and entered marks persist in the assessment tables. Audit events in `system_logs` omit scores, rules and selections.
+Best scores are compared as percentages. Ties prefer the earlier component in the displayed list. FYIMP divides the sum of selected scores by the sum of selected maxima, scales to 50 and rounds once to two decimals. Check the selected components in the results before downloading the CSV. Changing the prompt or marks clears the previous result.

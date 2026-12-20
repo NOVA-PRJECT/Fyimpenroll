@@ -14,7 +14,7 @@ import { SupabaseService } from '../../core/database/supabase.service'
 import { AuditLoggerService } from '../../core/logging/audit-logger.service'
 import { FacultyService } from './faculty.service'
 import { ProfilePhotoService } from '../student/profile-photo.service'
-import { calculateSheet, Component, Mark, points, rulesSchema, selectComponents } from './assessment-selection'
+import { calculateSheet, Component, Mark, points, selectComponents } from './assessment-selection'
 
 const component = z.strictObject({
   id: z.uuid(), name: z.string().trim().min(1).max(100), type: z.string().trim().min(1).max(60),
@@ -36,7 +36,7 @@ const command = z.discriminatedUnion('action', [
     type: z.string().trim().min(1).max(60), maximum_marks: points.positive() }),
   z.strictObject({ action: z.literal('save'), component_id: z.uuid(),
     marks: z.array(z.strictObject({ student_id: z.uuid(), marks_obtained: points })).min(1) }),
-  z.strictObject({ action: z.literal('generate'), groups: rulesSchema }),
+  z.strictObject({ action: z.literal('generate'), prompt: z.string().trim().min(1).max(1500) }),
 ])
 
 @Controller('api/assessments')
@@ -66,7 +66,7 @@ export class AssessmentController {
     @CurrentUser() user: AuthUser, @Body() body: unknown) {
     if (user.role !== 'teacher') throw new ForbiddenException()
     const parsed = command.safeParse(body)
-    if (!parsed.success) throw new BadRequestException('Check component details, marks and selection rules.')
+    if (!parsed.success) throw new BadRequestException('Check component details, marks and instructions.')
     const input = parsed.data
     const log = (status: 'success' | 'failure', count?: number) => this.audit.log({
       eventType: 'assessment_' + input.action, action: input.action, resourceType: 'assessment',
@@ -96,7 +96,9 @@ export class AssessmentController {
         return { components: before.components, marks: before.marks,
           students: before.students.map(s => ({ ...s, photoUrl: signed.get(s.id) ?? null })) }
       }
-      const selections = await selectComponents(before.students, before.components, before.marks, input.groups)
+      // Match the Final Marksheet list even immediately after adding or renaming a column.
+      const catalogue = [...before.components].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+      const selections = await selectComponents(before.students, catalogue, before.marks, input.prompt)
       // The request cache otherwise reuses completed database reads across the AI call.
       readContext.getStore()?.pending.clear()
       const after = await this.snapshot(course, delivery, user)
