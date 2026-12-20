@@ -62,7 +62,8 @@
 .grid th:nth-child(n+4) { min-width: 124px; max-width: 200px; overflow-wrap: anywhere; }
 .grid td:nth-child(2) { min-width: 150px; font-weight: 600; }
 .grid td:nth-child(3) { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.grid tr:hover { background: var(--portal-info-bg, #f4f8fc); }
+.grid tbody tr { background: var(--portal-surface, white); }
+.grid tbody tr:hover { background: var(--portal-info-bg, #f4f8fc); }
 .grid td input { width: 88px; text-align: center; font-variant-numeric: tabular-nums; }
 .panel .grid input[data-edited=true] { border-color: var(--accent); background: var(--portal-info-bg, #eef6ff); }
 .panel .grid input[aria-invalid=true] { border-color: var(--error); background: var(--portal-danger-bg,#fff2f3); box-shadow: 0 0 0 1px var(--error); }
@@ -111,7 +112,7 @@
 .dialogFooter .message { margin-bottom: 10px; }
 .fields { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; margin-top: 12px; }
 .grid td:nth-child(2), .panel .grid th:nth-child(2) { position: sticky; left: 0; box-shadow: 1px 0 var(--line); }
-.grid td:nth-child(2) { z-index: 1; background: var(--portal-surface,white); }
+.grid td:nth-child(2) { z-index: 1; background: inherit; }
 @media (max-width: 600px) {
   .fields { grid-template-columns: minmax(0, 1fr); }
 }
