@@ -1,6 +1,5 @@
--- Upgrade the existing assessment tables. Register numbers are distinct from CAP applications.
+-- Upgrade the existing assessment tables for batch saves.
 begin;
-alter table public.students add column if not exists register_number text;
 alter table public.assessment_components add column revision integer not null default 0;
 
 create function public.save_assessment_book(p_actor uuid, p_course uuid, p_delivery uuid, p_input jsonb)

@@ -4,7 +4,7 @@
 
 Existing installations that already ran the original assessment migration only need [the batch mark book migration](../supabase/migrations/20261220010000_assessment_book.sql). If installing the module for the first time on an existing database, apply [the original migration](../supabase/migrations/20261220000000_internal_assessment.sql) first. Fresh installations include both in the baseline bootstrap.
 
-The optional `students.register_number` must be populated from university records. Students without one display a separately labelled CAP application number. The migration does not derive or overwrite any student identifiers.
+The mark book and CSV use the existing `students.cap_application_number` as the register number.
 
 Configure these backend variables and restart the API.
 

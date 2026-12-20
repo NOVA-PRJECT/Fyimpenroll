@@ -9,9 +9,9 @@ import ComponentSettings, { type Component } from './ComponentSettings'
 import styles from './assessment.module.css'
 
 export type AssessmentGuard = { leave: (next: () => void) => void }
-type Student = { id: string; full_name: string; department: string; register_number?: string; cap_application_number?: string; photoUrl?: string }
+type Student = { id: string; full_name: string; department: string; cap_application_number: string; photoUrl?: string }
 function register(student: Student) {
-  return student.register_number || (student.cap_application_number ? 'CAP ' + student.cap_application_number : '—')
+  return student.cap_application_number
 }
 function Profile({ student }: { student: Student }) {
   const [failed, setFailed] = useState(false)
@@ -30,7 +30,7 @@ function download(code: string, results: Result[]) {
     const safe = /^\s*[=+@-]/.test(value) ? "'" + value : value
     return '"' + safe.replaceAll('"', '""') + '"'
   }
-  const rows = [['Course', 'Student ID', 'Register number / CAP', 'Student name', 'Department', 'Selected components', 'Internal mark / 50'],
+  const rows = [['Course', 'Student ID', 'Register number', 'Student name', 'Department', 'Selected components', 'Internal mark / 50'],
     ...results.map(r => [code, r.student.id, register(r.student), r.student.full_name, r.student.department,
       r.components.join(' • '), r.final.toFixed(2)])]
   const csv = rows.map(row => row.map(quote).join(',')).join('\r\n')

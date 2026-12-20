@@ -2,7 +2,7 @@ const { test, expect } = require('@playwright/test')
 const fs = require('node:fs/promises')
 
 test('teacher creates a component, saves marks, configures groups and downloads the verified sheet', async ({ page }) => {
-  const student = { id: 's1', full_name: '=Student', department: 'English', register_number: 'REG42' }
+  const student = { id: 's1', full_name: '=Student', department: 'English', cap_application_number: 'REG42' }
   const calls = []
   page.on('pageerror', error => { throw error })
   await page.route('**/api/assessments/paper/delivery', async route => {
@@ -31,7 +31,7 @@ test('teacher creates a component, saves marks, configures groups and downloads 
   await page.getByLabel('Type', { exact: true }).last().fill('Viva')
   await page.getByLabel('Maximum').last().fill('10')
   await click('Apply changes')
-  await expect(page.getByText('REG42')).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'REG42', exact: true })).toBeVisible()
   await page.getByLabel('Viva for =Student').fill('9')
   await page.getByLabel('Exam for =Student').fill('16')
   await click('Databases')
@@ -57,7 +57,9 @@ test('teacher creates a component, saves marks, configures groups and downloads 
   await click('Download CSV')
   const download = await pending
   expect(download.suggestedFilename()).toBe('CS101-internal-marks.csv')
-  expect(await fs.readFile(await download.path(), 'utf8')).toContain(`"'=Student","English","Exam • Viva","41.67"`)
+  const csv = await fs.readFile(await download.path(), 'utf8')
+  expect(csv).toContain('"Register number"')
+  expect(csv).toContain(`"REG42","'=Student","English","Exam • Viva","41.67"`)
   await click('1 · Marks')
   await click('Manage components for CS101')
   await page.getByLabel('Component name').first().fill('Midterm')
