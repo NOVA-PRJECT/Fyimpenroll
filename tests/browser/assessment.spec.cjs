@@ -7,12 +7,14 @@ test('teacher saves marks, describes selections and downloads the verified sheet
   page.on('pageerror', error => { throw error })
   await page.route('**/api/assessments/paper/delivery', async route => {
     const input = route.request().postDataJSON()
+    if (input.prompt === 'Take one') return route.fulfill({ status: 400, json: {
+      clarification: true, message: 'Should I include Exam or Viva?' } })
     calls.push(input)
     const responses = {
       load: { components: [{ name: 'Exam', type: 'Exam', id: 'a', maximum_marks: 20, revision: 0 }],
         students: [student], marks: [{ student_id: 's1', component_id: 'a', marks_obtained: 17 }] },
       batch: { revisions: Object.fromEntries((input.components ?? []).map(c => [c.id, 1])) },
-      generate: { columns: calls[1]?.components, results: [{ student, components: ['Viva'],
+      generate: { explanation: ['Always include Viva.', 'Leave out Exam.'], columns: calls[1]?.components, results: [{ student, components: ['Viva'],
         scores: [16, 9], selected: [calls[1]?.components[1]?.id], final: 45 }] },
     }
     await route.fulfill({ json: responses[input.action] })
@@ -46,10 +48,16 @@ test('teacher saves marks, describes selections and downloads the verified sheet
   await click('Save marks')
   await click('Final Marksheet')
   await expect(page.getByText('Selection rules')).toHaveCount(0)
+  await page.getByLabel('Instructions for AI').fill('Take one')
+  await click('Generate final marks')
+  await expect(page.getByRole('alert')).toContainText('Should I include Exam or Viva?')
+  await expect(page.getByText('Download Excel')).toHaveCount(0)
   const prompt = 'Take only Viva.'
   await page.getByLabel('Instructions for AI').fill(prompt)
   await click('Generate final marks')
   await expect(page.getByText('45.00')).toBeVisible()
+  await expect(page.getByText('AI needs clarification')).toHaveCount(0)
+  await expect(page.getByLabel('AI interpretation')).toContainText('Leave out Exam.')
   expect(calls.map(call => call.action)).toEqual(['load', 'batch', 'batch', 'generate'])
   const viva = calls[1].components[1].id
   expect(calls[2].marks).toEqual([{ student_id: 's1', component_id: 'a', marks_obtained: 16 },
@@ -69,6 +77,7 @@ test('teacher saves marks, describes selections and downloads the verified sheet
     expect(sheet.getCell('E2').border[side].color.argb).toBe('FF008568')
   }
   await page.getByLabel('Instructions for AI').fill('Take only Exam')
+  await expect(page.getByLabel('AI interpretation')).toHaveCount(0)
   await expect(page.getByText('Download Excel')).toHaveCount(0)
   await page.getByRole('button', { name: 'Marks', exact: true }).click()
   await click('Manage components for CS101')
@@ -76,7 +85,11 @@ test('teacher saves marks, describes selections and downloads the verified sheet
   await click('Delete Viva')
   await click('Remove component')
   await click('Apply changes')
-  await page.getByLabel('Midterm for =Student').fill('')
+  const midterm = page.getByLabel('Midterm for =Student')
+  await expect(midterm).toHaveValue('16')
+  await midterm.click()
+  await midterm.fill('')
+  await expect(page.getByRole('button', { name: 'Save marks' })).toBeEnabled()
   await click('Weekly Timetable')
   await click('Save and leave')
   await expect(page.getByRole('region', { name: 'Internal assessment', exact: true })).toHaveCount(0)

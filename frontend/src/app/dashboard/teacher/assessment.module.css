@@ -244,3 +244,13 @@
   .scroll table:not(.grid) th:last-child { white-space: nowrap; }
   .dialogFooter .row button { flex: 1 1 auto; }
 }
+
+.interpretation {
+  background: var(--soft);
+  border: 1px solid var(--portal-info-border, #bdd4ea);
+  border-radius: 10px;
+  padding: .9rem 1rem;
+}
+.interpretation h4 { color: var(--accent); }
+.interpretation ul { margin: .5rem 0 0; padding-left: 1.25rem; list-style: disc; }
+.interpretation li + li { margin-top: .3rem; }

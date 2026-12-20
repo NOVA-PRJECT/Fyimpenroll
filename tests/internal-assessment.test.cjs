@@ -10,7 +10,7 @@ const components = [10, 20, 10, 10, 5, 10].map((maximum_marks, i) =>
 const marks = [[9, 15, 8, 0, 4, 7], [4, 20, 5, 6.25, 3, 9]].flatMap((values, i) =>
   values.map((marks_obtained, j) => ({ student_id: students[i].id, component_id: uid(j), marks_obtained })))
 const prompt = 'Best two of Test 0, Test 1 and Test 2, mandatory Test 3, and the better of Test 4 or Test 5.'
-const plan = { status: 'ok', excluded: [], groups: [
+const plan = { status: 'ok', question: '', excluded: [], groups: [
   { mode: 'best', ids: ['C1', 'C2', 'C3'], count: 2 },
   { mode: 'mandatory', ids: ['C4'], count: 1 },
   { mode: 'alternative', ids: ['C5', 'C6'], count: 1 },
@@ -42,7 +42,7 @@ function mockAI(t, options = {}) {
 
 test('Gemini interprets the prompt and returns independent, randomly aliased selections without identities or actual marks', async t => {
   const calls = mockAI(t)
-  const selected = await selectComponents(students, components, marks, prompt)
+  const { selections: selected, explanation } = await selectComponents(students, components, marks, prompt)
   const sheet = calculateSheet(selected, components, marks)
   assert.deepEqual(sheet.map(r => r.final), [30, 40.25])
   assert.deepEqual(sheet[0].selected, selected[0].selected)
@@ -52,7 +52,9 @@ test('Gemini interprets the prompt and returns independent, randomly aliased sel
   await selectComponents(students, components, marks, prompt)
   assert.equal(calls.length, 4)
   assert.equal(calls[0].input.prompt, prompt)
-  assert.equal(calls[0].input.components[0].name, 'Test 0')
+  assert.deepEqual(calls[0].input.components[0], { id: 'C1', name: 'Test 0' })
+  assert.deepEqual(explanation, ['Choose the best 2 from Test 0, Test 1, Test 2 for each student.',
+    'Always include Test 3.', 'Choose the best 1 from Test 4, Test 5 for each student.'])
   assert.equal(calls[0].input.rows, undefined)
   assert.deepEqual(Object.keys(calls[1].input), ['groups', 'rows'])
   assert.equal(new Set([1,3].flatMap(i => calls[i].input.rows.map(r => r.alias))).size, 4)
@@ -77,8 +79,14 @@ test('rejects identifiers before sending, incomplete marks before selecting, and
   })
   options.plan = { ...plan, groups: [...plan.groups, plan.groups[0]] }
   await assert.rejects(selectComponents(students, components, marks, prompt), /invalid AI/)
-  options.plan = { status: 'clarify', groups: [], excluded: [] }
+  options.plan = { status: 'clarify', question: '', groups: [], excluded: [] }
   await assert.rejects(selectComponents(students, components, marks, prompt), /Please specify/)
+  options.plan.question = 'Should Lab Test always count?'
+  await assert.rejects(selectComponents(students, components, marks, prompt), e =>
+    e.getResponse().clarification && e.message === options.plan.question)
+  options.plan.question = 'Should C1 count?'
+  await assert.rejects(selectComponents(students, components, marks, prompt), /Please specify/)
+  await assert.rejects(selectComponents(students, [...components, { ...components[0], name: 'TEST 0' }], marks, prompt), /distinct name/)
   assert.ok(calls.every(c => !c.input.rows))
 })
 
@@ -115,13 +123,13 @@ test('generation rechecks authoritative data and audits failure without rules or
 
 test('a valid subset ignores unused unmarked components and verifies each selection batch', async t => {
   const options = {
-    plan: { status: 'ok', groups: [plan.groups[0]], excluded: ['C4', 'C5', 'C6'] },
+    plan: { status: 'ok', question: '', groups: [plan.groups[0]], excluded: ['C4', 'C5', 'C6'] },
     mutate: rows => rows.forEach(row => { row.ids = row.ids.slice(0, 2) }),
   }
   const requests = mockAI(t, options)
   const roster = Array.from({ length: 35 }, (_, i) => ({ id: uid(100 + i), full_name: 'Student ' + i }))
   const scores = roster.flatMap(s => marks.slice(0, 3).map(m => ({ ...m, student_id: s.id })))
-  const result = await selectComponents(roster, components, scores, 'Only the best two of Test 0, Test 1 and Test 2')
+  const { selections: result } = await selectComponents(roster, components, scores, 'Only the best two of Test 0, Test 1 and Test 2')
   assert.equal(requests.length, 3)
   assert.deepEqual(result.map(row => row.student), roster)
   assert.ok(result.every(row => row.selected.join() === [uid(0), uid(2)].join()))

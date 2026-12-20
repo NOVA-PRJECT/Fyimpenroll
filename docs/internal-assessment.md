@@ -16,7 +16,7 @@ Run `npm run build:backend` and then `node --env-file=backend/.env scripts/check
 
 ## Data sent to the provider
 
-1. The interpretation request includes the teacher's instructions, component names, types, maxima and temporary component IDs. It contains no roster. The server checks for known student names, register numbers and common identifier patterns. These checks cannot detect every possible disclosure in free text.
+1. The interpretation request includes the teacher's instructions, component names and temporary component IDs. Types and maximum marks are omitted. It contains no roster. The server checks for known student names, register numbers and common identifier patterns. These checks cannot detect every possible disclosure in free text.
 2. Selection requests contain temporary component groups, fresh random student aliases in shuffled order, and relative performance levels within each group. Levels preserve percentage ordering and ties. Mandatory items carry a constant value. The selection requests omit raw marks, percentages, prompts, names and database IDs.
 3. FYIMP validates the plan, checks each returned selection against saved marks, rechecks the roster and calculates the sheet. The alias mapping, prompt and interpretation stay in request memory on the server. The teacher's draft stays in the open paper in the browser. FYIMP audit logs contain operational metadata only.
 
@@ -28,6 +28,6 @@ Open **Internal Assessments** and select an assigned paper in the sidebar. Teach
 
 Enter scores with up to two decimal places. Clear a cell to remove a mark. **Save marks** commits only the edited marks in one transaction. Switching papers or tabs with unsaved marks prompts you to save, discard or stay. If another teacher saved first, copy your pending edits and reopen the paper before retrying.
 
-Open **Final Marksheet** and describe the components to count in English. For example, “Use the best two exams, the best assignment and the better of seminar or viva. Always include the debate.” Select **Generate final marks**. If Gemini needs clarification, edit the text and retry. Each candidate component must have a saved mark for each student. **Review missing marks** returns to the relevant cells and preserves the prompt.
+Open **Final Marksheet** and describe the components to count in English. For example, “Use the best two exams, the best assignment and the better of seminar or viva. Always include the debate.” Select **Generate final marks**. The dashboard describes the validated groups and exclusions using component names. If AI asks a question, edit the instructions and retry. Each candidate component must have a saved mark for each student. **Review missing marks** returns to the relevant cells and preserves the prompt.
 
 Best scores are compared as percentages. Ties prefer the earlier component in the displayed list. FYIMP divides the sum of selected scores by the sum of selected maxima, scales to 50 and rounds once to two decimals. Check the selected components in the results before downloading the Excel workbook. Green borders identify the scores used for each total out of 50. Changing the prompt or marks clears the previous result.

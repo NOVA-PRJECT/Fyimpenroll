@@ -22,6 +22,7 @@ function Profile({ student }: { student: Student }) {
 type Mark = { student_id: string; component_id: string; marks_obtained: number }
 type Book = { components: Component[]; students: Student[]; marks: Mark[] }
 type Sheet = {
+  explanation: string[]
   columns: { id: string; name: string }[]
   results: { student: Student; components: string[]; selected: string[]; scores: (number | null)[]; final: number }[]
 }
@@ -80,9 +81,11 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
   const [pending, setPending] = useState<(() => void) | null>(null)
   const [changes, setChanges] = useState<Record<string, string>>({})
   const [prompt, setPrompt] = useState('')
-  const [missingIds, setMissingIds] = useState<string[]>([])
+  const [feedback, setFeedback] = useState<{ question?: string; missing?: string[]; explanation?: string[] }>({})
   const [sheet, setSheet] = useState<Sheet>()
   const results = sheet?.results
+  const missingIds = feedback.missing ?? []
+  const explanation = sheet?.explanation ?? feedback.explanation
   const [busy, setBusy] = useState('Loading marks…')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -134,7 +137,13 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
       const data = await response.json().catch(() => null)
       const generating = 'prompt' in payload
       if (!response.ok || !data) {
-        if (generating && Array.isArray(data?.missing)) setMissingIds(data.missing)
+        if (generating && response.status === 400 && data?.clarification && typeof data.message === 'string') {
+          setFeedback({ question: data.message })
+          return
+        }
+        if (generating && Array.isArray(data?.missing)) {
+          setFeedback({ missing: data.missing, explanation: data.explanation })
+        }
         fail(response.status === 413 ? 'This batch is too large. Save fewer edits at a time.'
           : generating && response.status === 502 ? 'AI selection failed validation or was unavailable. No sheet generated. Try again.'
           : generating && response.status === 503 ? 'Assessment service unavailable. Ask the administrator to check AI configuration.'
@@ -217,7 +226,7 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
       })
       setChanges(retained)
       setSheet(undefined)
-      setMissingIds([])
+      setFeedback({})
       resetFilter()
       onSettings(false)
       go(1)
@@ -251,7 +260,7 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
       const committed = components.map(c => ({ ...c, revision: data.revisions[c.id] }))
       setBook({ ...book, components: committed, marks: updated })
       setChanges({})
-      setMissingIds([])
+      setFeedback({})
       setSheet(undefined)
       setNotice('Marks saved.')
       resetFilter()
@@ -357,14 +366,14 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
       {step === 2 && <form className={styles.instructions} onSubmit={event => {
         event.preventDefault()
         if (dirty || !prompt.trim() || !students.length || !components.length) return
-        setMissingIds([])
+        setFeedback({})
         setSheet(undefined)
         submit<Sheet>('AI is selecting components. FYIMP will verify and calculate the marks…',
           { action: 'generate', prompt: prompt.trim() }, setSheet)
       }}>
         <div>
           <h4>How should the final mark be calculated?</h4>
-          <p>Describe which components to include for every student. Best scores use percentages. Ties follow the component order below.</p>
+          <p>Use component names to describe what counts. Component types are ignored. Best scores use percentages. Ties follow the component order below.</p>
         </div>
         {!!components.length && <div className={styles.catalogue} aria-label="Available components">
           {[...components].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0).map(c => <span key={c.id}>{c.name} / {c.maximum_marks}
@@ -374,15 +383,22 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
         <label>Instructions for AI
           <textarea value={prompt} maxLength={1500} rows={4} autoComplete="off" spellCheck={false}
             aria-describedby="prompt-help"
-            placeholder="Take the best two exams, the best assignment and the better of seminar or viva. Always include the debate."
+            placeholder="Always include Test 1 and Lab Test. Take the better of Test 2 and Retest of Test 2."
             onChange={event => {
               setPrompt(event.target.value)
               setSheet(undefined)
-              setMissingIds([])
+              setFeedback({})
               setError('')
             }} />
         </label>
         <p id="prompt-help">Use component names only. Do not enter names of students, register numbers, marks or other private information. Instructions are temporary.</p>
+        {feedback.question && <div role="alert" className={styles.warning}>
+          <strong>AI needs clarification</strong><span>{feedback.question}</span>
+        </div>}
+        {!!explanation?.length && <section className={styles.interpretation} role="status" aria-label="AI interpretation">
+          <h4>How AI interpreted your instructions</h4>
+          <ul>{explanation.map(line => <li key={line}>{line}</li>)}</ul>
+        </section>}
         {dirty ? <div className={styles.warning}>
           Save your changes before generating a sheet.
           <button type="button" onClick={() => go(1)}>Return to marks</button>
