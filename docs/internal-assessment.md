@@ -6,6 +6,8 @@ Existing installations that already ran the original assessment migration only n
 
 The mark book and CSV use the existing `students.cap_application_number` as the register number.
 
+If the earlier batch migration already added `students.register_number`, run only [the cleanup migration](../supabase/migrations/20261220020000_remove_redundant_register_number.sql). It skips an absent column and stops if the column contains data.
+
 Configure these backend variables and restart the API.
 
 - `ASSESSMENT_AI_URL` is the full HTTPS URL of an approved Chat Completions endpoint. It must accept JSON object mode and `store: false`.

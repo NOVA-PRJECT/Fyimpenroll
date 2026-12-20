@@ -98,6 +98,15 @@ test('bootstrap, assigned writes, limits, mixed-roster rollback and revoked deli
   const db = await openFinalDatabase()
   t.after(() => db.close())
   const f = await fixture(db, 74)
+  const cleanup = require('node:fs').readFileSync(require.resolve('../supabase/migrations/20261220020000_remove_redundant_register_number.sql'), 'utf8')
+  await db.exec('alter table public.students add column register_number text')
+  await db.query("update public.students set register_number='keep' where id=$1", [f.students[0]])
+  await assert.rejects(db.exec(cleanup), /contains data/)
+  await db.query('update public.students set register_number=null where id=$1', [f.students[0]])
+  await db.exec(cleanup)
+  await db.exec(cleanup)
+  await assert.rejects(db.query('select register_number from public.students'), /does not exist/)
+  assert.equal((await db.query('select cap_application_number from public.students where id=$1', [f.students[0]])).rows[0].cap_application_number, 'REVIEW74_0')
   const delivery = (await db.query('select id from current_teacher_course_assignments where teacher_id=$1', [f.teacher])).rows[0].id
   const write = async (input, actor = f.teacher) => (await db.query(
     'select public.write_assessment($1,$2,$3,$4::jsonb) result',
