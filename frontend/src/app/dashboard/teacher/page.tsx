@@ -20,6 +20,7 @@ import { useState, useEffect, useEffectEvent, useMemo, useRef, useCallback } fro
 import { useRouter } from 'next/navigation'
 import { LogOut } from 'lucide-react'
 import styles from './teacher-dashboard.module.css'
+import AssessmentPanel from './AssessmentPanel'
 import { useBfcacheGuard } from '@/core/hooks/useBfcacheGuard'
 import UniversityLogo from '@/components/UniversityLogo';
 
@@ -395,6 +396,7 @@ export default function TeacherDashboard() {
       return
     }
     setLoadingRoster(true)
+    setRosterData(null)
     setGlobalError('')
     setTableDeptFilter('all')
     try {
@@ -1206,6 +1208,9 @@ export default function TeacherDashboard() {
                     <p className={styles.statLabel}>Departments</p>
                   </div>
                 </div>
+
+                {selectedCourseId && <AssessmentPanel key={selectedCourseId} course={rosterData.course.id}
+                  delivery={selectedCourseId} code={rosterData.course.course_code} />}
 
                 {Object.keys(rosterData.department_breakdown).length > 0 && (
                   <div className={styles.breakdownCard}>

@@ -1,0 +1,52 @@
+.panel {
+  background: var(--portal-surface, #fff);
+  color: var(--portal-text, #182e47);
+  padding: clamp(14px, 2vw, 24px);
+  border: 1px solid var(--portal-border, #d7e1ec);
+  border-radius: 14px;
+  min-width: 0;
+  font-size: .9rem;
+}
+.panel h3, .panel button, .row, .panel .choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.panel h3 { font-size: 1rem; margin: 0; }
+.row { flex-wrap: wrap; gap: 12px; }
+.panel > .row { justify-content: space-between; }
+.panel fieldset, .panel form { display: grid; gap: 16px; min-width: 0; padding: 0; border: 0; margin: 0; }
+.panel fieldset { margin-top: 18px; }
+.panel form > .row, .group > .row { align-items: end; }
+.panel label { display: grid; gap: 6px; font-weight: 600; min-width: 0; }
+.panel input, .panel select, .panel button {
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--portal-border, #ccd7e5);
+  border-radius: 8px;
+  padding: 9px 12px;
+  background: var(--portal-surface, white);
+  min-width: 0;
+  max-width: 100%;
+}
+.panel input[type=number] { width: 118px; }
+.panel button { font-weight: 600; cursor: pointer; }
+.panel .primary, .panel button[aria-pressed=true] { background: var(--portal-primary, #002147); color: white; }
+.panel button:disabled, .choice:has(:disabled) { opacity: .5; cursor: default; }
+.panel button:enabled:hover { box-shadow: 0 0 0 2px #739bc5; }
+.panel p, .panel small { color: var(--portal-muted, #506175); margin: 0; line-height: 1.55; }
+.panel small { display: block; font-size: .72rem; overflow-wrap: anywhere; }
+.panel [role=alert] { color: #bd2535; margin-top: 12px; }
+.panel [role=status] { margin-top: 12px; }
+.panel [aria-current] { font-weight: 700; }
+.scroll { overflow: auto; max-height: 48vh; }
+.panel table { width: 100%; border-collapse: collapse; text-align: left; font-size: .87rem; }
+.panel th { position: sticky; top: 0; background: var(--portal-canvas, #eef3fa); }
+.panel td, .panel th { padding: 10px; border-bottom: 1px solid var(--portal-border, #dde5ee); }
+.group { display: grid; gap: 12px; padding: 16px; background: var(--portal-canvas, #f3f6fa); border-radius: 10px; }
+.choice { padding: 8px; border: 1px solid transparent; border-radius: 7px; overflow-wrap: anywhere; }
+.choice:has(:checked) { border-color: #5286bb; background: var(--portal-surface, white); }
+@media (max-width: 580px) {
+  .panel form > .row > label { width: 100%; }
+  .panel td:first-child { min-width: 130px; }
+}

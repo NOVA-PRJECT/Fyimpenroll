@@ -1,0 +1,21 @@
+# Teacher internal assessment
+
+## Setup
+
+Apply [the assessment migration](../supabase/migrations/20261220000000_internal_assessment.sql) once on an existing FYIMP database with the current term and review changes. Fresh installations include it in the baseline bootstrap.
+
+Configure these backend variables and restart the API.
+
+- `ASSESSMENT_AI_URL` is the full HTTPS URL of an approved Chat Completions endpoint. It must accept JSON object mode and `store: false`.
+- `ASSESSMENT_AI_MODEL` names the model deployed there.
+- `ASSESSMENT_AI_KEY` supplies the bearer token when required.
+
+Use a provider configured for no retention, including request logs. The API transmits anonymous row aliases, component UUIDs, percentage scores and temporary groups. It excludes student identifiers, names and free-text component labels. Each response must map every alias to an array of selected UUIDs. Missing configuration blocks generation. Component creation and mark entry remain available.
+
+## Teacher workflow
+
+Open **My Assigned Papers & Class Rosters**, select a paper and choose **Open assessments**. Teachers assigned to the same course, campus, year, semester and term version share the mark book. Add each component with a unique name and a positive maximum. Enter scores with up to two decimal places. Save before changing components or leaving the paper. Saved scores can be corrected.
+
+Choose **Selection rules** and make one group per decision. For example, choose the best two exams, add a best-one assignment group, then add a seminar/viva alternative. Use a mandatory group for anything that must always count. Select each component at most once. Click order sets tie priority, shown by the numbers beside checked components. Every candidate in a group needs an entered score for every student. Zero counts as an entered score.
+
+**Generate marks out of 50** checks selections against exact score ratios and rereads the roster and marks. The backend divides the sum of selected scores by the sum of selected maxima, scales to 50 and rounds once to two decimals. Invalid selections or changes during generation stop the sheet. Download the CSV before closing. Only component definitions and entered marks persist in the assessment tables. Audit events in `system_logs` omit scores, rules and selections.

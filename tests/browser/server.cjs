@@ -5,14 +5,15 @@ const webpack = require('webpack')
 const output = path.resolve('scratch/browser-fixture')
 const config = { mode:'development',devtool:false,entry:path.resolve('tests/browser/fixture.tsx'),output:{path:output,filename:'fixture.js'},
   resolve:{extensions:['.tsx','.ts','.js','.cjs'],alias:{'@':path.resolve('frontend/src'),'next/navigation':path.resolve('tests/browser/navigation.ts')}},
-  module:{rules:[{test:/\.tsx?$/,exclude:/node_modules/,use:path.resolve('tests/browser/transpile-loader.cjs')}]}}
+  module:{rules:[{test:/\.module\.css$/,type:'asset/source'},
+    {test:/\.tsx?$/,exclude:/node_modules/,use:path.resolve('tests/browser/transpile-loader.cjs')}]}}
 webpack(config,(error,stats)=>{
   if(error||stats.hasErrors()){console.error(error||stats.toString({all:false,errors:true}));process.exitCode=1;return}
   const held=[],counts={A:0,B:0};let holdA=false,holdRefresh=false,holdSession=false
   const server=http.createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost'),account=/identity=([AB])/.exec(req.headers.cookie||'')?.[1]
     const json=(value,status=200)=>{if(!res.destroyed){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(value))}}
-    if(url.pathname==='/fixture.js'){res.writeHead(200,{'Content-Type':'text/javascript'});res.end(fs.readFileSync(path.join(output,'fixture.js')));return}
+    if(url.pathname==='/fixture.js'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8'});res.end(fs.readFileSync(path.join(output,'fixture.js')));return}
     if(url.pathname==='/test/hold'){holdA=true;json({success:true});return}
     if(url.pathname==='/test/hold-refresh'){holdRefresh=true;json({success:true});return}
     if(url.pathname==='/test/hold-session'){holdSession=true;json({success:true});return}

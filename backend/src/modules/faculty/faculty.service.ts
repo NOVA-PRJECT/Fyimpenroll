@@ -85,6 +85,11 @@ export class FacultyService {
   }
 
   async getClassRoster(courseId: string, user: AuthUser, deliveryId?: string) {
+    const { roster } = await this.getRosterContext(courseId, user, deliveryId)
+    return roster
+  }
+
+  async getRosterContext(courseId: string, user: AuthUser, deliveryId?: string, assessment = false) {
     let deliveryCampusId = user.campus_id;
     let delivery: any;
     if (user.role === 'teacher') {
@@ -163,13 +168,15 @@ export class FacultyService {
       throw new InternalServerErrorException('Failed to fetch registrations');
     }
 
+    const scope = { course_id: courseId, campus_id: deliveryCampusId, academic_year: academicYear,
+      semester: delivery?.semester ?? course.semester, term_version: delivery?.term_version }
     if (!registrations || registrations.length === 0) {
-      return {
+      return { scope, roster: {
         course,
         total_students: 0,
         department_breakdown: {},
         students: [],
-      };
+      } };
     }
 
     const studentIds = registrations.map((r: any) => r.student_id);
@@ -177,9 +184,12 @@ export class FacultyService {
       registrations.map((r: any) => [r.student_id, r.pathway_id ?? null]),
     );
 
-    const students = await fetchByIdChunks<any>(studentIds, ids => this.supabase.admin.from('students')
-      .select('id, full_name, campus_id, departments (name, code)').in('id', ids)
-      .eq('campus_id', deliveryCampusId).order('id'), true);
+    const students = await fetchByIdChunks<any>(studentIds, ids => {
+      const query = this.supabase.admin.from('students')
+        .select('id, full_name, campus_id, departments (name, code)').in('id', ids)
+        .eq('campus_id', deliveryCampusId).order('id')
+      return assessment ? query.eq('current_semester', scope.semester) : query
+    }, true)
 
     const departmentBreakdown: Record<string, number> = {}
     students.forEach((student: any) => {
@@ -202,12 +212,12 @@ export class FacultyService {
       return a.full_name.localeCompare(b.full_name)
     })
 
-    return {
+    return { scope, roster: {
       course,
       total_students: roster.length,
       department_breakdown: departmentBreakdown,
       students: roster,
-    }
+    } }
   }
 
   async getDefaulters(semester: number | undefined, user: AuthUser) {
