@@ -3,7 +3,7 @@ import { randomBytes, randomInt } from 'node:crypto'
 import { z } from 'zod'
 import { mapWithConcurrency } from '../../core/database/pagination.util'
 
-export const points = z.number().min(0).max(999999.99).multipleOf(0.01)
+export const points = z.number().int().min(0).max(999999)
 export type Component = { id: string; name: string; type: string; maximum_marks: number }
 export type Mark = { student_id: string; component_id: string; marks_obtained: number }
 type Student = { id: string; full_name: string; cap_application_number?: string }
@@ -228,7 +228,7 @@ export function calculateSheet(selections: { student: Student; selected: string[
       maximum += hundredths(component.maximum_marks)
       return component.name
     })
-    const final = Number((obtained * 5000n + maximum / 2n) / maximum) / 100
+    const final = Number((obtained * 50n + maximum - 1n) / maximum)
     const scores = components.map(c => values.get(student.id + c.id) ?? null)
     return { student, components: names, selected, scores, final }
   })

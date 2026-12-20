@@ -55,7 +55,7 @@ test('teacher saves marks, describes selections and downloads the verified sheet
   const prompt = 'Take only Viva.'
   await page.getByLabel('Instructions for AI').fill(prompt)
   await click('Generate final marks')
-  await expect(page.getByText('45.00')).toBeVisible()
+  await expect(page.getByText('45', { exact: true })).toBeVisible()
   await expect(page.getByText('AI needs clarification')).toHaveCount(0)
   const interpretation = page.getByLabel('AI interpretation')
   await expect(interpretation.getByRole('heading', { name: 'AI explanation' })).toBeVisible()
@@ -103,6 +103,9 @@ test('teacher saves marks, describes selections and downloads the verified sheet
   expect(calls[5].components).toEqual([calls[4].components[0]])
   expect(calls[5].marks).toEqual([{ student_id: 's1', component_id: 'a', marks_obtained: null }])
   await click('Internal Assessments')
+  await expect(page.getByLabel('Midterm for =Student')).toHaveValue('')
+  expect(calls.filter(c => c.action === 'load')).toHaveLength(1)
+  await click('Reload marks')
   await page.getByLabel('Exam for =Student').fill('10')
   await click('Weekly Timetable')
   await click('Discard and leave')
@@ -151,4 +154,69 @@ test('component retries and saves leave mark drafts independent', async ({ page 
   await expect(page.getByLabel('Midterm for Anita')).toHaveValue('17')
   await expect(page.getByRole('button', { name: 'Save marks' })).toBeDisabled()
   expect(writes.map(write => write.marks)).toEqual([[], []])
+})
+
+test('focus entry, whole numbers, prompt persistence and mark book cache', async ({ page }) => {
+  test.setTimeout(60000)
+  await page.setViewportSize({ width: 360, height: 720 })
+  const loads = []
+  const courses = ['Computing', 'Networks'].map((title, i) => ({
+    title, id: 'paper' + i, delivery_id: 'delivery' + i, course_code: 'CS10' + i, semester: 1, academic_year: '2026-27',
+  }))
+  await page.route('**/api/faculty/courses', route => route.fulfill({ json: { teacherName: 'Teacher', courses } }))
+  await page.route('**/api/attendance/period/teacher-schedule*', route => route.fulfill({ json: {} }))
+  await page.route('**/api/assessments/**', route => {
+    loads.push(route.request().postDataJSON().action)
+    return route.fulfill({ json: {
+      teacherId: 'teacher-1',
+      components: [{ name: 'Exam', type: 'Exam', id: 'a', maximum_marks: 20, revision: 0 }],
+      students: ['Asha','Ben'].map((full_name, i) => ({ id: 's' + i, full_name, department: 'IT', cap_application_number: 'REG' + i })),
+      marks: [{ student_id: 's1', component_id: 'a', marks_obtained: 17 }],
+    } })
+  })
+  const click = name => page.getByRole('button', { name }).click()
+  const open = async () => {
+    await page.goto('/dashboard/teacher')
+    await click('Internal Assessments')
+    await click('Computing')
+    await click('Final Marksheet')
+  }
+  const box = page.getByLabel('Instructions for AI')
+  await open()
+  const tabs = page.getByRole('navigation').getByRole('button')
+  expect(new Set(await tabs.evaluateAll(els => els.map(el => el.offsetTop))).size).toBe(1)
+  await box.fill('Always include Exam.')
+  await page.getByLabel('Switch paper').selectOption('delivery1')
+  await click('Final Marksheet')
+  await expect(box).toHaveValue('')
+  await page.getByLabel('Switch paper').selectOption('delivery0')
+  await click('Final Marksheet')
+  await expect(box).toHaveValue('Always include Exam.')
+  expect(loads).toEqual(['load', 'load'])
+  await open()
+  await expect(box).toHaveValue('Always include Exam.')
+  await page.getByRole('button', { name: 'Marks', exact: true }).click()
+  await click('Manage components for CS100')
+  await page.getByLabel('Maximum').fill('2.5')
+  await expect(page.getByLabel('Maximum')).toHaveValue('20')
+  await click('Close settings')
+  const first = page.getByLabel('Exam for Asha')
+  await first.fill('2.5')
+  await expect(first).toHaveValue('')
+  await first.fill('12')
+  await first.press('Enter')
+  const second = page.getByLabel('Exam for Ben')
+  await expect(second).toBeFocused()
+  expect(await second.evaluate(el => el.value.substring(el.selectionStart, el.selectionEnd))).toBe('17')
+  await click('Focus on Exam')
+  const dialog = page.getByRole('dialog', { name: 'Focus on Exam' })
+  await expect(dialog.getByRole('columnheader')).toHaveCount(2)
+  await expect(dialog.getByLabel('Exam for Asha')).toHaveValue('12')
+  await dialog.getByLabel('Exam for Asha').press('Enter')
+  await expect(dialog.getByLabel('Exam for Ben')).toBeFocused()
+  await page.keyboard.type('19')
+  await click('Done')
+  await expect(second).toHaveValue('19')
+  await expect(page.getByRole('button', { name: 'Reload marks' })).toBeDisabled()
+  expect(loads).toEqual(['load', 'load', 'load'])
 })

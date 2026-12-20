@@ -44,7 +44,7 @@ test('Gemini interprets the prompt and returns independent, randomly aliased sel
   const calls = mockAI(t)
   const { selections: selected, explanation, aiExplanation } = await selectComponents(students, components, marks, prompt)
   const sheet = calculateSheet(selected, components, marks)
-  assert.deepEqual(sheet.map(r => r.final), [30, 40.25])
+  assert.deepEqual(sheet.map(r => r.final), [30, 41])
   assert.deepEqual(sheet[0].selected, selected[0].selected)
   assert.deepEqual(sheet[0].scores, components.map(c =>
     marks.find(m => m.component_id === c.id && m.student_id === sheet[0].student.id)?.marks_obtained ?? null))
@@ -66,6 +66,15 @@ test('Gemini interprets the prompt and returns independent, randomly aliased sel
   }
 })
 
+test('rounds only the final scaled score up to a whole mark', () => {
+  const component = { ...components[0], maximum_marks: 1000 }
+  for (const [obtained, expected] of [[0, 0], [1, 1], [780, 39], [789, 40], [800, 40], [1000, 50]]) {
+    const [row] = calculateSheet([{ student: students[0], selected: [component.id] }], [component],
+      [{ ...marks[0], marks_obtained: obtained }])
+    assert.equal(row.final, expected)
+  }
+})
+
 test('unsafe AI text is suppressed without affecting the verified selection', async t => {
   const options = { plan: { ...plan } }
   mockAI(t, options)
@@ -74,7 +83,7 @@ test('unsafe AI text is suppressed without affecting the verified selection', as
     const { aiExplanation, selections, explanation } = await selectComponents(students, components, marks, prompt)
     assert.equal(aiExplanation, '')
     assert.equal(explanation[1], 'Always include Test 3.')
-    assert.deepEqual(calculateSheet(selections, components, marks).map(r => r.final), [30, 40.25])
+    assert.deepEqual(calculateSheet(selections, components, marks).map(r => r.final), [30, 41])
   }
 })
 
@@ -160,11 +169,14 @@ test('controller signs roster photos only on load and sends one validated batch 
   controller.snapshot = async () => ({ students, components, marks, photoPaths: ['private'] })
   const run = input => controller.run(uid(10), uid(11), teacher, input)
   const book = await run({ action: 'load' })
+  assert.equal(book.teacherId, teacher.userId)
   assert.equal(book.students[0].photoUrl, 'signed')
   assert.equal(book.photoPaths, undefined)
   const input = { action: 'batch', components: [{ ...components[1], revision: 0, deleted: false }],
     marks: [{ ...marks[1], marks_obtained: null }, marks[7]] }
   await run(input)
+  await assert.rejects(run({ ...input, marks: [{ ...marks[1], marks_obtained: 1.2 }] }), /whole numbers/)
+  await assert.rejects(run({ ...input, components: [{ ...input.components[0], maximum_marks: 1.5 }] }), /whole numbers/)
   await assert.rejects(run({ ...input, marks: [marks[1], marks[1]] }), /Check component/)
   assert.equal(writes.length, 1)
   assert.equal(writes[0].name, 'save_assessment_book')

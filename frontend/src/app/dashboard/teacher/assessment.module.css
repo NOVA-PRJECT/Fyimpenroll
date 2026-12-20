@@ -257,3 +257,25 @@
 
 .aiResponse { border-bottom: 1px solid var(--portal-info-border, #bdd4ea); padding-bottom: .85rem; margin-bottom: .85rem; }
 .aiResponse p { color: inherit; margin-top: .4rem; }
+
+.panel .grid th.componentHead { padding-top: 2.25rem; }
+.panel .componentHead button {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  color: var(--accent);
+  background: transparent;
+  border-color: transparent;
+}
+.panel .componentHead button:hover { background: var(--soft); }
+.panel .focusDialog { width: min(480px, 96vw); grid-template-rows: auto auto minmax(0, 1fr); }
+.focusDialog .scroll { max-height: 62dvh; }
+.focusDialog .scroll table:not(.grid) { min-width: 0; }
+.focusDialog :is(th, td):last-child { width: 112px; text-align: center; }
+.focusDialog input { width: 84px; text-align: center; scroll-margin-top: 54px; }
+.focusDialog tr:focus-within { background: var(--soft); }
+.focusDialog input[aria-invalid=true] { outline: 2px solid var(--error); }
+.focusDialog input[data-edited=true] { background: var(--soft); }

@@ -1,7 +1,8 @@
 'use client'
 
 import { type Ref, useEffect, useImperativeHandle, useMemo, useState } from 'react'
-import { AlertCircle, CheckCircle2, Download, LoaderCircle, Plus, RefreshCw, Save, Search, Settings, TableProperties, Users } from 'lucide-react'
+import { currentDataScope, dataClient } from '@/core/data-cache'
+import { Focus, AlertCircle, CheckCircle2, Download, LoaderCircle, Plus, RefreshCw, Save, Search, Settings, TableProperties, Users } from 'lucide-react'
 import { apiErrorMessage } from '@/core/api-error'
 import AccessibleModal from '@/components/AccessibleModal'
 import { getStudentInitials } from '@/core/profile-photo'
@@ -20,7 +21,7 @@ function Profile({ student }: { student: Student }) {
     : getStudentInitials(student.full_name)}</span>
 }
 type Mark = { student_id: string; component_id: string; marks_obtained: number }
-type Book = { components: Component[]; students: Student[]; marks: Mark[] }
+type Book = { teacherId: string; components: Component[]; students: Student[]; marks: Mark[] }
 type Interpretation = { aiExplanation: string; explanation: string[] }
 type Sheet = Interpretation & {
   columns: { id: string; name: string }[]
@@ -60,7 +61,7 @@ async function download(code: string, { columns, results }: Sheet) {
       cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE1F6EF' } }
     })
     const total = row.getCell(columns.length + 4)
-    total.numFmt = '0.00'
+    total.numFmt = '0'
     total.font = { bold: true, color: { argb: 'FF17365D' } }
   })
   const link = document.createElement('a')
@@ -80,6 +81,8 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
   const components = book?.components ?? []
   const [pending, setPending] = useState<(() => void) | null>(null)
   const [changes, setChanges] = useState<Record<string, string>>({})
+  const [focusId, setFocusId] = useState('')
+  const [storageError, setStorageError] = useState(false)
   const [prompt, setPrompt] = useState('')
   const [feedback, setFeedback] = useState<Partial<Interpretation> & { question?: string; missing?: string[] }>({})
   const [sheet, setSheet] = useState<Sheet>()
@@ -95,31 +98,72 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
   const [missingFilter, setMissingFilter] = useState<'all' | 'selected' | null>(null)
   const endpoint = '/api/assessments/' + course + '/' + delivery
 
+  const scope = currentDataScope()
+  const cacheKey = useMemo(() => ['assessment-book', scope, endpoint], [scope, endpoint])
+  const promptKey = (teacher: string) => 'fyimp:rules:assessment:' + teacher + ':' + endpoint
+
+  function commitBook(next: Book) {
+    if (currentDataScope() !== scope) return
+    dataClient.setQueryData(cacheKey, next)
+    setBook(next)
+  }
+
+  function updatePrompt(text: string) {
+    setPrompt(text)
+    setSheet(undefined)
+    setFeedback({})
+    setError('')
+    if (!book?.teacherId) return
+    try {
+      if (text) localStorage.setItem(promptKey(book.teacherId), text)
+      else localStorage.removeItem(promptKey(book.teacherId))
+      setStorageError(false)
+    } catch { setStorageError(true) }
+  }
+
   useEffect(() => {
-    const controller = new AbortController()
+    let active = true
     async function load() {
       try {
-        const response = await fetch(endpoint, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'load' }), signal: controller.signal,
+        const data = await dataClient.fetchQuery<Book>({
+          queryKey: cacheKey, staleTime: Infinity, gcTime: Infinity,
+          meta: { domains: ['people', 'enrollment', 'assignments'] },
+          queryFn: async ({ signal }) => {
+            const response = await fetch(endpoint, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'load' }), signal,
+            })
+            const result = await response.json().catch(() => null)
+            if (!response.ok) throw new Error(apiErrorMessage(result, 'Unable to load marks.', response.status))
+            if (!Array.isArray(result?.components) || !Array.isArray(result.students) || !Array.isArray(result.marks)) {
+              throw new Error('The mark book did not load completely. Try again.')
+            }
+            return result
+          },
         })
-        const data = await response.json().catch(() => null)
-        if (!response.ok) throw new Error(apiErrorMessage(data, 'Unable to load marks.', response.status))
-        if (!Array.isArray(data?.components) || !Array.isArray(data.students) || !Array.isArray(data.marks)) {
-          throw new Error('The mark book did not load completely. Try again.')
-        }
+        if (!active) return
         setBook(data)
+        if (data.teacherId) {
+          try {
+            setPrompt(localStorage.getItem(promptKey(data.teacherId)) ?? '')
+            setStorageError(false)
+          } catch { setStorageError(true) }
+        }
       } catch (err) {
-        if (!controller.signal.aborted) setError(err instanceof Error && !(err instanceof TypeError) ? err.message : 'Could not reach the mark book. Check your connection and try again.')
+        if (active) setError(err instanceof Error && !(err instanceof TypeError) ? err.message : 'Could not reach the mark book. Check your connection and try again.')
       } finally {
-        if (!controller.signal.aborted) setBusy('')
+        if (active) setBusy('')
       }
     }
     void load()
-    return () => controller.abort()
-  }, [endpoint, reload])
+    return () => { active = false }
+  }, [cacheKey, endpoint, reload])
 
   function retryLoad() {
+    dataClient.removeQueries({ queryKey: cacheKey, exact: true })
+    setFeedback({})
+    setSheet(undefined)
+    resetFilter()
     setError('')
     setNotice('')
     setBusy('Loading marks…')
@@ -185,7 +229,7 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
     return changes[key] ?? String(saved.get(key) ?? '')
   }
   function invalid(value: string, maximum: number) {
-    return value !== '' && (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(value) || Number(value) > maximum)
+    return value !== '' && (!/^\d+$/.test(value) || Number(value) > maximum)
   }
   const students = book?.students ?? []
   const search = query.trim().toLowerCase()
@@ -198,6 +242,41 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
   const visible = students.filter(s =>
     (!search || (s.full_name + ' ' + register(s)).toLowerCase().includes(search)) &&
     (!missingFilter || columns.some(c => !saved.has(s.id + '/' + c.id))))
+  const focused = columns.find(c => c.id === focusId)
+  function markCell(student: Student, component: Component, index: number, inDialog = false) {
+    const key = student.id + '/' + component.id
+    const prefix = inDialog ? 'focus-mark-' : 'mark-'
+    const value = valueAt(key)
+    const bad = invalid(value, component.maximum_marks)
+    return <td key={component.id}>
+      <input id={prefix + key} inputMode="numeric" enterKeyHint="next" autoComplete="off"
+        aria-label={component.name + ' for ' + student.full_name}
+        data-edited={key in changes} aria-invalid={bad} aria-describedby={bad ? prefix + 'invalid-' + key : undefined}
+        placeholder="—" value={value}
+        onKeyDown={event => {
+          if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+          event.preventDefault()
+          const next = visible[index + 1]
+          if (!next || bad) return
+          const input = document.getElementById(prefix + next.id + '/' + component.id) as HTMLInputElement | null
+          input?.focus()
+          input?.select()
+        }}
+        onChange={event => {
+          const text = event.target.value
+          if (!/^\d*$/.test(text)) return
+          setSheet(undefined)
+          setChanges(previous => {
+            const next = { ...previous, [key]: text }
+            if (text === String(saved.get(key) ?? '')) delete next[key]
+            return next
+          })
+          setNotice('')
+          setError('')
+        }} />
+      {bad && <small className={styles.invalid} id={prefix + 'invalid-' + key}>Whole numbers from 0 to {component.maximum_marks}</small>}
+    </td>
+  }
   function resetFilter() {
     setQuery('')
     setMissingFilter(null)
@@ -219,7 +298,7 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
       ],
     }, data => {
       const retained = Object.fromEntries(Object.entries(changes).filter(([key]) => kept.has(key.split('/')[1])))
-      setBook({
+      commitBook({
         ...book,
         components: next.map(c => ({ ...c, revision: data.revisions[c.id] })),
         marks: book.marks.filter(m => kept.has(m.component_id)),
@@ -245,7 +324,7 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
         if (invalid(value, c.maximum_marks)) {
           resetFilter()
           requestAnimationFrame(() => document.getElementById('mark-' + key)?.focus())
-          setError('Check ' + c.name + ' for ' + s.full_name + '. Enter 0 to ' + c.maximum_marks + ' with up to two decimal places.')
+          setError('Check ' + c.name + ' for ' + s.full_name + '. Enter 0 to ' + c.maximum_marks + ' using whole numbers.')
           return
         }
         const ids = { student_id: s.id, component_id: c.id }
@@ -258,7 +337,7 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
       action: 'batch', marks, components: book.components.map(c => ({ ...c, deleted: false })),
     }, data => {
       const committed = components.map(c => ({ ...c, revision: data.revisions[c.id] }))
-      setBook({ ...book, components: committed, marks: updated })
+      commitBook({ ...book, components: committed, marks: updated })
       setChanges({})
       setFeedback({})
       setSheet(undefined)
@@ -273,10 +352,27 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
       <div className={styles.title}><small>{code}</small><h3>{title}</h3>
         {book && <p>{students.length} {students.length === 1 ? 'student' : 'students'} · {components.length} {components.length === 1 ? 'component' : 'components'}</p>}
       </div>
+      {book && <button aria-label="Reload marks" title={dirty ? 'Save or discard your mark edits before reloading' : 'Reload marks'}
+        disabled={!!busy || dirty} onClick={retryLoad}><RefreshCw size={16} /></button>}
       <button className={styles.settingsButton} disabled={!book || !!busy} onClick={() => onSettings(true)}><Settings size={16} /> Components</button>
     </div>
     {settings && book && <ComponentSettings code={code} components={components} busy={!!busy}
       onClose={() => onSettings(false)} onApply={applyComponents} />}
+    {focused && <AccessibleModal className={styles.overlay} label={'Focus on ' + focused.name} onClose={() => setFocusId('')}>
+      <div className={styles.dialog + ' ' + styles.focusDialog}>
+        <div className={styles.toolbar}>
+          <h3>{focused.name}</h3>
+          <button type="button" className={styles.primary} onClick={() => setFocusId('')}>Done</button>
+        </div>
+        <p>Press Enter to move down. Use Save marks in the table to save your edits.</p>
+        <div className={styles.scroll}><table>
+          <thead><tr><th>Name</th><th>Mark / {focused.maximum_marks}</th></tr></thead>
+          <tbody>{visible.map((student, index) => <tr key={student.id}>
+            <td>{student.full_name}</td>{markCell(student, focused, index, true)}
+          </tr>)}</tbody>
+        </table></div>
+      </div>
+    </AccessibleModal>}
     {pending && <AccessibleModal className={styles.overlay} label="Unsaved changes" onClose={() => setPending(null)}>
       <div className={styles.dialog}>
         <h3>Unsaved changes in {code}</h3>
@@ -305,7 +401,7 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
           <div className={styles.hint}>
             {dirty ? <><strong>Unsaved changes{editedCount ? ' · ' + editedCount + (editedCount === 1 ? ' mark edited' : ' marks edited') : ''}</strong>
               <small>Save before generating the final marksheet.</small></> :
-              <span>Leave unmarked scores blank. Enter 0 for a zero score.</span>}
+              <span>Enter whole numbers. Leave unmarked scores blank. Press Enter to move down.</span>}
           </div>
           {dirty && <button onClick={() => { setChanges({}); resetFilter(); go(1) }}>Discard edits</button>}
           <button className={styles.primary} disabled={!dirty} onClick={() => save()}><Save size={16} /> Save marks</button>
@@ -338,28 +434,14 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
         </>}
         {!!visible.length && <div className={styles.scroll} tabIndex={0} role="region" aria-label="Student marks"><table className={styles.grid}>
           <thead><tr><th scope="col">Profile</th><th scope="col">Name</th><th scope="col">Register number</th>
-            {columns.map(c => <th scope="col" key={c.id}>{c.name}<small>{c.type} · Max {c.maximum_marks}</small></th>)}
+            {columns.map(c => <th scope="col" key={c.id} className={styles.componentHead}>
+              <button type="button" aria-label={'Focus on ' + c.name} title={'Focus on ' + c.name}
+                onClick={() => setFocusId(c.id)}><Focus size={16} /></button>
+              {c.name}<small>{c.type} · Max {c.maximum_marks}</small></th>)}
           </tr></thead>
-          <tbody>{visible.map(s => <tr key={s.id}>
+          <tbody>{visible.map((s, index) => <tr key={s.id}>
             <td><Profile student={s} /></td><td>{s.full_name}<small className={styles.mobileNumber}>{register(s)}</small></td><td>{register(s)}</td>
-            {columns.map(c => {
-              const key = s.id + '/' + c.id
-              const value = valueAt(key)
-              const bad = invalid(value, c.maximum_marks)
-              return <td key={c.id}><input id={'mark-' + key} inputMode="decimal" aria-label={c.name + ' for ' + s.full_name}
-                data-edited={key in changes} aria-invalid={bad} aria-describedby={bad ? 'invalid-' + key : undefined}
-                placeholder="—" value={value} onChange={e => {
-                  const text = e.target.value
-                  setSheet(undefined)
-                  setChanges(previous => {
-                    const next = { ...previous, [key]: text }
-                    if (text === String(saved.get(key) ?? '')) delete next[key]
-                    return next
-                  })
-                  setNotice('')
-                  setError('')
-                }} />{bad && <small className={styles.invalid} id={'invalid-' + key}>0–{c.maximum_marks}, up to 2 decimals</small>}</td>
-            })}
+            {columns.map(c => markCell(s, c, index))}
           </tr>)}</tbody>
         </table></div>}
       </>}
@@ -373,7 +455,7 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
       }}>
         <div>
           <h4>How should the final mark be calculated?</h4>
-          <p>Use component names to describe what counts. Component types are ignored. Best scores use percentages. Ties follow the component order below.</p>
+          <p>Use component names to describe what counts. Component types are ignored. Final marks round up to the next whole mark. Best scores use percentages. Ties follow the component order below.</p>
         </div>
         {!!components.length && <div className={styles.catalogue} aria-label="Available components">
           {[...components].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0).map(c => <span key={c.id}>{c.name} / {c.maximum_marks}
@@ -384,14 +466,10 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
           <textarea value={prompt} maxLength={1500} rows={4} autoComplete="off" spellCheck={false}
             aria-describedby="prompt-help"
             placeholder="Always include Test 1 and Lab Test. Take the better of Test 2 and Retest of Test 2."
-            onChange={event => {
-              setPrompt(event.target.value)
-              setSheet(undefined)
-              setFeedback({})
-              setError('')
-            }} />
+            onChange={event => updatePrompt(event.target.value)} />
         </label>
-        <p id="prompt-help">Use component names only. Do not enter names of students, register numbers, marks or other private information. Instructions are temporary.</p>
+        <p id="prompt-help">Use component names only. Do not enter names of students, register numbers, marks or other private information. Instructions are saved on this device for this paper. Clear the box to forget them.</p>
+        {storageError && <p role="alert">Browser storage is unavailable. Your instructions may not be restored.</p>}
         {feedback.question && <div role="alert" className={styles.warning}>
           <strong>AI needs clarification</strong><span>{feedback.question}</span>
         </div>}
@@ -437,7 +515,7 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
         <div className={styles.scroll}><table>
           <thead><tr><th>Student</th><th>Selected components</th><th>Mark / 50</th></tr></thead>
           <tbody>{results.map(r => <tr key={r.student.id}><td>{r.student.full_name}<small>{r.student.department} · {register(r.student)}</small></td>
-            <td>{r.components.join(', ')}</td><td><strong className={styles.score}>{r.final.toFixed(2)}</strong></td></tr>)}</tbody>
+            <td>{r.components.join(', ')}</td><td><strong className={styles.score}>{r.final}</strong></td></tr>)}</tbody>
         </table></div>
       </>}
     </fieldset>}

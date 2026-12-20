@@ -85,8 +85,8 @@ export default function ComponentSettings({ code, components, busy, onApply, onC
             onChange={e => edit(c.id, 'name', e.target.value)} /></label>
           <label>Type<input required maxLength={60} value={c.type} list="assessment-types" placeholder="Choose or enter"
             onChange={e => edit(c.id, 'type', e.target.value)} /></label>
-          <label>Maximum<input type="number" required min="0.01" max="999999.99" step="0.01" value={c.maximum_marks}
-            onChange={e => edit(c.id, 'maximum_marks', e.target.value)} /></label>
+          <label>Maximum<input inputMode="numeric" required pattern="[1-9][0-9]{0,5}" title="Enter a positive whole number up to 999999" value={c.maximum_marks}
+            onChange={e => { if (/^\d{0,6}$/.test(e.target.value)) edit(c.id, 'maximum_marks', e.target.value) }} /></label>
         </div>
       </section>)}
       <button type="button" onClick={add}><Plus size={16} /> Add component</button>

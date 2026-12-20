@@ -66,7 +66,7 @@ export class AssessmentController {
     @CurrentUser() user: AuthUser, @Body() body: unknown) {
     if (user.role !== 'teacher') throw new ForbiddenException()
     const parsed = command.safeParse(body)
-    if (!parsed.success) throw new BadRequestException('Check component details, marks and instructions.')
+    if (!parsed.success) throw new BadRequestException('Check component details and instructions. Enter whole numbers for marks and maximums.')
     const input = parsed.data
     const log = (status: 'success' | 'failure', count?: number) => this.audit.log({
       eventType: 'assessment_' + input.action, action: input.action, resourceType: 'assessment',
@@ -93,7 +93,7 @@ export class AssessmentController {
       const before = await this.snapshot(course, delivery, user)
       if (input.action === 'load') {
         const signed = await this.photos.createSignedPhotoUrls(before.photoPaths)
-        return { components: before.components, marks: before.marks,
+        return { teacherId: user.userId, components: before.components, marks: before.marks,
           students: before.students.map(s => ({ ...s, photoUrl: signed.get(s.id) ?? null })) }
       }
       // Match the Final Marksheet list even immediately after adding or renaming a column.

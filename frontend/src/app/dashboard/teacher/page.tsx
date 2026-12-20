@@ -736,32 +736,39 @@ export default function TeacherDashboard() {
       <nav className={styles.tabBar} aria-label="Teacher Navigation">
         <button
           type="button"
+          aria-pressed={activeTab === 'schedule'}
           className={`${styles.tabBtn} ${activeTab === 'schedule' ? styles.tabActive : ''}`}
           onClick={() => leaveAssessment(() => setActiveTab('schedule'))}
         >
-          <span>Today&apos;s Schedule & Attendance</span>
+          <span className={styles.tabFull}>Today&apos;s Schedule & Attendance</span>
+          <span className={styles.tabCompact} aria-hidden="true"><UiTimer size={18} />Today</span>
           <span className={styles.tabCountBadge}>{schedulePeriods.length}</span>
         </button>
         <button
           type="button"
+          aria-pressed={activeTab === 'timetable'}
           className={`${styles.tabBtn} ${activeTab === 'timetable' ? styles.tabActive : ''}`}
           onClick={() => leaveAssessment(() => setActiveTab('timetable'))}
         >
-          <span>Weekly Timetable</span>
+          <span className={styles.tabFull}>Weekly Timetable</span>
+          <span className={styles.tabCompact} aria-hidden="true"><UiCalendarDays size={18} />Timetable</span>
           <span className={styles.tabCountBadge}>{weeklySchedule.length}</span>
         </button>
         <button
           type="button"
+          aria-pressed={activeTab === 'rosters'}
           className={`${styles.tabBtn} ${activeTab === 'rosters' ? styles.tabActive : ''}`}
           onClick={() => leaveAssessment(() => setActiveTab('rosters'))}
         >
-          <span>My Assigned Papers & Class Rosters</span>
+          <span className={styles.tabFull}>My Assigned Papers & Class Rosters</span>
+          <span className={styles.tabCompact} aria-hidden="true"><UiUsers size={18} />Rosters</span>
           <span className={styles.tabCountBadge}>{assignedCourses.length}</span>
         </button>
         <button type="button" aria-pressed={activeTab === 'assessments'}
           className={`${styles.tabBtn} ${activeTab === 'assessments' ? styles.tabActive : ''}`}
           onClick={() => setActiveTab('assessments')}>
-          <span>Internal Assessments</span>
+          <span className={styles.tabFull}>Internal Assessments</span>
+          <span className={styles.tabCompact} aria-hidden="true"><ClipboardList size={18} />Assessments</span>
         </button>
       </nav>
 
