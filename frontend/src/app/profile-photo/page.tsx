@@ -1,4 +1,5 @@
 'use client'
+import ProfilePhotoCropper, { type CropHandle } from '@/components/ProfilePhotoCropper'
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -19,6 +20,7 @@ import styles from './profile-photo.module.css'
 export default function ProfilePhotoOnboardingPage() {
   useBfcacheGuard()
   const router = useRouter()
+  const cropRef = useRef<CropHandle>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   const [checking, setChecking] = useState(true)
@@ -107,7 +109,8 @@ export default function ProfilePhotoOnboardingPage() {
     setError(null)
 
     try {
-      const result = await uploadProfilePhoto(selectedFile, setUploadProgress)
+      if (!cropRef.current) throw new Error('Choose a photo to continue.')
+      const result = await uploadProfilePhoto(await cropRef.current.file(), setUploadProgress)
       if (result.redirectTo) {
         router.replace(result.redirectTo)
         return
@@ -199,16 +202,16 @@ export default function ProfilePhotoOnboardingPage() {
           </div>
 
           <div className={styles.cardBody}>
-            <div className={`${styles.previewRing} ${previewUrl ? styles.previewRingReady : ''}`}>
-              {previewUrl ? (
-                <img src={previewUrl} alt="Selected profile photo preview" className={styles.previewImage} />
-              ) : (
+            {previewUrl ? (
+              <ProfilePhotoCropper key={previewUrl} src={previewUrl} cropRef={cropRef} disabled={uploading} />
+            ) : (
+              <div className={styles.previewRing}>
                 <div className={styles.placeholder}>
                   <UserCircle2 size={56} strokeWidth={1.4} />
                   <span>No photo selected</span>
                 </div>
-              )}
-            </div>
+              </div>
+            )}
 
             {selectedFile && (
               <div className={styles.fileMeta}>

@@ -1,4 +1,5 @@
 'use client'
+import photoStyles from '@/components/profile-photo.module.css'
 
 import { useDataRevision } from '@/core/hooks/useDataRevision'
 import { refreshDatasets } from '@/core/data-cache'
@@ -289,7 +290,7 @@ export default function StudentDashboardClient({
           </button>
           <button type="button" aria-label="Student account" aria-haspopup="dialog" onClick={() => setAccountOpen(true)}>
             {photoState?.eligible && photoState.photoUrl
-              ? <img src={photoState.photoUrl} alt="" className={styles.profilePhotoThumb} />
+              ? <img src={photoState.photoUrl} alt="" className={photoStyles.avatar} />
               : initials}
           </button>
         </div>
@@ -303,7 +304,7 @@ export default function StudentDashboardClient({
               aria-label="Manage profile photo"
             >
               {photoState.photoUrl ? (
-                <img src={photoState.photoUrl} alt={studentInfo.full_name} className={styles.profilePhotoThumb} />
+                <img src={photoState.photoUrl} alt={studentInfo.full_name} className={photoStyles.avatar} />
               ) : (
                 <span className={styles.profilePhotoFallback}>
                   {studentInfo.full_name.charAt(0).toUpperCase()}
@@ -1022,7 +1023,7 @@ export default function StudentDashboardClient({
         )}
 
       </main>
-      {photoState?.eligible && (
+      {photoModalOpen && photoState?.eligible && (
         <ProfilePhotoModal
           isOpen={photoModalOpen}
           initialStatus={photoState}

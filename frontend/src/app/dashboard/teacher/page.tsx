@@ -1,4 +1,5 @@
 'use client'
+import photoStyles from '@/components/profile-photo.module.css'
 
 import { useDataRevision } from '@/core/hooks/useDataRevision'
 import SectionRefreshButton from '@/components/SectionRefreshButton'
@@ -1476,7 +1477,7 @@ export default function TeacherDashboard() {
                             <img
                               src={student.photoUrl}
                               alt={`${student.full_name} profile photo`}
-                              className={styles.studentRowAvatarImg}
+                              className={photoStyles.avatar}
                               onError={() =>
                                 setFailedPhotoIds(prev => {
                                   if (prev.has(student.id)) return prev

@@ -110,18 +110,7 @@
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.previewRingReady {
-  border-style: solid;
-  border-color: var(--portal-primary, #0B192C);
-  box-shadow: 0 8px 24px rgba(11, 25, 44, 0.14);
-}
 
-.previewImage {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
 
 .placeholder {
   display: flex;

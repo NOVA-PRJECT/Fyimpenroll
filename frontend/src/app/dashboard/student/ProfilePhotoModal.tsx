@@ -1,8 +1,10 @@
 'use client'
+import ProfilePhotoCropper, { type CropHandle } from '@/components/ProfilePhotoCropper'
+import photoStyles from '@/components/profile-photo.module.css'
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { AlertCircle, Camera, CheckCircle2, Loader2, RefreshCw, Trash2, UserCircle2, X } from 'lucide-react'
+import { AlertCircle, Crop, Camera, CheckCircle2, Loader2, RefreshCw, Trash2, UserCircle2, X } from 'lucide-react'
 import {
   PROFILE_PHOTO_ACCEPT,
   ProfilePhotoStatus,
@@ -27,10 +29,11 @@ export default function ProfilePhotoModal({
   onUpdated,
 }: ProfilePhotoModalProps) {
   const router = useRouter()
+  const cropRef = useRef<CropHandle>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   const [currentUrl, setCurrentUrl] = useState<string | null>(initialStatus.photoUrl)
-  const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [editingCurrent, setEditingCurrent] = useState<string | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
   const [uploadProgress, setUploadProgress] = useState(0)
@@ -66,6 +69,7 @@ export default function ProfilePhotoModal({
     }
   }, [previewUrl])
 
+  const cropSource = previewUrl || editingCurrent
   if (!isOpen) return null
 
   function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
@@ -80,17 +84,18 @@ export default function ProfilePhotoModal({
     }
     setError(null)
     setConfirmRemove(false)
-    setSelectedFile(file)
+    setEditingCurrent(null)
     setPreviewUrl(URL.createObjectURL(file))
   }
 
   async function handleSave() {
-    if (!selectedFile || uploading || removing) return
+    if (!cropSource || uploading || removing) return
     setUploading(true)
     setUploadProgress(0)
     setError(null)
     try {
-      const result = await uploadProfilePhoto(selectedFile, setUploadProgress)
+      if (!cropRef.current) throw new Error('Choose a photo to continue.')
+      const result = await uploadProfilePhoto(await cropRef.current.file(), setUploadProgress)
       if (result.redirectTo) {
         router.replace(result.redirectTo)
         return
@@ -101,7 +106,7 @@ export default function ProfilePhotoModal({
         return
       }
       setPreviewUrl(null)
-      setSelectedFile(null)
+      setEditingCurrent(null)
       setCurrentUrl(result.status.photoUrl)
       onUpdated(result.status)
       setUploading(false)
@@ -134,7 +139,7 @@ export default function ProfilePhotoModal({
     }
   }
 
-  const displaySrc = previewUrl || currentUrl
+
 
   return (
     <div className={styles.photoModalOverlay} role="dialog" aria-modal="true" aria-labelledby="manage-photo-title">
@@ -156,13 +161,17 @@ export default function ProfilePhotoModal({
         </div>
 
         <div className={styles.photoModalBody}>
-          <div className={styles.photoModalPreviewRing}>
-            {displaySrc ? (
-              <img src={displaySrc} alt="Student profile photo" className={styles.photoModalPreviewImg} />
-            ) : (
-              <UserCircle2 size={64} strokeWidth={1.4} color="#64748b" />
-            )}
-          </div>
+          {cropSource ? (
+            <ProfilePhotoCropper key={cropSource} src={cropSource} cropRef={cropRef} disabled={uploading || removing} />
+          ) : (
+            <div className={styles.photoModalPreviewRing}>
+              {currentUrl ? (
+                <img src={currentUrl} alt="Student profile photo" className={photoStyles.avatar} />
+              ) : (
+                <UserCircle2 size={64} strokeWidth={1.4} color="#64748b" />
+              )}
+            </div>
+          )}
 
           <p className={styles.photoModalHint}>
             JPEG, PNG, or WebP up to 5 MB (recommended under 4.5 MB).
@@ -194,6 +203,12 @@ export default function ProfilePhotoModal({
           />
 
           <div className={styles.photoModalActions}>
+            {currentUrl && !cropSource && !confirmRemove && (
+              <button type="button" className={styles.photoModalPrimaryBtn}
+                onClick={() => { setError(null); setEditingCurrent(currentUrl) }}>
+                <Crop size={16} /> Crop current photo
+              </button>
+            )}
             <button
               type="button"
               className={styles.photoModalSecondaryBtn}
@@ -201,10 +216,10 @@ export default function ProfilePhotoModal({
               disabled={uploading || removing}
             >
               <RefreshCw size={15} />
-              {selectedFile ? 'Choose Different Photo' : 'Replace Photo'}
+              {cropSource ? 'Choose Different Photo' : 'Replace Photo'}
             </button>
 
-            {selectedFile && (
+            {cropSource && (
               <button
                 type="button"
                 className={styles.photoModalPrimaryBtn}
@@ -219,13 +234,18 @@ export default function ProfilePhotoModal({
                 ) : (
                   <>
                     <CheckCircle2 size={15} />
-                    Save New Photo
+                    Save crop
                   </>
                 )}
               </button>
             )}
 
-            {!confirmRemove ? (
+            {cropSource ? (
+              <button type="button" className={styles.photoModalSecondaryBtn} disabled={uploading}
+                onClick={() => { setEditingCurrent(null); setPreviewUrl(null); setError(null) }}>
+                Cancel edit
+              </button>
+            ) : !confirmRemove ? (
               <button
                 type="button"
                 className={styles.photoModalDangerBtn}

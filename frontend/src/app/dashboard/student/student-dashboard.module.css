@@ -2867,7 +2867,6 @@
   .app .daySelectBtn[data-mobile-active=true] { color: white; background: #07579b; }
   .app .timetableRefreshBtn { min-height: 44px; }
   .app .cardDeptName { white-space: normal; }
-  .photoModalCard { max-height: 90dvh; overflow-y: auto; }
   .photoModalHint, .photoModalProgressText { color: var(--portal-muted, #52647c); }
   .topBarDivider, .studentIdentity { display: none; }
   /* ── 5. COURSES TAB ADAPTATIONS ── */
@@ -3031,6 +3030,7 @@
 
 /* ── Eligible Student Profile Photo Controls ── */
 .profilePhotoBtn {
+  position: relative;
   width: 36px;
   height: 36px;
   border-radius: 50%;
@@ -3051,12 +3051,7 @@
   transform: scale(1.04);
 }
 
-.profilePhotoThumb {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
+
 
 .profilePhotoFallback {
   color: #ffffff;
@@ -3083,10 +3078,14 @@
   border-radius: 1rem;
   border: 1px solid var(--portal-strong-border, #e2e8f0);
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
-  overflow: hidden;
+  max-height: 92dvh;
+  overflow-y: auto;
 }
 
 .photoModalHeader {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3133,6 +3132,7 @@
 }
 
 .photoModalPreviewRing {
+  position: relative;
   width: 10rem;
   height: 10rem;
   border-radius: 50%;
@@ -3144,12 +3144,7 @@
   justify-content: center;
 }
 
-.photoModalPreviewImg {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
+
 
 .photoModalHint {
   margin: 0;

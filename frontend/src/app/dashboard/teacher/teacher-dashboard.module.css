@@ -2135,6 +2135,7 @@
 }
 
 .studentRowAvatar {
+  position: relative;
   width: 2.25rem;
   height: 2.25rem;
   border-radius: 50%;
@@ -2147,12 +2148,7 @@
   background: var(--portal-info-bg,#f1f5f9);
 }
 
-.studentRowAvatarImg {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
+
 
 .studentRowAvatarFallback {
   font-size: 0.72rem;

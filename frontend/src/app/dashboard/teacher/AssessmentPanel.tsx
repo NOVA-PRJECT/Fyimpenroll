@@ -1,4 +1,5 @@
 'use client'
+import photoStyles from '@/components/profile-photo.module.css'
 
 import { type Ref, useEffect, useImperativeHandle, useMemo, useState } from 'react'
 import { currentDataScope, dataClient } from '@/core/data-cache'
@@ -17,7 +18,7 @@ function register(student: Student) {
 function Profile({ student }: { student: Student }) {
   const [failed, setFailed] = useState(false)
   return <span className={styles.avatar}>{student.photoUrl && !failed
-    ? <img src={student.photoUrl} alt="" loading="lazy" onError={() => setFailed(true)} />
+    ? <img className={photoStyles.avatar} src={student.photoUrl} alt="" loading="lazy" onError={() => setFailed(true)} />
     : getStudentInitials(student.full_name)}</span>
 }
 type Mark = { student_id: string; component_id: string; marks_obtained: number }
