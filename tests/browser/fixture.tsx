@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import DataProvider from '../../frontend/src/components/DataProvider'
-import AssessmentPanel from '../../frontend/src/app/dashboard/teacher/AssessmentPanel'
+import TeacherDashboard from '../../frontend/src/app/dashboard/teacher/page'
 import { useDataRevision } from '../../frontend/src/core/hooks/useDataRevision'
 import { coordinateRefresh } from '../../frontend/src/core/security/refresh-coordinator'
 import { usePathname, navigate } from './navigation'
@@ -19,7 +19,7 @@ function PrivateView() {
 }
 function Fixture() {
   const pathname = usePathname()
-  if (pathname === '/assessment') return <AssessmentPanel course="paper" delivery="delivery" code="CS101" />
+  if (pathname === '/dashboard/teacher') return <TeacherDashboard />
   return <DataProvider>{pathname === '/login' ? <p>Sign in</p> : <PrivateView />}</DataProvider>
 }
 createRoot(document.getElementById('root')!).render(<Fixture />)

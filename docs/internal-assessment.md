@@ -14,7 +14,7 @@ Use a provider configured for no retention, including request logs. The API tran
 
 ## Teacher workflow
 
-Open **My Assigned Papers & Class Rosters**, select a paper and choose **Open assessments**. Teachers assigned to the same course, campus, year, semester and term version share the mark book. Add each component with a unique name and a positive maximum. Enter scores with up to two decimal places. Save before changing components or leaving the paper. Saved scores can be corrected.
+Open **Internal Assessments** on the teacher dashboard and select an assigned paper. Teachers assigned to the same course, campus, year, semester and term version share the mark book. Add each component with a unique name and a positive maximum. Enter scores with up to two decimal places. Save before changing components or returning to the paper list. Saved scores can be corrected.
 
 Choose **Selection rules** and make one group per decision. For example, choose the best two exams, add a best-one assignment group, then add a seminar/viva alternative. Use a mandatory group for anything that must always count. Select each component at most once. Click order sets tie priority, shown by the numbers beside checked components. Every candidate in a group needs an entered score for every student. Zero counts as an entered score.
 

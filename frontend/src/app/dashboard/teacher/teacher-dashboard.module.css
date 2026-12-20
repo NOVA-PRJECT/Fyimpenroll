@@ -1531,6 +1531,48 @@
   display: none;
 }
 
+.assessmentHeading {
+  margin: 0;
+  font-size: 1.1rem;
+  color: var(--portal-brand-text, #002147);
+}
+
+.assessmentPapers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.assessmentPapers button {
+  display: grid;
+  gap: .6rem;
+  text-align: left;
+  padding: 1rem;
+  border: 1px solid var(--portal-border, #dde1e7);
+  border-radius: .65rem;
+  background: var(--portal-info-bg, #f8fafc);
+  color: var(--portal-brand-text, #002147);
+  font: inherit;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.assessmentPapers button:hover {
+  border-color: var(--portal-brand-text, #002147);
+}
+
+.assessmentPapers span { font-size: .82rem; }
+.assessmentPapers span:last-child { font-weight: 600; }
+
+@media (max-width: 1100px) {
+  .tabBar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tabBar .tabBtn { white-space: normal; padding: .6rem .4rem; }
+}
+
 .tabBtn {
   flex: 1;
   display: flex;

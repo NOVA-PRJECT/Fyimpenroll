@@ -4,8 +4,9 @@ const fs = require('node:fs')
 const webpack = require('webpack')
 const output = path.resolve('scratch/browser-fixture')
 const config = { mode:'development',devtool:false,entry:path.resolve('tests/browser/fixture.tsx'),output:{path:output,filename:'fixture.js'},
-  resolve:{extensions:['.tsx','.ts','.js','.cjs'],alias:{'@':path.resolve('frontend/src'),'next/navigation':path.resolve('tests/browser/navigation.ts')}},
-  module:{rules:[{test:/\.module\.css$/,type:'asset/source'},
+  resolve:{extensions:['.tsx','.ts','.js','.cjs'],alias:{'@':path.resolve('frontend/src'),
+    'next/image':path.resolve('tests/browser/image.tsx'),'next/navigation':path.resolve('tests/browser/navigation.ts')}},
+  module:{rules:[{test:/\.module\.css$/,type:'asset/source'}, {test:/\.png$/,type:'asset/inline'},
     {test:/\.tsx?$/,exclude:/node_modules/,use:path.resolve('tests/browser/transpile-loader.cjs')}]}}
 webpack(config,(error,stats)=>{
   if(error||stats.hasErrors()){console.error(error||stats.toString({all:false,errors:true}));process.exitCode=1;return}

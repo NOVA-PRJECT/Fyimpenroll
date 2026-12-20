@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ClipboardList, Download, Plus } from 'lucide-react'
 import { apiErrorMessage } from '@/core/api-error'
 import styles from './assessment.module.css'
@@ -29,23 +29,48 @@ function download(code: string, results: Result[]) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
 
-export default function AssessmentPanel({ course, delivery, code }: { course: string; delivery: string; code: string }) {
+export default function AssessmentPanel({ course, delivery, code, title, onClose }: {
+  course: string; delivery: string; code: string; title: string; onClose: () => void
+}) {
   const [book, setBook] = useState<Book>()
   const [current, setCurrent] = useState('')
   const [changes, setChanges] = useState<Record<string, string>>({})
   const [groups, setGroups] = useState<Group[]>([emptyGroup()])
   const [results, setResults] = useState<Result[]>()
-  const [busy, setBusy] = useState('')
+  const [busy, setBusy] = useState('Loading marks…')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [step, setStep] = useState(1)
+  const endpoint = '/api/assessments/' + course + '/' + delivery
+
+  useEffect(() => {
+    const controller = new AbortController()
+    async function load() {
+      try {
+        const response = await fetch(endpoint, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'load' }), signal: controller.signal,
+        })
+        const data = await response.json()
+        if (!response.ok) throw new Error(apiErrorMessage(data, 'Unable to load marks.', response.status))
+        setBook(data)
+        setCurrent(data.components[0]?.id ?? '')
+      } catch (err) {
+        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : 'Unable to load marks.')
+      } finally {
+        if (!controller.signal.aborted) setBusy('')
+      }
+    }
+    void load()
+    return () => controller.abort()
+  }, [endpoint])
 
   async function submit<T>(label: string, payload: object, done: (data: T) => void) {
     setBusy(label)
     setError('')
     setNotice('')
     try {
-      const response = await fetch('/api/assessments/' + course + '/' + delivery, {
+      const response = await fetch(endpoint, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
       })
       const data = await response.json()
@@ -75,16 +100,8 @@ export default function AssessmentPanel({ course, delivery, code }: { course: st
 
   return <section className={styles.panel} aria-label="Internal assessment">
     <div className={styles.row}>
-      <h3><ClipboardList size={19} /> Internal assessment</h3>
-      {book ? <button type="button" disabled={!!busy || dirty} onClick={() => {
-        setBook(undefined)
-        setGroups([emptyGroup()])
-        go(1)
-      }}>Close</button> : <button className={styles.primary} disabled={!!busy} onClick={() =>
-        submit<Book>('Loading marks…', { action: 'load' }, data => {
-          setBook(data)
-          setCurrent(data.components[0]?.id ?? '')
-        })}>Open assessments</button>}
+      <h3><ClipboardList size={19} /> {code} · {title}</h3>
+      <button type="button" disabled={(!!book && !!busy) || dirty} onClick={onClose}>Back to papers</button>
     </div>
     {book && <fieldset disabled={!!busy}>
       <div className={styles.row}>

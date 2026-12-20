@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from 'react'
+const router = { push: navigate, replace: navigate, refresh: () => location.reload() }
+export function useRouter() { return router }
 export function usePathname() {
   return useSyncExternalStore(callback => {
     window.addEventListener('popstate', callback)

@@ -4,6 +4,7 @@ const fs = require('node:fs/promises')
 test('teacher creates a component, saves marks, configures groups and downloads the verified sheet', async ({ page }) => {
   const student = { id: 's1', full_name: '=Student', department: 'English' }
   const calls = []
+  page.on('pageerror', error => { throw error })
   await page.route('**/api/assessments/paper/delivery', async route => {
     const input = route.request().postDataJSON()
     calls.push(input)
@@ -16,8 +17,14 @@ test('teacher creates a component, saves marks, configures groups and downloads 
     }
     await route.fulfill({ json: responses[input.action] })
   })
-  await page.goto('/assessment')
+  await page.route('**/api/faculty/courses', route => route.fulfill({ json: {
+    teacherName: 'Teacher', courses: [{ id: 'paper', delivery_id: 'delivery', course_code: 'CS101',
+      title: 'Computing', semester: 1, academic_year: '2026-27' }],
+  } }))
+  await page.route('**/api/attendance/period/teacher-schedule*', route => route.fulfill({ json: {} }))
+  await page.goto('/dashboard/teacher')
   const click = name => page.getByRole('button', { name }).click()
+  await click('Internal Assessments')
   await click('Open assessments')
   await page.getByLabel('Component name').fill('Viva')
   await page.getByLabel('Type', { exact: true }).fill('Viva')
@@ -25,6 +32,9 @@ test('teacher creates a component, saves marks, configures groups and downloads 
   await click('Add component')
   await expect(page.getByLabel('Enter marks for')).toHaveValue('b')
   await page.getByLabel('Mark for =Student').fill('8')
+  await click('Weekly Timetable')
+  await click('Internal Assessments')
+  await expect(page.getByLabel('Mark for =Student')).toHaveValue('8')
   await click('Save marks')
   await click('Choose selection rules')
   await page.getByLabel(/What counts/).selectOption('mandatory')
