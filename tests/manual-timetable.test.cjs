@@ -121,12 +121,25 @@ test('identity, unavailable slots, duplicate entries and teacher injection canno
   const body = { academicYear: '2026-27', semester: 1, revision: 'a'.repeat(32), entries: [{ ...entry(uid(1)), teacherId: uid(2) }], mode: 'allow_overrides', reason: 'test' }
   assert.equal(ManualTimetableSchema.safeParse(body).success, false)
 })
-test('fallback is unavailable before a generation attempt or after successful complete generation', async () => {
+test('manual editor opens for completed generation drafts and published schedules, while blocking cohorts without generation', async () => {
   const ids = await fixture()
+  await db.query(`INSERT INTO public.timetable_entries(campus_id,academic_year,semester,course_id,department_id,time_slot_id,session_type,is_lab_block,teacher_id,status)
+    SELECT $1,'2026-27',1,$2,$3,id,'theory',false,$4,'draft' FROM public.time_slots WHERE day_of_week=1 AND period_number=1`,
+    [ids.campus, ids.courseA, ids.dept, ids.teacher])
   await db.query("UPDATE public.system_logs SET status='completed' WHERE id=$1", [ids.job])
-  await assert.rejects(context(ids), /failed or incomplete/)
+  const completedContext = await context(ids)
+  assert.equal(completedContext.published, false)
+  assert.equal(completedContext.entries.length, 1)
+
+  await db.query("UPDATE public.timetable_entries SET status='published', published_at=now() WHERE campus_id=$1", [ids.campus])
   await db.query('DELETE FROM public.system_logs WHERE id=$1', [ids.job])
-  await assert.rejects(context(ids), /Run timetable generation/)
+  const publishedContext = await context(ids)
+  assert.equal(publishedContext.published, true)
+  assert.equal(publishedContext.entries.length, 1)
+
+  const ungenerated = await fixture()
+  await db.query('DELETE FROM public.system_logs WHERE id=$1', [ungenerated.job])
+  await assert.rejects(context(ungenerated), /Run timetable generation/)
 })
 test('incomplete strict drafts can be saved and resumed without publishing timetable entries', async () => {
   const ids = await fixture(), value = draft(ids, [ids.entries[0]])

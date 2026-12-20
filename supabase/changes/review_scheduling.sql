@@ -139,25 +139,23 @@ BEGIN
   IF version IS NULL OR p_expected_term IS DISTINCT FROM version OR p_academic_year IS DISTINCT FROM year THEN
     RAISE EXCEPTION 'Campus term changed; reload the portal' USING ERRCODE='P4090'; END IF;
   IF p_semester IS NULL OR p_semester NOT BETWEEN 1 AND 10 THEN RAISE EXCEPTION 'Invalid semester'; END IF;
-  SELECT * INTO job FROM public.current_system_logs WHERE log_type='timetable_job' AND campus_id=p_campus_id
-    AND academic_year=p_academic_year AND semester=p_semester ORDER BY created_at DESC,id DESC LIMIT 1;
-  IF job.id IS NULL THEN RAISE EXCEPTION 'Run timetable generation before using the manual fallback'; END IF;
-  IF job.status IN ('queued','running') OR EXISTS(SELECT 1 FROM public.current_system_logs WHERE campus_id=p_campus_id
-    AND academic_year=p_academic_year AND semester=p_semester AND log_type IN ('allocation_run','timetable_job') AND status IN ('queued','running')) THEN
-    RAISE EXCEPTION 'Wait for active allocation and timetable jobs to finish' USING ERRCODE='P4090'; END IF;
-  IF job.status<>'failed' AND NOT(job.metadata ? 'reviewDraft') AND NOT(job.metadata ? 'manualDraft') THEN
-    RAISE EXCEPTION 'Manual fallback is available after failed or incomplete generation'; END IF;
   SELECT EXISTS(SELECT 1 FROM public.current_timetable_entries e LEFT JOIN public.departments d ON d.id=e.department_id
     WHERE coalesce(e.campus_id,d.campus_id)=p_campus_id AND e.academic_year=p_academic_year AND e.semester=p_semester
     AND e.status='published') INTO published;
+  SELECT * INTO job FROM public.current_system_logs WHERE log_type='timetable_job' AND campus_id=p_campus_id
+    AND academic_year=p_academic_year AND semester=p_semester ORDER BY created_at DESC,id DESC LIMIT 1;
+  IF NOT published AND job.id IS NULL THEN RAISE EXCEPTION 'Run timetable generation before using the manual fallback'; END IF;
+  IF (job.id IS NOT NULL AND job.status IN ('queued','running')) OR EXISTS(SELECT 1 FROM public.current_system_logs WHERE campus_id=p_campus_id
+    AND academic_year=p_academic_year AND semester=p_semester AND log_type IN ('allocation_run','timetable_job') AND status IN ('queued','running')) THEN
+    RAISE EXCEPTION 'Wait for active allocation and timetable jobs to finish' USING ERRCODE='P4090'; END IF;
   IF NOT published AND (deadline IS NULL OR deadline>clock_timestamp()) THEN
     RAISE EXCEPTION 'Close student registrations before manual scheduling'; END IF;
   SELECT coalesce(jsonb_agg(to_jsonb(e)||jsonb_build_object('time_slots',to_jsonb(t)) ORDER BY e.id),'[]'::jsonb)
     INTO entries FROM public.current_timetable_entries e JOIN public.time_slots t ON t.id=e.time_slot_id
     WHERE e.campus_id=p_campus_id AND e.academic_year=p_academic_year AND e.semester=p_semester;
-  SELECT md5(jsonb_build_object('job',to_jsonb(job),'dependencies',
+  SELECT md5(jsonb_build_object('job',coalesce(to_jsonb(job),'{}'::jsonb),'dependencies',
     public.manual_dependency_vector(p_campus_id,p_academic_year,p_semester,p_expected_term))::text) INTO revision;
-  RETURN jsonb_build_object('job',to_jsonb(job),'entries',entries,'published',published,'revision',revision);
+  RETURN jsonb_build_object('job',coalesce(to_jsonb(job),'{}'::jsonb),'entries',entries,'published',published,'revision',revision);
 END $$;
 
 

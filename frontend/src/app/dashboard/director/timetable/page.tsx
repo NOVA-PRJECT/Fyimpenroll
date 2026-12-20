@@ -20,6 +20,7 @@ const BrowserRulesEditor = dynamic(() => import('./BrowserRulesEditor'));
 const ManualTimetableEditor = dynamic(() => import('./ManualTimetableEditor'));
 import { downloadBlob } from '@/core/utils/downloadFile';
 import { entriesForDepartment } from '@/core/utils/campusTimetable';
+import { manualEditorBannerState } from '@/core/utils/manualTimetable';
 import styles from './timetable.module.css';
 
 interface TimetableEntry {
@@ -692,6 +693,19 @@ export default function CampusDirectorTimetablePage() {
   const impactedDeptIds = new Set(departments.filter(d => entriesForDepartment(allConflicts, d.id).length).map(d => d.id));
   const unassignedCourses = new Set(allEntries.filter(entry => !entry.teacherId).map(entry => entry.courseId)).size;
   const affectedCourseCount = new Set(allConflicts.map(conflict => conflict.courseId)).size;
+  const manualBanner = manualEditorBannerState({
+    schedulingStatus: publication?.schedulingStatus,
+    published: publication?.published,
+    finalized: publication?.finalized,
+    reviewDraft,
+    manualDraft,
+    jobStatus,
+    entryCount: allEntries.length,
+    settingsReady,
+    loading,
+    hasError: !!error,
+    registrationClosed,
+  });
 
   return (
     <div className={styles.pageWrapper}>
@@ -714,7 +728,7 @@ export default function CampusDirectorTimetablePage() {
         </NavigationLink>
       </div>
 
-      <div className={styles.mainContent}>
+      <div className={`${styles.mainContent} ${showManualEditor ? styles.mainContentWide : ''}`}>
         {publication?.schedulingStatus === 'not_required' && <div role="status" className={styles.bannerSuccess}>
           <strong>No classroom timetable required</strong><p>This allocated cohort contains only zero-contact research or project components. Scheduling is finalized.</p>
         </div>}
@@ -878,12 +892,28 @@ export default function CampusDirectorTimetablePage() {
         </div>
 
         {/* Feedback Banners */}
-        {(reviewDraft || manualDraft || jobStatus === 'failed') && <div className={styles.bannerWarning}>
-          <strong>{manualDraft ? 'Continue the manual timetable' : 'Manual scheduling is available'}</strong>
-          <p>Place sessions by department, follow scheduling rules or record explicit overrides. Teacher assignments remain with the HOD.</p>
-          <button type="button" className={styles.rulesTriggerBtn} disabled={!settingsReady || loading || !!error || (!(publication?.published || publication?.finalized) && !registrationClosed) || jobStatus === 'running' || jobStatus === 'queued'}
-            onClick={() => { setShowGenerationOverlay(false); setShowManualEditor(true); }}>
-            {publication?.published ? 'Review manual timetable' : 'Open manual editor'}
+        {manualBanner.visible && <div className={styles.bannerWarning}>
+          <strong>
+            {manualBanner.readOnly
+              ? 'Manual timetable review'
+              : manualDraft
+                ? 'Continue the manual timetable'
+                : 'Manual scheduling is available'}
+          </strong>
+          <p>
+            {manualBanner.readOnly
+              ? 'Open the manual timetable view to review published placements by department (editing is locked).'
+              : manualBanner.blockedByRegistration && settingsReady
+                ? 'Close student registrations before opening the manual editor. Teacher assignments remain with the HOD.'
+                : 'Review or adjust sessions by department, follow scheduling rules, or record explicit overrides. Teacher assignments remain with the HOD.'}
+          </p>
+          <button
+            type="button"
+            className={styles.rulesTriggerBtn}
+            disabled={manualBanner.disabled}
+            onClick={() => { setShowGenerationOverlay(false); setShowManualEditor(true); }}
+          >
+            {manualBanner.readOnly ? 'Review manual timetable' : 'Open manual editor'}
           </button>
         </div>}
         {showManualEditor && <ManualTimetableEditor key={`${academicYear}:${semester}`} academicYear={academicYear} semester={semester}

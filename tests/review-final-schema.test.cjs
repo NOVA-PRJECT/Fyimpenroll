@@ -233,3 +233,34 @@ test('deleting auth.users cascades profile tables while preserving historical sc
   assert.equal((await db.query('SELECT count(*)::int n FROM public.student_registrations WHERE student_id=$1',[f2.students[0]])).rows[0].n,0)
   assert.equal((await db.query('SELECT count(*)::int n FROM public.period_attendance WHERE student_id=$1',[f2.students[0]])).rows[0].n,0)
 })
+test('clean completed solver drafts can open, save and publish via the manual editor and stay reviewable after normal publication',async()=>{
+  const f=await fixture(db,18)
+  const ctx=async()=>(await db.query("SELECT public.timetable_manual_context($1,'2026-27',1,$2,0) value",[f.campus,f.director])).rows[0].value
+  await assert.rejects(ctx(),/Run timetable generation/)
+
+  await db.query("INSERT INTO public.system_logs(id,log_type,campus_id,academic_year,semester,status,user_id,metadata) VALUES($1,'timetable_job',$2,'2026-27',1,'completed',$3,'{}')",
+    [f.job,f.campus,f.director])
+  await db.query(`INSERT INTO public.timetable_entries(id,campus_id,academic_year,semester,course_id,department_id,time_slot_id,teacher_id,status,session_type,is_lab_block)
+    SELECT $1,$2,'2026-27',1,$3,$4,id,$5,'draft','theory',false FROM public.time_slots WHERE day_of_week=1 AND period_number=1`,
+    [f.entry,f.campus,f.course,f.dept,f.teacher])
+
+  const initial=await ctx()
+  assert.equal(initial.published,false)
+  assert.equal(initial.entries.length,1)
+
+  const editedDraft={mode:'follow_rules',reason:'',rules:[],entries:[{courseId:f.course,day:2,period:2,sessionType:'theory',isLabBlock:false}],report:{blockingViolations:[],violations:[],remaining:[],unscheduledPeriods:0}}
+  const saved=(await db.query("SELECT public.commit_manual_timetable($1,'2026-27',1,$2,0,$3,$4::jsonb,false) value",
+    [f.campus,f.director,initial.revision,JSON.stringify(editedDraft)])).rows[0].value
+  assert.equal(saved.success,true)
+  const published=(await db.query("SELECT public.commit_manual_timetable($1,'2026-27',1,$2,0,$3,$4::jsonb,true) value",
+    [f.campus,f.director,saved.revision,JSON.stringify(editedDraft)])).rows[0].value
+  assert.equal(published.publishedCount,1)
+
+  const f2=await fixture(db,19)
+  await f2.publish()
+  await db.query("INSERT INTO public.system_logs(id,log_type,campus_id,academic_year,semester,status,user_id,metadata) VALUES($1,'timetable_job',$2,'2026-27',1,'completed',$3,'{}')",
+    [f2.job,f2.campus,f2.director])
+  const publishedNormal=(await db.query("SELECT public.timetable_manual_context($1,'2026-27',1,$2,0) value",[f2.campus,f2.director])).rows[0].value
+  assert.equal(publishedNormal.published,true)
+  assert.equal(publishedNormal.entries.length,1)
+})

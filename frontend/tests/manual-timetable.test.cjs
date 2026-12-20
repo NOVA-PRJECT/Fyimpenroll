@@ -1,6 +1,6 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { defaultSessionType, linkedCourseIds, sessionPeriods, editManualSession } = require('../src/core/utils/manualTimetable.ts')
+const { defaultSessionType, linkedCourseIds, sessionPeriods, editManualSession, manualEditorBannerState } = require('../src/core/utils/manualTimetable.ts')
 const entry = (courseId, period, sessionType = 'theory', day = 1) => ({ courseId, day, period, sessionType, isLabBlock: sessionType === 'practical' })
 
 test('parallel changes include transitively linked courses across baskets', () => {
@@ -30,4 +30,21 @@ test('theory blocks stop at lunch and separate practical pairs remain independen
   const overridden = [1, 4, 5].map(period => entry('a', period, 'practical'))
   assert.deepEqual(sessionPeriods(overridden, overridden[2]), [4, 5])
   assert.deepEqual(sessionPeriods(overridden, overridden[0]), [1])
+})
+test('manual editor banner shows after any generation or publication, disables while open/running, and hides before generation', () => {
+  const base = { reviewDraft: false, manualDraft: false, jobStatus: 'idle', entryCount: 0, settingsReady: true, loading: false, hasError: false, registrationClosed: true }
+  assert.equal(manualEditorBannerState(base).visible, false)
+  assert.equal(manualEditorBannerState({ ...base, jobStatus: 'completed', entryCount: 1, schedulingStatus: 'not_required' }).visible, false)
+
+  const cleanDraft = manualEditorBannerState({ ...base, jobStatus: 'completed', entryCount: 4 })
+  assert.deepEqual({ visible: cleanDraft.visible, disabled: cleanDraft.disabled, readOnly: cleanDraft.readOnly }, { visible: true, disabled: false, readOnly: false })
+
+  const openReg = manualEditorBannerState({ ...base, jobStatus: 'completed', entryCount: 4, registrationClosed: false })
+  assert.deepEqual({ visible: openReg.visible, disabled: openReg.disabled, blockedByRegistration: openReg.blockedByRegistration }, { visible: true, disabled: true, blockedByRegistration: true })
+
+  const running = manualEditorBannerState({ ...base, jobStatus: 'running', entryCount: 4 })
+  assert.deepEqual({ visible: running.visible, disabled: running.disabled }, { visible: true, disabled: true })
+
+  const published = manualEditorBannerState({ ...base, published: true, finalized: true, entryCount: 4, registrationClosed: false })
+  assert.deepEqual({ visible: published.visible, disabled: published.disabled, readOnly: published.readOnly }, { visible: true, disabled: false, readOnly: true })
 })

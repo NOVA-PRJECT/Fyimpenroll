@@ -63,6 +63,10 @@
   padding: 0 1rem;
 }
 
+.mainContentWide {
+  max-width: min(1680px, 100%);
+}
+
 .headerCard {
   background: var(--portal-surface,#ffffff);
   border: 1px solid var(--portal-strong-border,#e2e8f0);
@@ -563,6 +567,10 @@
   color: var(--portal-warning-text,#92400e);
 }
 
+.bannerWarning p {
+  margin: 0.35rem 0 0.75rem;
+}
+
 .bannerError {
   background: var(--portal-danger-bg,#fef2f2);
   border: 1px solid var(--portal-danger-border,#fecaca);
@@ -846,9 +854,14 @@
   white-space: nowrap;
 }
 
-.rulesTriggerBtn:hover {
-  background: var(--portal-info-bg,#e2e8f0);
+.rulesTriggerBtn:hover:enabled {
+  background: var(--portal-surface-raised,#e2e8f0);
   border-color: var(--portal-strong-border,#94a3b8);
+}
+
+.rulesTriggerBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .rulesBadge {

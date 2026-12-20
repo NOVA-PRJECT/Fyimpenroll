@@ -41,10 +41,10 @@ export class ManualTimetableService {
     catch (error) { throw new UnprocessableEntityException((error as Error).message); }
     const checked = await this.context(academicYear, semester, user);
     if (checked.revision !== context.revision) throw new ConflictException('Scheduling inputs changed while loading; reload the manual editor.');
-    const manual = context.job.metadata?.manualDraft;
-    const rules = z.array(RuleDefinitionSchema).max(100).parse(manual?.rules ?? context.job.metadata?.effectiveRules ??
+    const manual = context.job?.metadata?.manualDraft;
+    const rules = z.array(RuleDefinitionSchema).max(100).parse(manual?.rules ?? context.job?.metadata?.effectiveRules ??
       new FileConstraintStoreService().getEffectiveConstraints(user.campus_id!, semester).rules) as RuleDefinition[];
-    const raw = manual?.entries ?? context.job.metadata?.reviewDraft?.entries ?? context.entries.map((entry: any) => ({
+    const raw = manual?.entries ?? context.job?.metadata?.reviewDraft?.entries ?? context.entries.map((entry: any) => ({
       courseId: entry.course_id, day: entry.time_slots.day_of_week, period: entry.time_slots.period_number,
       sessionType: entry.session_type, isLabBlock: entry.is_lab_block,
     }));

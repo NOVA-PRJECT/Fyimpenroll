@@ -16,6 +16,7 @@
 \ir ../changes/review_readiness.sql
 \ir ../migrations/20261208000000_student_profile_photos.sql
 \ir ../migrations/20261217000000_auth_users_delete_behavior.sql
+\ir ../migrations/20261218000000_manual_editor_after_any_generation.sql
 \ir ../migrations/20261220000000_internal_assessment.sql
 \ir ../migrations/20261220010000_assessment_book.sql
 SELECT public.production_readiness();

@@ -55,3 +55,29 @@ export function editManualSession(entries: ManualEntry[], selected: ManualEntry,
   return [...remaining, ...affected.map(entry => ({ ...entry, day: target.day,
     period: target.period + entry.period - periods[0] }))];
 }
+
+export interface ManualEditorBannerInput {
+  schedulingStatus?: string;
+  published?: boolean;
+  finalized?: boolean;
+  reviewDraft: boolean;
+  manualDraft: boolean;
+  jobStatus: 'idle' | 'queued' | 'running' | 'completed' | 'failed';
+  entryCount: number;
+  settingsReady: boolean;
+  loading: boolean;
+  hasError: boolean;
+  registrationClosed: boolean;
+}
+
+/** Determine whether the Director manual timetable banner should render and allow opening. */
+export function manualEditorBannerState(input: ManualEditorBannerInput) {
+  const visible =
+    input.schedulingStatus !== 'not_required' &&
+    (input.reviewDraft || input.manualDraft || input.jobStatus !== 'idle' || Boolean(input.published) || input.entryCount > 0);
+  const readOnly = Boolean(input.published);
+  const lockedByJob = input.jobStatus === 'running' || input.jobStatus === 'queued';
+  const blockedByRegistration = !(input.published || input.finalized) && !input.registrationClosed;
+  const disabled = !input.settingsReady || input.loading || input.hasError || lockedByJob || blockedByRegistration;
+  return { visible, disabled, readOnly, blockedByRegistration };
+}
