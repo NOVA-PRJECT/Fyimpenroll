@@ -194,9 +194,9 @@ export default function ProfilePhotoOnboardingPage() {
               Required Step
             </span>
             <h1 id="profile-photo-heading" className={styles.title}>
-              Add Your Profile Photo
+              {selectedFile ? 'Crop your photo' : 'Add Your Profile Photo'}
             </h1>
-            <p className={styles.subtitle}>
+            <p className={styles.subtitle} hidden={!!selectedFile}>
               Adding a clear profile photo is required to complete your FYIMP student profile before accessing your dashboard.
             </p>
           </div>
@@ -213,13 +213,7 @@ export default function ProfilePhotoOnboardingPage() {
               </div>
             )}
 
-            {selectedFile && (
-              <div className={styles.fileMeta}>
-                {selectedFile.name} ({(selectedFile.size / (1024 * 1024)).toFixed(2)} MB)
-              </div>
-            )}
-
-            <div className={styles.guidelines}>
+            <div className={styles.guidelines} hidden={!!selectedFile}>
               <p className={styles.guidelinesTitle}>Photo Guidelines</p>
               <ul className={styles.guidelinesList}>
                 <li>Accepted formats: JPEG, PNG, or WebP.</li>

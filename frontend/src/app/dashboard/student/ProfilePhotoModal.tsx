@@ -147,7 +147,7 @@ export default function ProfilePhotoModal({
         <div className={styles.photoModalHeader}>
           <div className={styles.photoModalTitleWrap}>
             <Camera size={18} />
-            <h2 id="manage-photo-title" className={styles.photoModalTitle}>Profile Photo</h2>
+            <h2 id="manage-photo-title" className={styles.photoModalTitle}>{cropSource ? 'Crop photo' : 'Profile Photo'}</h2>
           </div>
           <button
             type="button"
@@ -173,9 +173,9 @@ export default function ProfilePhotoModal({
             </div>
           )}
 
-          <p className={styles.photoModalHint}>
+          {!cropSource && (<p className={styles.photoModalHint}>
             JPEG, PNG, or WebP up to 5 MB (recommended under 4.5 MB).
-          </p>
+          </p>)}
 
           {uploading && (
             <div className={styles.photoModalProgressWrap}>
@@ -209,16 +209,6 @@ export default function ProfilePhotoModal({
                 <Crop size={16} /> Crop current photo
               </button>
             )}
-            <button
-              type="button"
-              className={styles.photoModalSecondaryBtn}
-              onClick={() => fileInputRef.current?.click()}
-              disabled={uploading || removing}
-            >
-              <RefreshCw size={15} />
-              {cropSource ? 'Choose Different Photo' : 'Replace Photo'}
-            </button>
-
             {cropSource && (
               <button
                 type="button"
@@ -239,6 +229,16 @@ export default function ProfilePhotoModal({
                 )}
               </button>
             )}
+
+            <button
+              type="button"
+              className={styles.photoModalSecondaryBtn}
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploading || removing}
+            >
+              <RefreshCw size={15} />
+              {cropSource ? 'Choose Different Photo' : 'Replace Photo'}
+            </button>
 
             {cropSource ? (
               <button type="button" className={styles.photoModalSecondaryBtn} disabled={uploading}

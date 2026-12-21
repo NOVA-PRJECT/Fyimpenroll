@@ -146,12 +146,6 @@
   padding-left: 1.15rem;
 }
 
-.fileMeta {
-  font-size: 0.82rem;
-  color: #475569;
-  text-align: center;
-}
-
 .progressWrap {
   width: 100%;
   display: flex;

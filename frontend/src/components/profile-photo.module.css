@@ -19,20 +19,39 @@
   color: var(--portal-brand-text, #102949);
   font-size: .85rem;
 }
+.frame {
+  position: relative;
+  width: min(100%, 22rem, 46dvh);
+  margin: 0 auto .8rem;
+  background: #122039;
+  box-shadow: 0 0 0 1px #08204230;
+}
+
+/* The guides are a separate layer so they never enter the saved PNG. */
+.frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: 1px solid #ffffffcd;
+  background:
+    linear-gradient(90deg, transparent calc(100% - 1px), #ffffffbd 0) 0 0 / calc(100% / 3) 100%,
+    linear-gradient(transparent calc(100% - 1px), #ffffffbd 0) 0 0 / 100% calc(100% / 3);
+  filter: drop-shadow(0 0 1px #0006);
+}
 .preview {
   display: block;
-  margin: .25rem auto 1rem;
-  width: min(100%, 15rem, 36dvh);
+  width: 100%;
+  height: auto;
   aspect-ratio: 1;
-  border-radius: 50%;
-  box-shadow: 0 0 0 3px var(--portal-info-border, #316aa3);
   touch-action: none;
   cursor: grab;
 }
 .preview:active { cursor: grabbing; }
 .preview:focus-visible { outline-offset: 5px; }
-.editor p { text-align: center; color: var(--portal-muted, #52647c); }
-.editor label, .editor div, .editor button {
+.guidance canvas { width: 52px; height: 52px; border-radius: 50%; flex: none; box-shadow: 0 0 0 1px var(--portal-border, #cbd5e1); }
+.editor p { max-width: 26ch; line-height: 1.45; color: var(--portal-muted, #52647c); }
+.editor label, .guidance, .tools, .editor button {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -41,7 +60,7 @@
 .editor label { margin: .35rem 0; font-weight: 600; }
 .editor input { flex: 1; min-width: 0; height: 44px; accent-color: var(--portal-info-text, #07579b); }
 .editor output { width: 4ch; font-variant-numeric: tabular-nums; }
-.editor div { flex-wrap: wrap; }
+.tools { flex-wrap: wrap; }
 .editor button {
   min-height: 44px;
   padding: .5rem .75rem;
