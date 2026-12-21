@@ -261,7 +261,7 @@
 .aiResponse p { color: inherit; margin-top: .4rem; }
 
 .panel .grid th.componentHead { padding-top: 2.25rem; }
-.panel .componentHead button {
+.panel .componentHead > button {
   position: absolute;
   top: 2px;
   right: 2px;
@@ -272,7 +272,7 @@
   background: transparent;
   border-color: transparent;
 }
-.panel .componentHead button:hover { background: var(--soft); }
+.panel .componentHead > button:hover { background: var(--soft); }
 .panel .focusDialog { width: min(480px, 96vw); grid-template-rows: auto auto minmax(0, 1fr); }
 .focusDialog .scroll { max-height: 62dvh; }
 .focusDialog .scroll table:not(.grid) { min-width: 0; }
@@ -282,38 +282,57 @@
 .focusDialog input[aria-invalid=true] { outline: 2px solid var(--error); }
 .focusDialog input[data-edited=true] { background: var(--soft); }
 
-.panel .scaleControl {
-  margin-top: .35rem;
-  display: grid;
-  gap: .2rem;
-  justify-items: start;
-  font-size: .78rem;
+.scaleControl { margin-top: .4rem; }
+.scaleBar {
+  display: inline-flex;
+  align-items: stretch;
+  vertical-align: middle;
+  border-radius: 9px;
+  color: var(--portal-danger-text, #ad2436);
+  background: var(--portal-danger-bg, #ffedef);
+  border: 1px solid var(--portal-danger-border, #f5bcc4);
 }
-.panel .scaleControl label {
-  display: flex;
-  align-items: center;
-  gap: .38rem;
+.scaleBar[data-enabled=true] {
+  color: var(--portal-success-text, #086440);
+  background: var(--portal-success-bg, #dcf8eb);
+  border-color: var(--portal-success-border, #8ed5b4);
+}
+.panel .scaleBar button, .panel .scaleBar input[type=text] {
   min-height: 30px;
-  cursor: pointer;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font-size: .78rem;
+  font-weight: 700;
 }
-.panel .scaleControl input[type=checkbox] { margin: 0; min-height: 0; }
-.panel .scaleControl input[type=text] {
-  width: 4.6rem;
-  padding: .35rem;
+.panel .scaleBar button { width: 5rem; white-space: nowrap; gap: 5px; }
+.panel .scaleBar button::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.panel .scaleBar[data-enabled=true] button { width: 2.65rem; }
+.panel .scaleBar input[type=text] {
+  width: 3.9rem;
   text-align: center;
-  font-size: .88rem;
-  min-height: 36px;
   font-variant-numeric: tabular-nums;
+  border-radius: 0 8px 8px 0;
+  border-left: 1px solid var(--portal-success-border, #8ed5b4);
+  background: var(--portal-surface, white);
+  font-size: .875rem;
 }
-.panel .scaleControl label:has(:disabled) { opacity: .7; cursor: default; }
-.panel .scaleControl label:has(:checked), .panel small.converted { color: var(--accent); }
+.panel .scaleBar :disabled { cursor: not-allowed; opacity: .78; }
+.panel .scaleBar button:hover:not(:disabled) { background: color-mix(in srgb, currentColor 10%, transparent); }
+.panel .scaleBar :focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+.panel small.converted { color: var(--accent); }
 .panel small.converted { font-variant-numeric: tabular-nums; font-weight: 600; margin-top: .2rem; }
 .panel .clearMark { min-height: 32px; padding: .15rem .5rem; font-size: .78rem; }
 .panel .grid td input { scroll-margin-top: 12rem; }
 .focusDialog td input { scroll-margin-top: 9rem; }
 @media (max-width: 600px) {
-  .panel .scaleControl label { min-height: 36px; }
-  .panel .scaleControl input[type=text] { font-size: 1rem; width: 4.8rem; }
-  .panel .grid th.componentHead:has(:checked) { min-width: 144px; }
-  .panel .focusDialog :is(th, td):last-child:has(.scaleControl) { width: 144px; }
+  .panel .scaleBar button, .panel .scaleBar input[type=text] { min-height: 36px; }
+  .panel .scaleBar input[type=text] { font-size: 1rem; width: 4.3rem; }
 }

@@ -270,19 +270,24 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
     const locked = editedColumns.has(c.id)
     const update = (next: Scale) => storeScales({ ...scales, [c.id]: next })
     return <div className={styles.scaleControl}>
-      <label>
-        <input type="checkbox" aria-label={'Scale marks for ' + c.name} checked={scale.enabled} disabled={locked}
-          onChange={e => update({ enabled: e.target.checked, outOf: validMaximum(scale.outOf) ? scale.outOf : String(c.maximum_marks) })} />
-        Scale
-      </label>
-      {scale.enabled && <label>Out of
-        <input type="text" inputMode="numeric" autoComplete="off" maxLength={6} disabled={locked}
-          aria-label={'Conducted maximum for ' + c.name} aria-invalid={!validMaximum(scale.outOf)}
+      <div className={styles.scaleBar} data-enabled={scale.enabled}>
+        <button type="button" role="switch" aria-checked={scale.enabled} disabled={locked}
+          aria-label={'Scale marks for ' + c.name}
+          title={locked ? 'Save or discard edits to change scaling' : scale.enabled ? 'Turn scaling off' : 'Enter a different test maximum'}
+          onClick={event => {
+            const bar = event.currentTarget.parentElement
+            update({ enabled: !scale.enabled, outOf: validMaximum(scale.outOf) ? scale.outOf : String(c.maximum_marks) })
+            if (!scale.enabled) requestAnimationFrame(() => bar?.querySelector('input')?.focus())
+          }}>
+          {scale.enabled ? 'On' : 'Scale off'}
+        </button>
+        {scale.enabled && <input type="text" inputMode="numeric" autoComplete="off" maxLength={6} disabled={locked}
+          title="Test out of" aria-label={'Conducted maximum for ' + c.name} aria-invalid={!validMaximum(scale.outOf)}
           value={scale.outOf} onFocus={e => e.target.select()}
           onChange={e => {
             if (/^\d{0,6}$/.test(e.target.value)) update({ ...scale, outOf: e.target.value })
-          }} />
-      </label>}
+          }} />}
+      </div>
       {scale.enabled && !validMaximum(scale.outOf) && <small className={styles.invalid}>Enter 1 to 999999</small>}
     </div>
   }
@@ -504,7 +509,7 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
           <div className={styles.hint}>
             {dirty ? <><strong>Unsaved changes{editedCount ? ' · ' + editedCount + (editedCount === 1 ? ' mark edited' : ' marks edited') : ''}</strong>
               <small>Save or discard edits before changing the scale of an edited column.</small></> :
-              <span>Enter whole marks. Press Enter to move down. Turn on Scale if the test was out of a different maximum.</span>}
+              <span>Enter whole marks. Press Enter to move down. Tap Scale off to enter a different test maximum.</span>}
           </div>
           {dirty && <button onClick={() => { setChanges({}); resetFilter(); go(1) }}>Discard edits</button>}
           <button className={styles.primary} disabled={!dirty} onClick={() => save()}><Save size={16} /> Save marks</button>
