@@ -11,7 +11,7 @@ test('teacher saves marks, describes selections and downloads the verified sheet
       clarification: true, message: 'Should I include Exam or Viva?' } })
     calls.push(input)
     const responses = {
-      load: { components: [{ name: 'Exam', type: 'Exam', id: 'a', maximum_marks: 20, revision: 0 }],
+      load: { aiEnabled: true, components: [{ name: 'Exam', type: 'Exam', id: 'a', maximum_marks: 20, revision: 0 }],
         students: [student], marks: [{ student_id: 's1', component_id: 'a', marks_obtained: 17 }] },
       batch: { revisions: Object.fromEntries((input.components ?? []).map(c => [c.id, 1])) },
       generate: { aiExplanation: 'I counted only the Viva for each student.', explanation: ['Always include Viva.', 'Leave out Exam.'], columns: calls[1]?.components, results: [{ student, components: ['Viva'],
@@ -123,7 +123,7 @@ test('component retries and saves leave mark drafts independent', async ({ page 
   await page.route('**/api/assessments/paper/delivery', route => {
     const input = route.request().postDataJSON()
     if (input.action === 'load') return route.fulfill({ json: {
-      components: [{ name: 'Exam', type: 'Exam', id: 'a', maximum_marks: 20, revision: 0 }],
+      aiEnabled: true, components: [{ name: 'Exam', type: 'Exam', id: 'a', maximum_marks: 20, revision: 0 }],
       students: [{ id: 's1', full_name: 'Anita', department: 'English', cap_application_number: 'REG11' }],
       marks: [{ student_id: 's1', component_id: 'a', marks_obtained: 17 }],
     } })
@@ -156,7 +156,7 @@ test('component retries and saves leave mark drafts independent', async ({ page 
   expect(writes.map(write => write.marks)).toEqual([[], []])
 })
 
-test('focus entry, whole numbers, prompt persistence and mark book cache', async ({ page }) => {
+test('focus entry, whole numbers, tab-scoped drafts and mark book cache', async ({ page }) => {
   test.setTimeout(60000)
   await page.setViewportSize({ width: 360, height: 720 })
   const loads = []
@@ -168,7 +168,7 @@ test('focus entry, whole numbers, prompt persistence and mark book cache', async
   await page.route('**/api/assessments/**', route => {
     loads.push(route.request().postDataJSON().action)
     return route.fulfill({ json: {
-      teacherId: 'teacher-1',
+      aiEnabled: true, teacherId: 'teacher-1',
       components: [{ name: 'Exam', type: 'Exam', id: 'a', maximum_marks: 20, revision: 0 }],
       students: ['Asha','Ben'].map((full_name, i) => ({ id: 's' + i, full_name, department: 'IT', cap_application_number: 'REG' + i })),
       marks: [{ student_id: 's1', component_id: 'a', marks_obtained: 17 }],
@@ -186,6 +186,8 @@ test('focus entry, whole numbers, prompt persistence and mark book cache', async
   const tabs = page.getByRole('navigation').getByRole('button')
   expect(new Set(await tabs.evaluateAll(els => els.map(el => el.offsetTop))).size).toBe(1)
   await box.fill('Always include Exam.')
+  expect(await page.evaluate(() => Object.values(localStorage).includes('Always include Exam.'))).toBe(false)
+  expect(await page.evaluate(() => Object.values(sessionStorage).includes('Always include Exam.'))).toBe(true)
   await page.getByLabel('Switch paper').selectOption('delivery1')
   await click('Final Marksheet')
   await expect(box).toHaveValue('')
@@ -221,6 +223,37 @@ test('focus entry, whole numbers, prompt persistence and mark book cache', async
   expect(loads).toEqual(['load', 'load', 'load'])
 })
 
+test('assessment drafts stay with the teacher and tab, and disabled AI leaves mark entry available', async ({ context, page }) => {
+  let teacherId = 'first', aiEnabled = true
+  const courses = [{ title:'Computing', id:'paper', delivery_id:'delivery', course_code:'CS100', semester:1, academic_year:'2026-27' }]
+  await context.route('**/api/faculty/courses', route => route.fulfill({ json:{ teacherName:'Teacher', courses } }))
+  await context.route('**/api/attendance/period/teacher-schedule*', route => route.fulfill({ json:{} }))
+  await context.route('**/api/assessments/**', route => route.fulfill({ json:{
+    teacherId, aiEnabled, components:[{ id:'a', name:'Exam', type:'Exam', maximum_marks:20, revision:0 }],
+    students:[{ id:'s1', full_name:'Asha', department:'IT', cap_application_number:'REG1' }], marks:[],
+  } }))
+  const open = async tab => {
+    await tab.goto('/dashboard/teacher')
+    for (const name of ['Internal Assessments','Computing','Final Marksheet']) {
+      await tab.getByRole('button',{ name }).click()
+    }
+    return tab.getByLabel('Instructions for AI')
+  }
+  await (await open(page)).fill('Include Exam.')
+  teacherId = 'second'
+  await expect(await open(page)).toHaveValue('')
+  teacherId = 'first'
+  await page.close()
+  const fresh = await context.newPage()
+  await expect(await open(fresh)).toHaveValue('')
+  aiEnabled = false
+  await expect(await open(fresh)).toBeDisabled()
+  await expect(fresh.getByText(/AI generation is disabled/)).toBeVisible()
+  await expect(fresh.getByRole('button',{ name:'Generate final marks' })).toBeDisabled()
+  await fresh.getByRole('button',{ name:'Marks', exact:true }).click()
+  await expect(fresh.getByLabel('Exam for Asha')).toBeEditable()
+})
+
 test('conducted maximum is local to the teacher and column, only converted scores are saved', async ({ page }, info) => {
   test.setTimeout(60000)
   await page.setViewportSize({ width: 375, height: 812 })
@@ -234,7 +267,7 @@ test('conducted maximum is local to the teacher and column, only converted score
   await page.route('**/api/attendance/period/teacher-schedule*', route => route.fulfill({ json: {} }))
   await page.route('**/api/assessments/**', route => {
     const input = route.request().postDataJSON()
-    if (input.action === 'load') return route.fulfill({ json: { teacherId, components, students, marks } })
+    if (input.action === 'load') return route.fulfill({ json: { aiEnabled: true, teacherId, components, students, marks } })
     writes.push(input)
     for (const mark of input.marks) {
       marks = marks.filter(m => m.component_id !== mark.component_id || m.student_id !== mark.student_id)

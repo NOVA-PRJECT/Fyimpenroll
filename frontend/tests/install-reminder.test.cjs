@@ -111,6 +111,7 @@ test('account cleanup preserves browser reminder choices but still removes accou
     'fyimp:theme': 'dark',
     'fyimp:theme-position': '{}',
     'fyimp:rules:example': '{}',
+    'fyimp:rules:assessment:old': 'old draft',
     'account-cache': 'private account data',
     'auth-token': 'private credential',
   })
@@ -122,12 +123,18 @@ test('account cleanup preserves browser reminder choices but still removes accou
     localStorage: local,
     sessionStorage: { clear() { sessionCleared = true } },
   }, { filename })
+  exports.clearLegacyAssessmentDrafts()
+  assert.equal(local['fyimp:rules:assessment:old'], undefined)
+  assert.equal(local['fyimp:rules:example'], '{}')
+  assert.equal(local['account-cache'], 'private account data')
+  local['fyimp:rules:assessment:old'] = 'draft from another tab'
   exports.clearSessionStorage()
   assert.equal(sessionCleared, true)
   assert.equal(local[INSTALL_REMINDER_DISMISSED_KEY], 'true')
   assert.equal(local[INSTALL_REMINDER_LAST_SHOWN_KEY], String(now))
   assert.equal(local['fyimp:theme'], 'dark')
   assert.equal(local['fyimp:rules:example'], '{}')
+  assert.equal(local['fyimp:rules:assessment:old'], undefined)
   assert.equal(local['account-cache'], undefined)
   assert.equal(local['auth-token'], undefined)
 })

@@ -1,7 +1,8 @@
 const fs=require('node:fs'),path=require('node:path')
+const readSql=file=>fs.readFileSync(file,'utf8').replace(/\r\n/g,'\n')
 const directory=path.resolve(__dirname,'../supabase/changes')
 const unwrap=text=>text.replace(/^BEGIN;\r?$/m,'').replace(/^COMMIT;\r?$/m,'')
-let manual=fs.readFileSync(path.join(directory,'manual_timetable.sql'),'utf8')
+let manual=readSql(path.join(directory,'manual_timetable.sql'))
 const originalGuard=/DO \$\$ DECLARE definition text; BEGIN[\s\S]*?END \$\$;/
 if(!originalGuard.test(manual))throw Error('Manual timetable guard changed; review prerequisite packaging')
 manual=manual.replace(originalGuard,()=>`DO $$ DECLARE definition text; BEGIN
@@ -52,7 +53,7 @@ END $$;
 ${unwrap(manual)}
 
 -- Source: preferences_before_allocation.sql. Defines the repair function without invoking it.
-${unwrap(fs.readFileSync(path.join(directory,'preferences_before_allocation.sql'),'utf8'))}
+${unwrap(readSql(path.join(directory,'preferences_before_allocation.sql')))}
 
 COMMIT;
 -- Expected: all four rows installed=true; review_release_installed remains false until review_release.sql is applied.
@@ -65,5 +66,5 @@ SELECT signature,to_regprocedure(signature) IS NOT NULL AS installed FROM (VALUE
 `
 const target=path.join(directory,'review_missing_prerequisites.sql')
 if(process.argv.includes('--check')){
- if(!fs.existsSync(target)||fs.readFileSync(target,'utf8')!==result)throw Error('Prerequisite bundle is stale; run node scripts/build-review-prerequisites.cjs')
+ if(!fs.existsSync(target)||readSql(target)!==result)throw Error('Prerequisite bundle is stale; run node scripts/build-review-prerequisites.cjs')
 }else fs.writeFileSync(target,result)

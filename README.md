@@ -1,5 +1,7 @@
 # FYIMP course registration
 
+Before deploying this branch, follow the [assessment release instructions](docs/internal-assessment.md). Existing installations need the forward assessment SQL change before the new API can become ready. External assessment AI is disabled by default.
+
 The November review release adds verified password recovery, attendance integrity repairs and a durable queue processed by the free API web service. Follow [the owner-run review rollout](supabase/REVIEW_RELEASE_ROLLOUT.md) before deploying. New SQL is supplied in `supabase/changes/review_release.sql`; do not replay old lifecycle SQL. See [finding disposition](docs/reviews/2026-11-02-implementation.md).
 
 The manual timetable fallback adds director placement with strict rules or recorded overrides and keeps teacher-course assignments exclusively with HODs. Apply the new owner-run SQL before deploying this feature; see [manual timetable rollout](supabase/MANUAL_TIMETABLE_ROLLOUT.md).
@@ -32,7 +34,7 @@ New or changed passwords are screened by the backend through the Pwned Passwords
 
 The root postinstall applies [temporary dependency security patches](patches/README.md). Keep install scripts enabled, including in mobile build environments. The remaining upstream package versions still appear in npm audit; their regression-tested local patches are documented rather than hidden.
 
-Deploy the backend and frontend together with policy version `2026-10-22`, then rebuild the mobile app with its portal configuration. The version change requires renewed policy consent. Application changes have not been published by this closeout work.
+Deploy the backend and frontend together with policy version `2026-12-21`, then rebuild the mobile app with its portal configuration. The version change requires renewed policy consent. Application changes have not been published by this closeout work.
 
 See [the historical codebase review](docs/reviews/2026-10-22-codebase-review.md) for the October 22 repair record and [the internal breach response plan](docs/security/data-breach-response-plan.md) for operational procedures.
 

@@ -3,6 +3,62 @@ const assert = require('node:assert/strict')
 const { openFinalDatabase, fixture, uid } = require('./helpers/final-database.cjs')
 const { selectComponents, calculateSheet } = require('../backend/dist/modules/faculty/assessment-selection')
 const { AssessmentController } = require('../backend/dist/modules/faculty/assessment.controller')
+const { HealthController } = require('../backend/dist/modules/health/health.controller')
+const { CURRENT_POLICY_VERSION } = require('../backend/dist/modules/consent/consent.constants')
+const { ConsentService } = require('../backend/dist/modules/consent/consent.service')
+const { currentConsentStatus } = require('../backend/dist/core/auth/consent-status')
+const read = file => require('node:fs').readFileSync(require.resolve('../' + file), 'utf8')
+
+test('assessment policy requires renewed acceptance and matches the public pages', async () => {
+  assert.equal(CURRENT_POLICY_VERSION, '2026-12-21')
+  for (const route of ['privacy-policy','terms-of-use','consent']) {
+    const page = read('frontend/src/app/' + route + '/page.tsx')
+    assert.ok(page.includes(CURRENT_POLICY_VERSION))
+    assert.match(page, /internal (?:marks|assessment)/i)
+  }
+  const old = '2026-10-22'
+  const query = { select(){return this}, eq(){return this}, maybeSingle:async()=>({data:null}) }
+  const db = {admin:{from:()=>query}}
+  assert.equal((await currentConsentStatus(db,uid(1),old)).accepted,false)
+  await assert.rejects(new ConsentService(db,{}).acceptConsent({userId:uid(1)},old,'127.0.0.1'),/version mismatch/)
+})
+
+test('API rejects old and partial schemas, and upgrade invalidates outstanding legacy snapshots', async t => {
+  const first = '20261220000000_internal_assessment.sql'
+  const second = '20261220010000_assessment_book.sql'
+  const release = read('supabase/changes/assessment_release.sql')
+  const db = await openFinalDatabase({omitFeatures:[first,second,'assessment_release.sql']})
+  t.after(() => db.close())
+  const health = new HealthController({admin:{rpc:async name=>{
+    assert.equal(name,'production_readiness')
+    return {data:(await db.query('select public.production_readiness() r')).rows[0].r}
+  }}})
+  for (const migration of [first,second]) {
+    assert.equal(await health.checkDatabase(),false)
+    await assert.rejects(db.exec(release),/both assessment migrations/)
+    await db.exec('rollback')
+    await db.exec(read('supabase/migrations/' + migration))
+  }
+  assert.equal(await health.checkDatabase(),false)
+  const f = await fixture(db,75)
+  const delivery = (await db.query('select id from current_teacher_course_assignments where teacher_id=$1',[f.teacher])).rows[0].id
+  const write = async input => (await db.query('select public.write_assessment($1,$2,$3,$4::jsonb) r',
+    [f.teacher,f.course,delivery,JSON.stringify(input)])).rows[0].r
+  const {component} = await write({action:'create',name:'Quiz',type:'Exam',maximum_marks:10})
+  await write({action:'save',component_id:component.id,marks:[{student_id:f.students[0],marks_obtained:6}]})
+  await db.exec(release)
+  await db.exec('set role service_role')
+  assert.equal(await health.checkDatabase(),true)
+  const stale = {action:'batch',components:[{...component,revision:0,deleted:false}],
+    marks:[{component_id:component.id,student_id:f.students[0],marks_obtained:8}]}
+  await assert.rejects(db.query('select public.save_assessment_book($1,$2,$3,$4::jsonb)',
+    [f.teacher,f.course,delivery,JSON.stringify(stale)]),e=>e.code==='P4090')
+  assert.equal((await db.query('select marks_obtained::float8 score from assessment_marks')).rows[0].score,6)
+  await db.exec('reset role')
+  await assert.rejects(db.exec(release), /does not exist/)
+  await db.exec('rollback')
+  assert.equal((await db.query('select revision from assessment_components')).rows[0].revision,1)
+})
 
 const students = ['Anna', 'Ben'].map((full_name, i) => ({ id: uid(40 + i), full_name }))
 const components = [10, 20, 10, 10, 5, 10].map((maximum_marks, i) =>
@@ -16,6 +72,12 @@ const plan = { status: 'ok', question: '', aiExplanation: 'I included Test 3 for
   { mode: 'alternative', ids: ['C5', 'C6'], count: 1 },
 ] }
 function mockAI(t, options = {}) {
+  const approved = process.env.ASSESSMENT_AI_APPROVED
+  process.env.ASSESSMENT_AI_APPROVED = 'true'
+  t.after(() => {
+    if (approved === undefined) delete process.env.ASSESSMENT_AI_APPROVED
+    else process.env.ASSESSMENT_AI_APPROVED = approved
+  })
   const previous = process.env.GEMINI_API_KEY
   process.env.GEMINI_API_KEY = 'synthetic-key'
   t.after(() => {
@@ -27,20 +89,20 @@ function mockAI(t, options = {}) {
     const body = JSON.parse(init.body)
     const input = JSON.parse(body.contents[0].parts[0].text)
     requests.push({ url, body, input })
-    let output = options.plan || plan
-    if (input.rows) {
-      const selections = input.rows.map(({ alias, comparisons }) => ({
-        alias, ids: comparisons.C1 === 3 ? ['C1','C3','C4','C5'] : ['C2','C3','C4','C6'],
-      }))
-      if (options.mutate) options.mutate(selections)
-      output = { selections }
-    }
+    const output = options.plan || plan
     return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(output) }] } }] })
   })
   return requests
 }
 
-test('Gemini interprets the prompt and returns independent, randomly aliased selections without identities or actual marks', async t => {
+test('external processing requires explicit approval even with a configured key', async t => {
+  const calls = mockAI(t)
+  delete process.env.ASSESSMENT_AI_APPROVED
+  await assert.rejects(selectComponents(students, components, marks, prompt), /disabled/)
+  assert.equal(calls.length, 0)
+})
+
+test('Gemini interprets instructions once per sheet without student data or rankings', async t => {
   const calls = mockAI(t)
   const { selections: selected, explanation, aiExplanation } = await selectComponents(students, components, marks, prompt)
   const sheet = calculateSheet(selected, components, marks)
@@ -50,16 +112,14 @@ test('Gemini interprets the prompt and returns independent, randomly aliased sel
     marks.find(m => m.component_id === c.id && m.student_id === sheet[0].student.id)?.marks_obtained ?? null))
   assert.deepEqual(sheet[0].components, ['Test 0', 'Test 2', 'Test 3', 'Test 4'])
   await selectComponents(students, components, marks, prompt)
-  assert.equal(calls.length, 4)
+  assert.equal(calls.length, 2)
   assert.equal(calls[0].input.prompt, prompt)
   assert.deepEqual(calls[0].input.components[0], { id: 'C1', name: 'Test 0' })
   assert.equal(aiExplanation, plan.aiExplanation)
   assert.deepEqual(explanation, ['Choose the best 2 from Test 0, Test 1, Test 2 for each student.',
     'Always include Test 3.', 'Choose the best 1 from Test 4, Test 5 for each student.'])
-  assert.equal(calls[0].input.rows, undefined)
-  assert.deepEqual(Object.keys(calls[1].input), ['groups', 'rows'])
-  assert.equal(new Set([1,3].flatMap(i => calls[i].input.rows.map(r => r.alias))).size, 4)
   for (const call of calls) {
+    assert.deepEqual(call.input, { prompt, components: components.map((c,i) => ({ id: 'C'+(i+1), name: c.name })) })
     assert.equal(new URL(call.url).hostname, 'generativelanguage.googleapis.com')
     assert.doesNotMatch(JSON.stringify(call), /Anna|Ben|00000000-|6\.25|synthetic-key/)
     assert.equal(call.body.generationConfig.responseMimeType, 'application/json')
@@ -113,21 +173,20 @@ test('rejects identifiers before sending, incomplete marks before selecting, and
   assert.ok(calls.every(c => !c.input.rows))
 })
 
-test('rejects missing, duplicate or foreign aliases and components, lower scores, extra totals and incorrect ties', async t => {
+test('local selection uses percentages, stable ties and validated IDs only', async t => {
   const options = {}
-  mockAI(t, options)
-  for (const mutate of [
-    a => a.pop(), a => a.push(a[0]), a => { a[1].alias = a[0].alias }, a => { a[0].alias = 'unknown' },
-    a => a[0].ids.pop(), a => a[0].ids.push('C99'), a => a[0].ids.push('C3'),
-    a => { a[0].ids[1] = 'C99' }, a => { a[0].final = 50 },
-    a => { a.find(r => r.ids.includes('C1')).ids[1] = 'C2' },
-  ]) {
-    options.mutate = mutate
+  const calls = mockAI(t, options)
+  const tied = marks.map((m,i) => i === 5 ? { ...m, marks_obtained: 8 } : m)
+  const { selections } = await selectComponents(students, components, tied, prompt)
+  assert.deepEqual(selections[0].selected, [uid(0),uid(2),uid(3),uid(4)])
+  assert.deepEqual(selections[1].selected, [uid(1),uid(2),uid(3),uid(5)])
+  for (const ids of [['C1','C2','C99'], ['C1','C2','C2'], ['C1']]) {
+    options.plan = { ...plan, groups: [{ ...plan.groups[0], ids }, ...plan.groups.slice(1)] }
     await assert.rejects(selectComponents(students, components, marks, prompt), /invalid AI/)
   }
-  options.mutate = a => { a.find(r => r.ids.includes('C1')).ids[3] = 'C6' }
-  const tied = marks.map((m,i) => i === 5 ? { ...m, marks_obtained: 8 } : m)
-  await assert.rejects(selectComponents(students, components, tied, prompt), /invalid AI/)
+  options.plan = { ...plan, selections: [] }
+  await assert.rejects(selectComponents(students, components, marks, prompt), /invalid AI/)
+  assert.ok(calls.every(c => !c.input.rows))
 })
 
 test('generation rechecks authoritative data and audits failure without rules or scores', async t => {
@@ -144,19 +203,19 @@ test('generation rechecks authoritative data and audits failure without rules or
   assert.doesNotMatch(JSON.stringify(logs), /mandatory|marks_obtained|Anna|Best two/)
 })
 
-test('a valid subset ignores unused unmarked components and verifies each selection batch', async t => {
+test('a valid subset ignores unused unmarked components with one interpretation for a large class', async t => {
   const options = {
     plan: { status: 'ok', question: '', aiExplanation: '', groups: [plan.groups[0]], excluded: ['C4', 'C5', 'C6'] },
-    mutate: rows => rows.forEach(row => { row.ids = row.ids.slice(0, 2) }),
   }
   const requests = mockAI(t, options)
-  const roster = Array.from({ length: 35 }, (_, i) => ({ id: uid(100 + i), full_name: 'Student ' + i }))
+  const roster = Array.from({ length: 300 }, (_, i) => ({ id: uid(100 + i), full_name: 'Student ' + i }))
   const scores = roster.flatMap(s => marks.slice(0, 3).map(m => ({ ...m, student_id: s.id })))
   const { selections: result } = await selectComponents(roster, components, scores, 'Only the best two of Test 0, Test 1 and Test 2')
-  assert.equal(requests.length, 3)
   assert.deepEqual(result.map(row => row.student), roster)
   assert.ok(result.every(row => row.selected.join() === [uid(0), uid(2)].join()))
-  assert.equal(new Set(requests.slice(1).flatMap(call => call.input.rows.map(r => r.alias))).size, 35)
+  assert.equal(requests.length, 1)
+  assert.equal(result.length, 300)
+  assert.equal(requests[0].input.rows, undefined)
 })
 
 test('controller signs roster photos only on load and sends one validated batch without leaking marks to logs', async () => {
@@ -168,6 +227,10 @@ test('controller signs roster photos only on load and sends one validated batch 
   } } }, { log: event => logs.push(event) }, { createSignedPhotoUrls: async () => new Map([[students[0].id, 'signed']]) })
   controller.snapshot = async () => ({ students, components, marks, photoPaths: ['private'] })
   const run = input => controller.run(uid(10), uid(11), teacher, input)
+  for (const action of ['save','create']) {
+    await assert.rejects(run({ action }), e => e.getStatus() === 409 && /Reload/.test(e.message))
+  }
+  assert.equal(writes.length, 0)
   const book = await run({ action: 'load' })
   assert.equal(book.teacherId, teacher.userId)
   assert.equal(book.students[0].photoUrl, 'signed')
@@ -206,27 +269,17 @@ test('bootstrap, assigned writes, limits, mixed-roster rollback and revoked deli
   await assert.rejects(db.query('select register_number from public.students'), /does not exist/)
   assert.equal((await db.query('select cap_application_number from public.students where id=$1', [f.students[0]])).rows[0].cap_application_number, 'REVIEW74_0')
   const delivery = (await db.query('select id from current_teacher_course_assignments where teacher_id=$1', [f.teacher])).rows[0].id
-  const write = async (input, actor = f.teacher) => (await db.query(
-    'select public.write_assessment($1,$2,$3,$4::jsonb) result',
-    [actor, f.course, delivery, JSON.stringify(input)])).rows[0].result
-  const create = { action: 'create', name: 'Seminar', type: 'Presentation', maximum_marks: 10 }
-  await db.exec('set role authenticated')
-  await assert.rejects(write(create), /permission denied/)
-  await assert.rejects(db.query('select * from assessment_marks'), /permission denied/)
-  await db.exec('set role service_role')
-  await assert.rejects(write(create, f.hod), /assignment/)
-  const { component } = await write(create)
-  const save = (value, extra = []) => write({ action: 'save', component_id: component.id,
-    marks: [{ student_id: f.students[0], marks_obtained: value }, ...extra] })
-  await save(0)
-  await save(8.5)
-  await assert.rejects(save(11), /maximum/)
-  await assert.rejects(save(-1), /check constraint/)
-  await assert.rejects(save(4, [{ student_id: uid(88), marks_obtained: 3 }]), /Roster/)
-  assert.deepEqual((await db.query('select marks_obtained::float8 as score from assessment_marks')).rows, [{ score: 8.5 }])
+  const component = { id: uid(507), name: 'Seminar', type: 'Presentation', maximum_marks: 10, revision: null, deleted: false }
   const batch = async (components, marks, actor = f.teacher) => (await db.query(
     'select public.save_assessment_book($1,$2,$3,$4::jsonb) result',
     [actor, f.course, delivery, JSON.stringify({ action: 'batch', components, marks })])).rows[0].result
+  await db.exec('set role authenticated')
+  await assert.rejects(batch([component], []), /permission denied/)
+  await assert.rejects(db.query('select * from assessment_marks'), /permission denied/)
+  await db.exec('set role service_role')
+  const initial = value => batch([component], [{ student_id: f.students[0], component_id: component.id, marks_obtained: value }])
+  await assert.rejects(initial(-1), /check constraint/)
+  await initial(8.5)
   const first = { ...component, name: 'Exam', revision: 0, deleted: false }
   const second = { ...first, id: uid(508), name: 'Viva', revision: null }
   const cell = (c, marks_obtained) => ({ component_id: c.id, student_id: f.students[0], marks_obtained })
@@ -238,11 +291,14 @@ test('bootstrap, assigned writes, limits, mixed-roster rollback and revoked deli
   assert.deepEqual((await db.query('select name from assessment_components')).rows, [{ name: 'Seminar' }])
   const result = await batch(both, [cell(first, 6), cell(second, 0)])
   assert.deepEqual(result.revisions, { [first.id]: 1, [second.id]: 0 })
-  await assert.rejects(batch(both, []), /changed/)
+  await assert.rejects(batch(both, [cell(first, 8)]), /changed/)
+  await assert.rejects(db.query('select public.write_assessment($1::uuid,$2::uuid,$3::uuid,$4::jsonb)',
+    [f.teacher,f.course,delivery,JSON.stringify({action:'save',component_id:first.id,marks:[cell(first,8)]})]), /does not exist/)
+  assert.equal((await db.query('select marks_obtained::float8 as score from assessment_marks where component_id=$1',[first.id])).rows[0].score,6)
   await batch([{ ...first, revision: 1 }, { id: second.id, deleted: true, revision: 0 }], [cell(first, null)])
   assert.deepEqual((await db.query('select name from assessment_components')).rows, [{ name: 'Exam' }])
   assert.equal((await db.query('select * from assessment_marks')).rows.length, 0)
   await db.exec('reset role')
   await db.query('delete from teacher_course_assignments where id=$1', [delivery])
-  await assert.rejects(save(2), /assignment/)
+  await assert.rejects(batch([{ ...first, revision: 2 }], [cell(first,2)]), /assignment/)
 })

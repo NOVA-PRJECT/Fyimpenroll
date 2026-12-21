@@ -56,7 +56,8 @@ export class HealthController {
   private async checkDatabase(): Promise<boolean> {
     try {
       const { data, error } = await this.supabase.admin.rpc('production_readiness')
-      return !error && data?.ready === true && data?.schema?.version === 1 && data?.schema?.compatible === true
+      return !error && data?.ready === true && data?.schema?.version === 1 && data?.schema?.compatible === true &&
+        data.schema.assessmentVersion === 1
     } catch { return false }
   }
 

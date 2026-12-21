@@ -1,26 +1,28 @@
 # Teacher internal assessment
 
-## Setup
+## Rollout for 21 December 2026
 
-Existing installations that already ran the original assessment migration only need [the batch mark book migration](../supabase/migrations/20261220010000_assessment_book.sql). If installing the module for the first time on an existing database, apply [the original migration](../supabase/migrations/20261220000000_internal_assessment.sql) first. Fresh installations include both in the baseline bootstrap.
+Use a staging copy first. Pause assessment writes and take a recoverable backup. A new database uses the baseline bootstrap, which includes the release. For an existing installation, check which steps are already present. Never replay the lifecycle or November bundles on a database that already has them.
 
-The mark book and Excel sheet use the existing `students.cap_application_number` as the register number.
+1. Confirm the November review release is installed. If needed, apply [assessment tables](../supabase/migrations/20261220000000_internal_assessment.sql) followed by [the batch mark book](../supabase/migrations/20261220010000_assessment_book.sql). Skip the steps already installed. The register number uses students.cap_application_number. Only databases with the earlier redundant column need the [guarded cleanup](../supabase/migrations/20261220020000_remove_redundant_register_number.sql).
+2. Apply [the assessment release](../supabase/changes/assessment_release.sql) once as the database owner. It retires the old write routine and advances component revisions without changing marks. Open editors must reload before saving. Older clients using create or save must upgrade to batch writes.
+3. Check that SELECT public.production_readiness() returns ready and schema.compatible as true and schema.assessmentVersion as 1. The new API refuses readiness on older versions. Rehearse a stale edit and a valid assigned-teacher save with synthetic data. If a transaction fails, roll it back and investigate the missing prerequisites before retrying.
+4. Publish the matching web, API and mobile builds together. Policy version 2026-12-21 requires renewed acceptance. Check the public policy and terms links and review the consent flow on both platforms. Resume writes only after the health endpoint is ready. Keep external AI disabled during initial verification.
+5. If rollback is needed, pause writes and coordinate recovery with the database owner. Preserve any later edits. Do not restore the unversioned writer or reset revisions to make an old editor work.
 
-If the earlier batch migration already added `students.register_number`, run only [the cleanup migration](../supabase/migrations/20261220020000_remove_redundant_register_number.sql). It skips an absent column and stops if the column contains data.
+## Provider approval and configuration
 
-## Gemini setup
+External assessment processing is off unless ASSESSMENT_AI_APPROVED is exactly true on the API. Mark entry and saving work without AI. Before enabling generation, the institution should confirm the provider and model, processing regions, retention and deletion terms, handling of minors, authorized staff, export handling and helpdesk procedure. Publish the approved details in the notice and renew consent for substantive changes. A configured key alone does not authorize processing.
 
-Set `GEMINI_API_KEY` in the ignored `backend/.env` file or the backend host's secret manager, then restart the API. The default model is `gemini-3.1-flash-lite`. Set `GEMINI_ASSESSMENT_MODEL` to override it. Never put the key in the frontend or in version control.
+For Gemini, configure GEMINI_API_KEY in the host secret manager. The default model is gemini-3.1-flash-lite. GEMINI_ASSESSMENT_MODEL overrides it. Alternatively, with no Gemini key, set ASSESSMENT_AI_URL to the approved HTTPS chat completions endpoint, plus ASSESSMENT_AI_MODEL and ASSESSMENT_AI_KEY as needed. Keep keys server-side. After approval, enable the flag and restart the API. Disable it and restart to suspend external processing.
 
-Run `npm run build:backend` and then `node --env-file=backend/.env scripts/check-assessment-gemini.cjs` from the project root for a live check with two fictional students. This uses API quota and does not access Supabase. Without a Gemini key, the previous `ASSESSMENT_AI_URL`, `ASSESSMENT_AI_MODEL` and `ASSESSMENT_AI_KEY` settings can still target an approved JSON Chat Completions endpoint.
+The optional live check uses provider quota and fictional data. After building the backend, run node --env-file=backend/.env scripts/check-assessment-gemini.cjs only in an approved environment. Local tests use a simulated provider.
 
 ## Data sent to the provider
 
-1. The interpretation request includes the teacher's instructions, component names and temporary component IDs. Types and maximum marks are omitted. It contains no roster. The server checks for known student names, register numbers and common identifier patterns. These checks cannot detect every possible disclosure in free text.
-2. Selection requests contain temporary component groups, fresh random student aliases in shuffled order, and relative performance levels within each group. Levels preserve percentage ordering and ties. Mandatory items carry a constant value. The selection requests omit raw marks, percentages, prompts, names and database IDs.
-3. FYIMP validates the plan, checks each returned selection against saved marks, rechecks the roster and calculates the sheet. The alias mapping, prompt and interpretation stay in request memory on the server. The prompt is saved in local storage for the teacher and paper on this browser until cleared. FYIMP audit logs contain operational metadata only.
+Each generation sends one interpretation request containing teacher instructions, component names and temporary labels. FYIMP checks for known identifiers before sending. Free text may still contain private information, so teachers must omit it. No student rows, aliases, rankings, percentages, marks or database IDs are included as structured inputs.
 
-One generation uses one interpretation call plus one or more selection batches. Free-tier limits can interrupt generation. Aliases are pseudonyms. Do not enter confidential information in prompts or component labels. Review [Google's Gemini API terms](https://ai.google.dev/gemini-api/terms#unpaid-services) and your institution's data policy before using real classes.
+FYIMP validates the plan, compares percentages on the server, rechecks the roster and saved marks and calculates totals. The provider never selects students or calculates their results. Audit logs record operational metadata. Draft instructions use tab storage scoped to the teacher and paper. Opening the updated portal removes legacy persistent drafts while preserving director timetable settings. Clearing the box or signing out removes the draft.
 
 ## Teacher workflow
 

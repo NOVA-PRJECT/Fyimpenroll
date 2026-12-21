@@ -34,6 +34,12 @@ for(const restricted of [false,true]) test(`missing-feature bridge installs over
     await db.exec(read('review_release.sql'))
     assert.equal((await db.query('SELECT public.production_readiness() value')).rows[0].value.ready,true)
     assert.deepEqual(await snapshot(db),before)
+    const published = await fixture(db, 71)
+    await published.publish()
+    const context = await db.query("select public.timetable_manual_context($1,'2026-27',1,$2,0) value",
+      [published.campus, published.director])
+    assert.equal(context.rows[0].value.published, true)
+    assert.equal(context.rows[0].value.entries.length, 1)
   } finally {await db.close()}
 })
 

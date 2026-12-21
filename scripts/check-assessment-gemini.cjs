@@ -23,7 +23,7 @@ async function check() {
   console.log(aiExplanation)
   console.log(explanation.join(' '))
   assert.deepEqual(calculateSheet(selected, components, marks).map(r => r.final), [40, 45])
-  console.log('Passed. Gemini selected different components for two fictional students. FYIMP calculated 40 and 45 out of 50.')
+  console.log('Passed. FYIMP selected components locally for two fictional students and calculated 40 and 45 out of 50.')
 }
 
 check().catch(error => {

@@ -8,6 +8,26 @@ test('exact final bootstrap passes compatibility and incomplete capabilities fai
   const ready=async()=>(await db.query('SELECT public.production_readiness() r')).rows[0].r
   assert.equal((await ready()).ready,true)
   assert.equal((await ready()).schema.version,1)
+  assert.equal((await ready()).schema.assessmentVersion,1)
+  for (const statement of [
+    'alter table public.assessment_marks rename to held_marks',
+    'alter table public.assessment_components rename to held_components',
+    'alter table public.assessment_components rename revision to held_revision',
+    'alter table public.assessment_marks disable trigger assessment_mark_limit',
+    'alter function public.save_assessment_book(uuid,uuid,uuid,jsonb) rename to held_save',
+    'revoke execute on function public.save_assessment_book(uuid,uuid,uuid,jsonb) from service_role',
+    'revoke select on public.assessment_components from service_role',
+    'revoke select on public.assessment_marks from service_role',
+  ]) {
+    await db.exec('begin; '+statement)
+    try {
+      const status = await ready()
+      assert.equal(status.ready, false, statement)
+      assert.equal(status.schema.compatible, false, statement)
+      assert.equal(status.schema.assessmentVersion, 0, statement)
+      assert.ok(status.schema.missing.includes('assessment_book_v1'))
+    } finally { await db.exec('rollback') }
+  }
   await db.exec('BEGIN; DROP FUNCTION public.display_period_status(jsonb,date);')
   try { assert.equal((await ready()).ready,false) } finally { await db.exec('ROLLBACK;') }
 })
@@ -141,7 +161,9 @@ test('final bootstrap supports preferences, allocation, verified publication, at
 test('single-transaction owner bundle restores the same ready schema and refuses replay',async()=>{
   const isolated=await openFinalDatabase({bundle:true})
   try {
-    assert.equal((await isolated.query('SELECT public.production_readiness() r')).rows[0].r.ready,true)
+    const result = (await isolated.query('SELECT public.production_readiness() r')).rows[0].r
+    assert.equal(result.ready,true)
+    assert.equal(result.schema.assessmentVersion,1)
     const fs=require('node:fs'),path=require('node:path')
     await assert.rejects(isolated.exec(fs.readFileSync(path.resolve(__dirname,'../supabase/changes/review_release.sql'),'utf8')),/already installed/)
     await isolated.exec('ROLLBACK')

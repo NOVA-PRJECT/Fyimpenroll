@@ -81,7 +81,7 @@ function readScales(key: string, components: Component[]): Scales {
 }
 
 type Mark = { student_id: string; component_id: string; marks_obtained: number }
-type Book = { teacherId: string; components: Component[]; students: Student[]; marks: Mark[] }
+type Book = { teacherId: string; aiEnabled: boolean; components: Component[]; students: Student[]; marks: Mark[] }
 type Interpretation = { aiExplanation: string; explanation: string[] }
 type Sheet = Interpretation & {
   columns: { id: string; name: string }[]
@@ -162,7 +162,7 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
 
   const scope = currentDataScope()
   const cacheKey = useMemo(() => ['assessment-book', scope, endpoint], [scope, endpoint])
-  const promptKey = (teacher: string) => 'fyimp:rules:assessment:' + teacher + ':' + endpoint
+  const promptKey = (teacher: string) => 'fyimp:assessment:prompt:' + teacher + ':' + endpoint
 
   const scaleKey = (teacher: string) => 'fyimp:assessment:scales:' + teacher + ':' + endpoint
 
@@ -188,8 +188,8 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
     setError('')
     if (!book?.teacherId) return
     try {
-      if (text) localStorage.setItem(promptKey(book.teacherId), text)
-      else localStorage.removeItem(promptKey(book.teacherId))
+      if (text) sessionStorage.setItem(promptKey(book.teacherId), text)
+      else sessionStorage.removeItem(promptKey(book.teacherId))
       setStorageError(false)
     } catch { setStorageError(true) }
   }
@@ -221,8 +221,9 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
             setScales(readScales(scaleKey(data.teacherId), data.components))
             setScaleStorageError(false)
           } catch { setScaleStorageError(true) }
+          setPrompt('')
           try {
-            setPrompt(localStorage.getItem(promptKey(data.teacherId)) ?? '')
+            setPrompt(sessionStorage.getItem(promptKey(data.teacherId)) ?? '')
             setStorageError(false)
           } catch { setStorageError(true) }
         }
@@ -266,7 +267,7 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
           setFeedback({ missing: data.missing, explanation: data.explanation, aiExplanation: data.aiExplanation })
         }
         fail(response.status === 413 ? 'This batch is too large. Save fewer edits at a time.'
-          : generating && response.status === 502 ? 'AI selection failed validation or was unavailable. No sheet generated. Try again.'
+          : generating && response.status === 502 ? 'AI interpretation failed validation or was unavailable. No sheet generated. Try again.'
           : generating && response.status === 503 ? 'Assessment service unavailable. Ask the administrator to check AI configuration.'
           : apiErrorMessage(data, generating ? 'Could not generate the sheet. Your instructions are still here. Try again.'
             : 'Could not save changes. Your edits are still here. Try saving again.', response.status))
@@ -593,10 +594,10 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
       </>}
       {step === 2 && <form className={styles.instructions} onSubmit={event => {
         event.preventDefault()
-        if (dirty || !prompt.trim() || !students.length || !components.length) return
+        if (!book?.aiEnabled || dirty || !prompt.trim() || !students.length || !components.length) return
         setFeedback({})
         setSheet(undefined)
-        submit<Sheet>('AI is selecting components. FYIMP will verify and calculate the marks…',
+        submit<Sheet>('Reading your instructions and calculating marks...',
           { action: 'generate', prompt: prompt.trim() }, setSheet)
       }}>
         <div>
@@ -609,12 +610,13 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
           </span>)}
         </div>}
         <label>Instructions for AI
-          <textarea value={prompt} maxLength={1500} rows={4} autoComplete="off" spellCheck={false}
+          <textarea disabled={!book?.aiEnabled} value={prompt} maxLength={1500} rows={4} autoComplete="off" spellCheck={false}
             aria-describedby="prompt-help"
             placeholder="Always include Test 1 and Lab Test. Take the better of Test 2 and Retest of Test 2."
             onChange={event => updatePrompt(event.target.value)} />
         </label>
-        <p id="prompt-help">Use component names only. Do not enter names of students, register numbers, marks or other private information. Instructions are saved on this device for this paper. Clear the box to forget them.</p>
+        {!book?.aiEnabled && <p role="status">AI generation is disabled. You can still edit and save marks.</p>}
+        <p id="prompt-help">When you generate a sheet, the AI provider receives your instructions and component names. FYIMP compares marks locally. Do not enter names of students, register numbers, marks or other private information. Draft instructions stay in this tab for this paper. Clear the box to remove them.</p>
         {storageError && <p role="alert">Browser storage is unavailable. Your instructions may not be restored.</p>}
         {feedback.question && <div role="alert" className={styles.warning}>
           <strong>AI needs clarification</strong><span>{feedback.question}</span>
@@ -640,7 +642,7 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
         <div className={styles.toolbar}>
           <small>{prompt.length} / 1500 characters</small>
           <button type="submit" className={styles.primary}
-            disabled={!prompt.trim() || dirty || !students.length || !components.length || !!missingIds.length}>
+            disabled={!book?.aiEnabled || !prompt.trim() || dirty || !students.length || !components.length || !!missingIds.length}>
             Generate final marks</button>
         </div>
       </form>}

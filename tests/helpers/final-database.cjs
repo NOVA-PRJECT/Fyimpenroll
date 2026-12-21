@@ -17,8 +17,11 @@ async function openFinalDatabase({ bundle = false, beforeReview = false, omitFea
   const db = new PGlite({ extensions: { 'uuid-ossp': uuid_ossp, pgcrypto } })
   await db.exec('CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS; CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY);')
   const original = bootstrapSources().filter(file => !omitFeatures.includes(path.basename(file)))
-  const prerequisites = original.filter(file => !path.basename(file).startsWith('review_'))
-  const sources = beforeReview ? prerequisites : bundle ? [...prerequisites, path.join(root,'supabase/changes/review_release.sql')] : original
+  const firstReview = original.findIndex(file => path.basename(file).startsWith('review_'))
+  const before = original.slice(0, firstReview)
+  const after = original.slice(firstReview).filter(file => !path.basename(file).startsWith('review_'))
+  const sources = beforeReview ? before : bundle
+    ? [...before, path.join(root, 'supabase/changes/review_release.sql'), ...after] : original
   for (const file of sources) {
     try { await db.exec(fs.readFileSync(file, 'utf8')) }
     catch (error) { await db.close(); throw new Error(`${path.relative(root,file)}: ${error.message}`, { cause: error }) }

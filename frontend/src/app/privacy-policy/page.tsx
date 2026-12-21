@@ -40,7 +40,7 @@ export default function PrivacyPolicyPage() {
                   University Privacy Notice • FYIMP
                 </span>
                 <span className="text-xs text-[color:var(--portal-muted,#64748b)] bg-[color:var(--portal-info-bg,#f8fafc)] px-2 py-0.5 rounded border border-[color:var(--portal-strong-border,#e2e8f0)] font-mono">
-                  Version: 2026-10-22 • Effective: Oct 22, 2026
+                  Version: 2026-12-21 • Effective: Dec 21, 2026
                 </span>
               </div>
               <h1 className="font-serif text-2xl md:text-3xl font-bold text-[color:var(--portal-brand-text,#0f172a)] tracking-tight">
@@ -85,7 +85,7 @@ export default function PrivacyPolicyPage() {
                 <h2 className="text-base font-semibold text-[color:var(--portal-brand-text,#0f172a)]">3. What data we collect</h2>
               </div>
               <p className="text-xs md:text-sm text-[color:var(--portal-info-text,#475569)] leading-relaxed mb-2.5">
-                We only collect the essential details needed to organize your classes, courses, and timetable smoothly:
+                We collect information to manage your courses, timetable, attendance and internal assessments.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                 <div className="p-3 bg-[color:var(--portal-info-bg,#f8fafc)] rounded-lg border border-[color:var(--portal-strong-border,#f1f5f9)]">
@@ -131,7 +131,7 @@ export default function PrivacyPolicyPage() {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                 <div className="p-2.5 bg-[color:var(--portal-info-bg,#f8fafc)] rounded-lg border border-[color:var(--portal-strong-border,#f1f5f9)]">
-                  <strong className="text-[color:var(--portal-brand-text,#0f172a)] block text-[11px]">No Official Grades or Marksheets</strong>
+                  <strong className="text-[color:var(--portal-brand-text,#0f172a)] block text-[11px]">No Official University Examination Results</strong>
                   <span className="text-[color:var(--portal-info-text,#475569)] text-[11px]">
                     Your final examination marks, grades, and degrees are held strictly in the university&apos;s permanent examination registry.
                   </span>
@@ -151,7 +151,18 @@ export default function PrivacyPolicyPage() {
                 <h2 className="text-base font-semibold text-[color:var(--portal-brand-text,#0f172a)]">5. How your data is used</h2>
               </div>
               <p className="text-xs md:text-sm text-[color:var(--portal-info-text,#475569)] leading-relaxed">
-                Your details are only used to help you choose electives, build clash-free timetables, track attendance progress, and notify you about class schedule updates. We never sell your personal information or show commercial ads.
+                We use your details to manage electives, timetables, attendance, class updates and internal assessments. We never sell your personal information or show commercial ads.
+              </p>
+              <p className="mt-3 text-sm leading-relaxed">
+                <strong>Internal assessments.</strong> FYIMP stores component names, maximum scores and individual marks for each course offering.
+                Assigned teachers share the mark book and can download internal marksheets. These are separate from official examination results.
+              </p>
+              <p className="mt-3 text-sm leading-relaxed">
+                <strong>Optional AI assistance.</strong> If the university enables this feature, generating a sheet sends the teacher&apos;s instructions
+                and component names with temporary labels to the configured provider, such as Google Gemini.
+                FYIMP compares scores and calculates totals on its own server. It does not include roster records, marks or rankings in the request.
+                Teachers must leave personal details out of labels and instructions because automated screening can miss them.
+                A draft can remain in the browser tab until cleared, signed out or closed.
               </p>
             </section>
 
@@ -166,7 +177,7 @@ export default function PrivacyPolicyPage() {
                   <div>
                     <span className="font-semibold text-[color:var(--portal-brand-text,#0f172a)] block text-[11px]">Secure Cloud Storage</span>
                     <span className="text-[10px] text-[color:var(--portal-muted,#64748b)]">
-                      Stored securely in enterprise-grade data servers located within India (Mumbai).
+                      FYIMP uses hosted database and storage services. Processing locations and retention can differ by provider. Contact the helpdesk for details.
                     </span>
                   </div>
                 </div>
@@ -197,7 +208,7 @@ export default function PrivacyPolicyPage() {
                 <h2 className="text-base font-semibold text-[color:var(--portal-brand-text,#0f172a)]">7. How long we keep your data</h2>
               </div>
               <p className="text-xs md:text-sm text-[color:var(--portal-info-text,#475569)] leading-relaxed">
-                Your records are kept only while you are an active student or teacher in the programme. Once you complete your studies, your account is safely closed.
+                Signing out does not delete saved marks. Removing a component deletes its saved marks from the active book. A downloaded copy can remain with the teacher. Contact the helpdesk for retention information or to request access, correction or deletion of a record.
               </p>
             </section>
 
@@ -207,7 +218,7 @@ export default function PrivacyPolicyPage() {
                 <h2 className="text-base font-semibold text-[color:var(--portal-brand-text,#0f172a)]">8. Students under 18 years of age</h2>
               </div>
               <p className="text-xs md:text-sm text-[color:var(--portal-info-text,#475569)] leading-relaxed">
-                For students under 18 joining directly after higher secondary schooling, data is handled strictly to organize lectures, courses, and attendance. Parents and legal guardians can easily consult our support desk if they have any questions about their ward&apos;s portal record.
+                For students under 18 joining directly after higher secondary schooling, data is handled strictly to manage lectures, courses, attendance and internal assessments. Parents and legal guardians can easily consult our support desk if they have any questions about their ward&apos;s portal record.
               </p>
             </section>
 
@@ -275,7 +286,7 @@ export default function PrivacyPolicyPage() {
                 <h2 className="text-base font-semibold text-[color:var(--portal-brand-text,#0f172a)]">12. Changes to this policy</h2>
               </div>
               <p className="text-xs md:text-sm text-[color:var(--portal-info-text,#475569)] leading-relaxed">
-                Policy updates will reflect with revision stamps at the top banner. Continued usage constitutes acknowledgment of adjusted procedural workflows.
+                Policy updates will reflect with revision stamps at the top banner. When the policy version changes, the portal asks you to review it and agree again before continuing.
               </p>
             </section>
 

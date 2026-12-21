@@ -19,4 +19,5 @@
 \ir ../migrations/20261218000000_manual_editor_after_any_generation.sql
 \ir ../migrations/20261220000000_internal_assessment.sql
 \ir ../migrations/20261220010000_assessment_book.sql
+\ir ../changes/assessment_release.sql
 SELECT public.production_readiness();

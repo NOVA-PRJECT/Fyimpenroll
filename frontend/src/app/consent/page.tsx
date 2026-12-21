@@ -30,7 +30,7 @@ export default function ConsentPage() {
   const [error, setError] = useState<string | null>(null)
   const [userRole, setUserRole] = useState<Role | null>(null)
   const [profilePhotoRequired, setProfilePhotoRequired] = useState(false)
-  const [currentVersion, setCurrentVersion] = useState('2026-10-22')
+  const [currentVersion, setCurrentVersion] = useState('2026-12-21')
   const [checking, setChecking] = useState(true)
 
   useEffect(() => {
@@ -194,6 +194,7 @@ export default function ConsentPage() {
                   <p className={styles.itemDesc}>
                     Course registrations, timetable slot assignments, and credit statements are processed
                     to automate schedule coordination and official credit ledgers.
+                    Assigned teachers share internal assessment marks in FYIMP. If enabled, an external AI provider reads teacher instructions and component names. FYIMP compares scores and calculates totals locally.
                   </p>
                 </div>
               </div>

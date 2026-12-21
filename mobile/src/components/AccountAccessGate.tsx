@@ -39,6 +39,7 @@ export function AccountAccessGate({ children }: { children: React.ReactNode }) {
     <Text style={{ fontSize: 24 }}>Data privacy and terms</Text>
     <Text>Policy version: {consent.data?.currentVersion}</Text>
     <Text>Your identity, course registrations, timetable and attendance records are used for institutional administration. Location is used to validate campus sign-in; raw GPS coordinates are not retained by the backend.</Text>
+    <Text>Assigned teachers share internal assessment marks in FYIMP. If enabled, an external AI provider reads teacher instructions and component names. FYIMP compares scores and calculates totals locally.</Text>
     <Button title="Read privacy policy" onPress={() => void Linking.openURL(`${ENV.PORTAL_URL}/privacy-policy`)} />
     <Button title="Read terms of use" onPress={() => void Linking.openURL(`${ENV.PORTAL_URL}/terms-of-use`)} />
     <Text>{error}</Text>

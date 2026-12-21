@@ -25,9 +25,9 @@ for (const [theme, width] of [['light', 1280], ['dark', 375], ['light', 360], ['
     await page.route('**/api/assessments/**', route => {
       const { action } = route.request().postDataJSON()
       if (action === 'generate') return route.fulfill({ status: 400, json: { message: 'Missing marks', missing: ['0'] } })
-      if (route.request().url().endsWith('term1')) return route.fulfill({ json: { components: [], students: [], marks: [] } })
+      if (route.request().url().endsWith('term1')) return route.fulfill({ json: { aiEnabled: true, components: [], students: [], marks: [] } })
       if (action === 'batch' || !attempts++) return route.fulfill({ status: 500, json: {} })
-      return route.fulfill({ json: { components, students, marks: [{ student_id: 's1', component_id: '0', marks_obtained: 16 }] } })
+      return route.fulfill({ json: { aiEnabled: true, components, students, marks: [{ student_id: 's1', component_id: '0', marks_obtained: 16 }] } })
     })
     await page.goto('/dashboard/teacher')
     await page.evaluate(mode => document.documentElement.dataset.theme = mode, theme)

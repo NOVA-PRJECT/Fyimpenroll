@@ -48,9 +48,19 @@ const promote = ids => db.query('SELECT public.promote_campus_students_atomic($1
 const graduate = (ids,students) => db.query('SELECT public.delete_graduating_students($1,$2::uuid[],$3) AS result',[ids.campus,students,ids.director])
 const record = async (table,id) => (await db.query(`SELECT to_jsonb(t) AS row FROM public.${table} t WHERE id=$1`,[id])).rows[0]?.row
 
-test('restores 21 backend-only tables and replaces all retired lifecycle routines',async()=>{
+test('restores backend-only lifecycle tables and replaces all retired lifecycle routines',async()=>{
  assert.equal((await db.query('SELECT public.production_readiness() AS value')).rows[0].value.ready,true)
- assert.equal((await db.query("SELECT count(*)::int n FROM pg_tables WHERE schemaname='public'")).rows[0].n,21)
+ for (const name of ['students','student_registrations','teacher_course_assignments','timetable_entries','assessment_components','assessment_marks']) {
+   const {rows} = await db.query("SELECT rowsecurity FROM pg_tables WHERE schemaname='public' AND tablename=$1",[name])
+   assert.deepEqual(rows,[{rowsecurity:true}],name)
+   const grants = await db.query("SELECT grantee FROM information_schema.table_privileges WHERE table_schema='public' AND table_name=$1 AND grantee IN ('PUBLIC','anon','authenticated')",[name])
+   assert.deepEqual(grants.rows,[],name)
+ }
+ for (const signature of ['promote_campus_students_atomic(uuid,uuid,text)','promote_campus_students_once(uuid,uuid,text)',
+   'prepare_graduation(uuid,uuid[],uuid)','graduate_candidate_database(uuid,uuid)','finish_graduation_candidate(uuid,uuid,text)',
+   'cleanup_concluded_semester_attendance(uuid,text,smallint)']) {
+   assert.equal((await db.query('SELECT to_regprocedure($1) AS routine',['public.'+signature])).rows[0].routine,null,signature)
+ }
 })
 test('promotion preserves the academic ledger and teaching history while clearing temporary data',async()=>{
  const ids=await fixture(1)

@@ -1,7 +1,5 @@
 import { BadGatewayException, BadRequestException, HttpException, ServiceUnavailableException } from '@nestjs/common'
-import { randomBytes, randomInt } from 'node:crypto'
 import { z } from 'zod'
-import { mapWithConcurrency } from '../../core/database/pagination.util'
 
 export const points = z.number().int().min(0).max(999999)
 export type Component = { id: string; name: string; type: string; maximum_marks: number }
@@ -19,13 +17,21 @@ const planSchema = z.strictObject({
   })),
   excluded: z.array(z.string()),
 })
-const answerSchema = z.strictObject({
-  selections: z.array(z.strictObject({ alias: z.string(), ids: z.array(z.string()) })),
-})
+export function assessmentAiEnabled(): boolean {
+  if (process.env.ASSESSMENT_AI_APPROVED !== 'true') return false
+  if (process.env.GEMINI_API_KEY?.trim()) return true
+  if (!process.env.ASSESSMENT_AI_URL || !process.env.ASSESSMENT_AI_MODEL?.trim()) return false
+  try {
+    const url = new URL(process.env.ASSESSMENT_AI_URL)
+    return url.protocol === 'https:' && !url.username && !url.password
+  } catch { return false }
+}
+
 const hundredths = (n: number) => BigInt(Math.round(n * 100))
 const invalid = () => new BadGatewayException('Incomplete or invalid AI selection. No sheet generated.')
 
 async function requestJson<T extends z.ZodType>(schema: T, instruction: string, input: object): Promise<z.output<T>> {
+  if (!assessmentAiEnabled()) throw new ServiceUnavailableException('Assessment AI is disabled.')
   const key = process.env.GEMINI_API_KEY?.trim()
   const model = process.env.GEMINI_ASSESSMENT_MODEL?.trim() || 'gemini-3.1-flash-lite'
   const url = key ? 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent'
@@ -92,13 +98,6 @@ const interpret = [
   'Never calculate marks.',
 ].join(' ')
 
-const choose = [
-  'For each alias independently select component IDs according to every group. Return one entry per alias.',
-  'The comparison values are ordered by performance within each group. Higher is better.',
-  'Take count highest values for best, one highest for alternative, every ID for mandatory.',
-  'Break ties by earlier position in group ids. Only return the alias and selected IDs. Never compute totals.',
-].join(' ')
-
 function checkText(students: Student[], fields: string[]) {
   const normalize = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
   const text = fields.map(f => ' ' + normalize(f) + ' ').join('\n')
@@ -159,14 +158,10 @@ export async function selectComponents(students: Student[], components: Componen
   })
   if (plan.excluded.length) explanation.push('Leave out ' + list(plan.excluded) + '.')
   const values = new Map(marks.map(m => [m.student_id + '/' + m.component_id, m.marks_obtained]))
-  const aliases = new Set<string>()
   const missing = new Set<string>()
-  const prepared = students.map((student, index) => {
-    let alias: string
-    do { alias = 'S' + randomBytes(5).toString('hex') } while (aliases.has(alias))
-    aliases.add(alias)
-    const comparisons: Record<string, number> = {}
-    const rankings = groups.map(group => {
+  // Keep all student-level comparisons inside FYIMP. The provider only interprets the rules.
+  const selections = students.map(student => {
+    const selected = groups.flatMap(group => {
       const scores = group.ids.map(id => {
         const c = byAlias.get(id)!
         const mark = values.get(student.id + '/' + c.id)
@@ -176,43 +171,14 @@ export async function selectComponents(students: Student[], components: Componen
       const compare = (a: typeof scores[number], b: typeof scores[number]) =>
         Number(b.obtained * a.maximum - a.obtained * b.maximum)
       scores.sort(compare)
-      // Only disclose ordering within each comparison, never actual scores or percentages.
-      let level = scores.length
-      scores.forEach((score, i) => {
-        if (i && compare(scores[i - 1], score) !== 0) level--
-        comparisons[score.id] = group.mode === 'mandatory' ? 1 : level
-      })
-      return scores.map(s => s.id)
+      // Stable sort preserves catalogue order for equal percentages.
+      return scores.slice(0, group.count).map(score => byAlias.get(score.id)!.id)
     })
-    return { student, index, alias, comparisons, rankings }
+    return { student, selected }
   })
   if (missing.size) throw new BadRequestException({
     message: 'Enter the missing marks for the selected components, then try again.', missing: [...missing], explanation, aiExplanation,
   })
-  // Do not expose the order of the roster. The mapping lives only for this invocation.
-  for (let i = prepared.length - 1; i > 0; i--) {
-    const j = randomInt(i + 1)
-    ;[prepared[i], prepared[j]] = [prepared[j], prepared[i]]
-  }
-  const batchSize = Math.max(1, Math.min(30, Math.floor(450 / ids.length)))
-  const batches: (typeof prepared)[] = []
-  for (let i = 0; i < prepared.length; i += batchSize) batches.push(prepared.slice(i, i + batchSize))
-  const results = await mapWithConcurrency(batches, 2, async batch => {
-    const rows = batch.map(({ alias, comparisons }) => ({ alias, comparisons }))
-    const { selections } = await requestJson(answerSchema, choose, { groups, rows })
-    const answer = new Map(selections.map(s => [s.alias, s.ids]))
-    if (selections.length !== batch.length || answer.size !== batch.length) throw invalid()
-    return batch.map(({ student, alias, rankings, index }) => {
-      const selected = answer.get(alias)
-      if (!selected || new Set(selected).size !== selected.length || selected.some(id => !ids.includes(id))) throw invalid()
-      const chosen = new Set(selected)
-      rankings.forEach((ranked, i) => {
-        if (ranked.some((id, j) => chosen.has(id) !== (j < groups[i].count))) throw invalid()
-      })
-      return { student, index, selected: selected.map(id => byAlias.get(id)!.id) }
-    })
-  })
-  const selections = results.flat().sort((a, b) => a.index - b.index).map(({ student, selected }) => ({ student, selected }))
   return { selections, explanation, aiExplanation }
 }
 

@@ -34,7 +34,7 @@ export default function TermsOfUsePage() {
               </span>
               <span className="text-xs text-[color:var(--portal-muted,#64748b)] hidden sm:inline">•</span>
               <span className="text-xs font-medium text-[color:var(--portal-muted,#64748b)] hidden sm:inline">
-                Version: 2026-10-22 • Effective: Oct 22, 2026
+                Version: 2026-12-21 • Effective: Dec 21, 2026
               </span>
             </div>
             <h1 className="text-3xl sm:text-4xl font-serif font-semibold text-[color:var(--portal-brand-text,#0f172a)] tracking-tight">
@@ -175,7 +175,7 @@ export default function TermsOfUsePage() {
                 6. Attendance and academic data accuracy
               </h2>
               <p className="text-sm sm:text-base text-[color:var(--portal-info-text,#334155)] leading-relaxed">
-                Attendance and coordination data recorded in the System reflects submissions made by faculty, students, and administrators through the System’s normal operation. While reasonable care is taken in the System’s design to keep this data accurate, the System is a coordination aid and does not replace the University’s own attendance and academic verification processes where those are required.
+                Assigned teachers must check internal marks and selection rules before using a generated sheet. Keep exported marksheets private and omit personal data from component names and AI instructions. Attendance and coordination data recorded in the System reflects submissions made by faculty, students, and administrators through the System’s normal operation. While reasonable care is taken in the System’s design to keep this data accurate, the System is a coordination aid and does not replace the University’s own attendance and academic verification processes where those are required.
               </p>
             </section>
 
