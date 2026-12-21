@@ -20,14 +20,21 @@ const component = z.strictObject({
   id: z.uuid(), name: z.string().trim().min(1).max(100), type: z.string().trim().min(1).max(60),
   maximum_marks: points.positive(), revision: z.number().int().nonnegative().nullable(), deleted: z.literal(false),
 })
+// Converted component scores can include hundredths. Keep the entry mode out of the RPC.
+const markIds = { component_id: z.uuid(), student_id: z.uuid() }
+const batchMark = z.union([
+  z.strictObject({ ...markIds, marks_obtained: points.nullable() }),
+  z.strictObject({
+    ...markIds, scaled: z.literal(true),
+    marks_obtained: z.number().min(0).max(999999).refine(n => Math.round(n * 100) / 100 === n),
+  }).transform(({ component_id, student_id, marks_obtained }) => ({ component_id, student_id, marks_obtained })),
+])
 const batch = z.strictObject({
   action: z.literal('batch'),
   components: z.array(z.union([component, z.strictObject({
     id: z.uuid(), revision: z.number().int().nonnegative(), deleted: z.literal(true),
   })])).refine(rows => new Set(rows.map(c => c.id.toLowerCase())).size === rows.length),
-  marks: z.array(z.strictObject({
-    component_id: z.uuid(), student_id: z.uuid(), marks_obtained: points.nullable(),
-  })).refine(rows => new Set(rows.map(m => (m.student_id + m.component_id).toLowerCase())).size === rows.length),
+  marks: z.array(batchMark).refine(rows => new Set(rows.map(m => (m.student_id + m.component_id).toLowerCase())).size === rows.length),
 })
 const command = z.discriminatedUnion('action', [
   batch,

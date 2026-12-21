@@ -21,6 +21,27 @@ function Profile({ student }: { student: Student }) {
     ? <img className={photoStyles.avatar} src={student.photoUrl} alt="" loading="lazy" onError={() => setFailed(true)} />
     : getStudentInitials(student.full_name)}</span>
 }
+type Scale = { enabled: boolean; outOf: string }
+type Scales = Record<string, Scale>
+const validMaximum = (text: string) => /^\d{1,6}$/.test(text) && Number(text) > 0
+
+// Scale once, rounding only to the database's hundredths precision.
+function convert(raw: number, outOf: number, maximum: number) {
+  return Math.round(raw * maximum * 100 / outOf) / 100
+}
+
+function readScales(key: string, components: Component[]): Scales {
+  const stored = JSON.parse(localStorage.getItem(key) ?? '{}')
+  const scales: Scales = {}
+  for (const { id } of components) {
+    const scale = stored?.[id]
+    if (typeof scale?.enabled === 'boolean' && typeof scale.outOf === 'string' && validMaximum(scale.outOf)) {
+      scales[id] = scale
+    }
+  }
+  return scales
+}
+
 type Mark = { student_id: string; component_id: string; marks_obtained: number }
 type Book = { teacherId: string; components: Component[]; students: Student[]; marks: Mark[] }
 type Interpretation = { aiExplanation: string; explanation: string[] }
@@ -82,6 +103,8 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
   const components = book?.components ?? []
   const [pending, setPending] = useState<(() => void) | null>(null)
   const [changes, setChanges] = useState<Record<string, string>>({})
+  const [scales, setScales] = useState<Scales>({})
+  const [scaleStorageError, setScaleStorageError] = useState(false)
   const [focusId, setFocusId] = useState('')
   const [storageError, setStorageError] = useState(false)
   const [prompt, setPrompt] = useState('')
@@ -102,6 +125,17 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
   const scope = currentDataScope()
   const cacheKey = useMemo(() => ['assessment-book', scope, endpoint], [scope, endpoint])
   const promptKey = (teacher: string) => 'fyimp:rules:assessment:' + teacher + ':' + endpoint
+
+  const scaleKey = (teacher: string) => 'fyimp:assessment:scales:' + teacher + ':' + endpoint
+
+  function storeScales(next: Scales) {
+    setScales(next)
+    if (!book?.teacherId) return
+    try {
+      localStorage.setItem(scaleKey(book.teacherId), JSON.stringify(next))
+      setScaleStorageError(false)
+    } catch { setScaleStorageError(true) }
+  }
 
   function commitBook(next: Book) {
     if (currentDataScope() !== scope) return
@@ -145,6 +179,10 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
         if (!active) return
         setBook(data)
         if (data.teacherId) {
+          try {
+            setScales(readScales(scaleKey(data.teacherId), data.components))
+            setScaleStorageError(false)
+          } catch { setScaleStorageError(true) }
           try {
             setPrompt(localStorage.getItem(promptKey(data.teacherId)) ?? '')
             setStorageError(false)
@@ -226,9 +264,44 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
     setError('')
     setNotice('')
   }
-  function valueAt(key: string) {
-    return changes[key] ?? String(saved.get(key) ?? '')
+  const editedColumns = new Set(Object.keys(changes).map(key => key.split('/')[1]))
+  function scaleControl(c: Component) {
+    const scale = scales[c.id] ?? { enabled: false, outOf: String(c.maximum_marks) }
+    const locked = editedColumns.has(c.id)
+    const update = (next: Scale) => storeScales({ ...scales, [c.id]: next })
+    return <div className={styles.scaleControl}>
+      <label>
+        <input type="checkbox" aria-label={'Scale marks for ' + c.name} checked={scale.enabled} disabled={locked}
+          onChange={e => update({ enabled: e.target.checked, outOf: validMaximum(scale.outOf) ? scale.outOf : String(c.maximum_marks) })} />
+        Scale
+      </label>
+      {scale.enabled && <label>Out of
+        <input type="text" inputMode="numeric" autoComplete="off" maxLength={6} disabled={locked}
+          aria-label={'Conducted maximum for ' + c.name} aria-invalid={!validMaximum(scale.outOf)}
+          value={scale.outOf} onFocus={e => e.target.select()}
+          onChange={e => {
+            if (/^\d{0,6}$/.test(e.target.value)) update({ ...scale, outOf: e.target.value })
+          }} />
+      </label>}
+      {scale.enabled && !validMaximum(scale.outOf) && <small className={styles.invalid}>Enter 1 to 999999</small>}
+    </div>
   }
+
+  function entryMaximum(c: Component) {
+    const scale = scales[c.id]
+    return scale?.enabled ? Number(scale.outOf) : c.maximum_marks
+  }
+
+  // A previously saved score may not have an exact whole-number equivalent on a new scale.
+  function savedEntry(key: string, c: Component) {
+    const mark = saved.get(key)
+    if (mark == null) return ''
+    if (!scales[c.id]?.enabled) return String(mark)
+    const outOf = entryMaximum(c)
+    const raw = Math.round(mark * outOf / c.maximum_marks)
+    return outOf && convert(raw, outOf, c.maximum_marks) === mark ? String(raw) : ''
+  }
+
   function invalid(value: string, maximum: number) {
     return value !== '' && (!/^\d+$/.test(value) || Number(value) > maximum)
   }
@@ -247,13 +320,21 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
   function markCell(student: Student, component: Component, index: number, inDialog = false) {
     const key = student.id + '/' + component.id
     const prefix = inDialog ? 'focus-mark-' : 'mark-'
-    const value = valueAt(key)
-    const bad = invalid(value, component.maximum_marks)
+    const scaled = scales[component.id]?.enabled
+    const maximum = entryMaximum(component)
+    const original = savedEntry(key, component)
+    const value = changes[key] ?? original
+    const bad = key in changes && invalid(value, maximum)
+    const preview = key in changes
+      ? (scaled && value && !bad ? convert(Number(value), maximum, component.maximum_marks) : null)
+      : saved.get(key)
+    const hintId = prefix + 'hint-' + key
     return <td key={component.id}>
       <input id={prefix + key} inputMode="numeric" enterKeyHint="next" autoComplete="off"
         aria-label={component.name + ' for ' + student.full_name}
-        data-edited={key in changes} aria-invalid={bad} aria-describedby={bad ? prefix + 'invalid-' + key : undefined}
+        data-edited={key in changes} aria-invalid={bad} disabled={!maximum} aria-describedby={bad || (scaled && preview != null) ? hintId : undefined}
         placeholder="—" value={value}
+        onFocus={event => { if (value.includes('.')) event.target.select() }}
         onKeyDown={event => {
           if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
           event.preventDefault()
@@ -269,13 +350,19 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
           setSheet(undefined)
           setChanges(previous => {
             const next = { ...previous, [key]: text }
-            if (text === String(saved.get(key) ?? '')) delete next[key]
+            if (text === original && (original || !saved.has(key))) delete next[key]
             return next
           })
           setNotice('')
           setError('')
         }} />
-      {bad && <small className={styles.invalid} id={prefix + 'invalid-' + key}>Whole numbers from 0 to {component.maximum_marks}</small>}
+      {bad && <small className={styles.invalid} id={hintId}>Whole numbers from 0 to {maximum}</small>}
+      {scaled && preview != null && <small className={styles.converted} id={hintId}>
+        {key in changes ? '→ ' : 'Saved '}{preview} / {component.maximum_marks}
+      </small>}
+      {scaled && maximum > 0 && !original && saved.has(key) && !(key in changes) &&
+        <button type="button" className={styles.clearMark} aria-label={'Clear saved ' + component.name + ' for ' + student.full_name}
+          onClick={() => { setChanges(previous => ({ ...previous, [key]: '' })); setSheet(undefined); setNotice('') }}>Clear</button>}
     </td>
   }
   function resetFilter() {
@@ -287,6 +374,10 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
     const kept = new Set(next.map(c => c.id))
     const removed = components.filter(c => !kept.has(c.id))
     for (const c of next) {
+      if (scales[c.id]?.enabled && editedColumns.has(c.id) && components.find(item => item.id === c.id)?.maximum_marks !== c.maximum_marks) {
+        fail('Save or discard the scaled marks for ' + c.name + ' before changing its maximum.')
+        return
+      }
       if (book.marks.some(m => m.component_id === c.id && m.marks_obtained > c.maximum_marks)) {
         fail('A saved mark exceeds the new maximum for ' + c.name + '. Adjust the saved marks first or raise the maximum.')
         return
@@ -304,6 +395,7 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
         components: next.map(c => ({ ...c, revision: data.revisions[c.id] })),
         marks: book.marks.filter(m => kept.has(m.component_id)),
       })
+      if (removed.length) storeScales(Object.fromEntries(Object.entries(scales).filter(([id]) => kept.has(id))))
       setChanges(retained)
       setSheet(undefined)
       setFeedback({})
@@ -321,16 +413,25 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
     for (const s of book.students) {
       for (const c of components) {
         const key = s.id + '/' + c.id
-        const value = valueAt(key)
-        if (invalid(value, c.maximum_marks)) {
+        const ids = { student_id: s.id, component_id: c.id }
+        if (!(key in changes)) {
+          const score = saved.get(key)
+          if (score != null) updated.push({ ...ids, marks_obtained: score })
+          continue
+        }
+        const value = changes[key]
+        const maximum = entryMaximum(c)
+        if (!maximum || invalid(value, maximum)) {
+          go(1)
           resetFilter()
           requestAnimationFrame(() => document.getElementById('mark-' + key)?.focus())
-          setError('Check ' + c.name + ' for ' + s.full_name + '. Enter 0 to ' + c.maximum_marks + ' using whole numbers.')
+          setError('Check ' + c.name + ' for ' + s.full_name + '. Enter 0 to ' + maximum + ' using whole numbers.')
           return
         }
-        const ids = { student_id: s.id, component_id: c.id }
-        if (key in changes) marks.push({ ...ids, marks_obtained: value === '' ? null : Number(value) })
-        if (value !== '') updated.push({ ...ids, marks_obtained: Number(value) })
+        const score = value === '' ? null : scales[c.id]?.enabled
+          ? convert(Number(value), maximum, c.maximum_marks) : Number(value)
+        marks.push({ ...ids, marks_obtained: score, ...(scales[c.id]?.enabled && score != null ? { scaled: true } : {}) })
+        if (score != null) updated.push({ ...ids, marks_obtained: score })
       }
     }
     // The batch RPC checks the committed component snapshot for concurrent edits.
@@ -367,7 +468,7 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
         </div>
         <p>Press Enter to move down. Use Save marks in the table to save your edits.</p>
         <div className={styles.scroll}><table>
-          <thead><tr><th>Name</th><th>Mark / {focused.maximum_marks}</th></tr></thead>
+          <thead><tr><th>Name</th><th>Mark / {focused.maximum_marks}{scaleControl(focused)}</th></tr></thead>
           <tbody>{visible.map((student, index) => <tr key={student.id}>
             <td>{student.full_name}</td>{markCell(student, focused, index, true)}
           </tr>)}</tbody>
@@ -398,11 +499,12 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
         <button aria-pressed={step === 2} onClick={() => go(2)}>Final Marksheet</button>
       </div>
       {step === 1 && <>
+        {scaleStorageError && <p role="alert">Browser storage unavailable. Check each column’s scale before entering marks.</p>}
         {(!!components.length || dirty) && <div className={styles.toolbar}>
           <div className={styles.hint}>
             {dirty ? <><strong>Unsaved changes{editedCount ? ' · ' + editedCount + (editedCount === 1 ? ' mark edited' : ' marks edited') : ''}</strong>
-              <small>Save before generating the final marksheet.</small></> :
-              <span>Enter whole numbers. Leave unmarked scores blank. Press Enter to move down.</span>}
+              <small>Save or discard edits before changing the scale of an edited column.</small></> :
+              <span>Enter whole marks. Press Enter to move down. Turn on Scale if the test was out of a different maximum.</span>}
           </div>
           {dirty && <button onClick={() => { setChanges({}); resetFilter(); go(1) }}>Discard edits</button>}
           <button className={styles.primary} disabled={!dirty} onClick={() => save()}><Save size={16} /> Save marks</button>
@@ -438,7 +540,7 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
             {columns.map(c => <th scope="col" key={c.id} className={styles.componentHead}>
               <button type="button" aria-label={'Focus on ' + c.name} title={'Focus on ' + c.name}
                 onClick={() => setFocusId(c.id)}><Focus size={16} /></button>
-              {c.name}<small>{c.type} · Max {c.maximum_marks}</small></th>)}
+              {c.name}<small>{c.type} · Max {c.maximum_marks}</small>{scaleControl(c)}</th>)}
           </tr></thead>
           <tbody>{visible.map((s, index) => <tr key={s.id}>
             <td><Profile student={s} /></td><td>{s.full_name}<small className={styles.mobileNumber}>{register(s)}</small></td><td>{register(s)}</td>

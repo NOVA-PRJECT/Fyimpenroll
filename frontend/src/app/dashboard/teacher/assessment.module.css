@@ -281,3 +281,39 @@
 .focusDialog tr:focus-within { background: var(--soft); }
 .focusDialog input[aria-invalid=true] { outline: 2px solid var(--error); }
 .focusDialog input[data-edited=true] { background: var(--soft); }
+
+.panel .scaleControl {
+  margin-top: .35rem;
+  display: grid;
+  gap: .2rem;
+  justify-items: start;
+  font-size: .78rem;
+}
+.panel .scaleControl label {
+  display: flex;
+  align-items: center;
+  gap: .38rem;
+  min-height: 30px;
+  cursor: pointer;
+}
+.panel .scaleControl input[type=checkbox] { margin: 0; min-height: 0; }
+.panel .scaleControl input[type=text] {
+  width: 4.6rem;
+  padding: .35rem;
+  text-align: center;
+  font-size: .88rem;
+  min-height: 36px;
+  font-variant-numeric: tabular-nums;
+}
+.panel .scaleControl label:has(:disabled) { opacity: .7; cursor: default; }
+.panel .scaleControl label:has(:checked), .panel small.converted { color: var(--accent); }
+.panel small.converted { font-variant-numeric: tabular-nums; font-weight: 600; margin-top: .2rem; }
+.panel .clearMark { min-height: 32px; padding: .15rem .5rem; font-size: .78rem; }
+.panel .grid td input { scroll-margin-top: 12rem; }
+.focusDialog td input { scroll-margin-top: 9rem; }
+@media (max-width: 600px) {
+  .panel .scaleControl label { min-height: 36px; }
+  .panel .scaleControl input[type=text] { font-size: 1rem; width: 4.8rem; }
+  .panel .grid th.componentHead:has(:checked) { min-width: 144px; }
+  .panel .focusDialog :is(th, td):last-child:has(.scaleControl) { width: 144px; }
+}

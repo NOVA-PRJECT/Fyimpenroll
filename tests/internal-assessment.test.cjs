@@ -181,6 +181,13 @@ test('controller signs roster photos only on load and sends one validated batch 
   assert.equal(writes.length, 1)
   assert.equal(writes[0].name, 'save_assessment_book')
   assert.deepEqual(writes[0].args.p_input, input)
+  const converted = { ...marks[1], marks_obtained: 8.5 }
+  await run({ ...input, marks: [{ ...converted, scaled: true }] })
+  assert.deepEqual(writes[1].args.p_input.marks, [converted])
+  for (const value of [1.123, -1, 1000000]) {
+    await assert.rejects(run({ ...input, marks: [{ ...converted, scaled: true, marks_obtained: value }] }), /whole numbers/)
+  }
+  assert.equal(writes.length, 2)
   assert.equal(logs[0].metadata.student_count, 2)
   assert.doesNotMatch(JSON.stringify(logs), /marks_obtained|Anna|signed/)
 })
