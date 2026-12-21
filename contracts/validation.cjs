@@ -45,48 +45,22 @@ const RegistrationSubmitSchema = z.object({ semester: z.number().int().min(1).ma
 const SlotUpdateSchema = z.object({ slot_key: z.string().regex(/^slot_[1-8]$/), course_id: Uuid }).strict()
 const REGISTER_NUMBER_REGEX = /^[A-Z]{2}\d{2}[A-Z]{4}\d{3}$/
 const normalizeRegisterNumber = value => String(value ?? '').trim().toUpperCase()
-const departmentCodeLetters = departmentCode => String(departmentCode ?? '').trim().toUpperCase().replace(/[^A-Z]/g, '')
 const expectedRegisterYear = academicYearJoined => {
   const yearMatch = /^(\d{4})-\d{2}$/.exec(String(academicYearJoined ?? '').trim())
   return yearMatch ? yearMatch[1].slice(2) : null
 }
-const matchesDepartmentLetters = (twoLetters, departmentCode) => {
-  const letters = departmentCodeLetters(departmentCode)
-  if (letters.length < 2) return true
-  if (letters.length === 2) return twoLetters === letters
-  const counts = {}
-  for (const ch of letters) counts[ch] = (counts[ch] || 0) + 1
-  for (const ch of twoLetters) {
-    if (!counts[ch]) return false
-    counts[ch] -= 1
-  }
-  return true
-}
-const expectedRegisterPrefix = (departmentCode, academicYearJoined) => {
-  const letters = departmentCodeLetters(departmentCode)
+const matchesDepartmentLetters = twoLetters => /^[A-Z]{2}$/.test(String(twoLetters ?? '').trim().toUpperCase())
+const expectedRegisterPrefix = () => null
+const registerNumberErrorMessage = (_departmentCode, academicYearJoined) => {
   const year = expectedRegisterYear(academicYearJoined)
-  if (letters.length !== 2 || !year) return null
-  return letters + year
-}
-const registerNumberErrorMessage = (departmentCode, academicYearJoined) => {
-  const letters = departmentCodeLetters(departmentCode)
-  const year = expectedRegisterYear(academicYearJoined)
-  if (letters.length === 2 && year) {
-    return `Register number must start with ${letters}${year} followed by 4 letters and 3 digits (example: ${letters}${year}ICSR024).`
-  }
-  if (letters.length > 2 && year) {
-    const sample = letters.slice(0, 2)
-    return `Register number must start with any 2 letters from ${letters}, then ${year}, followed by 4 letters and 3 digits (example: ${sample}${year}ICSR024).`
-  }
   if (year) {
-    return `Register number must be 2 department letters, then ${year}, followed by 4 letters and 3 digits (example: IT${year}ICSR024).`
+    return `Register number must be 2 letters, then ${year}, followed by 4 letters and 3 digits (example: IT${year}ICSR024).`
   }
-  return 'Register number must be 2 department letters, 2 joining-year digits, 4 letters, and 3 digits (example: IT25ICSR024).'
+  return 'Register number must be 2 letters, 2 joining-year digits, 4 letters, and 3 digits (example: IT25ICSR024).'
 }
-const isValidRegisterNumber = (value, departmentCode, academicYearJoined) => {
+const isValidRegisterNumber = (value, _departmentCode, academicYearJoined) => {
   const normalized = normalizeRegisterNumber(value)
   if (!REGISTER_NUMBER_REGEX.test(normalized)) return false
-  if (departmentCode !== undefined && !matchesDepartmentLetters(normalized.slice(0, 2), departmentCode)) return false
   if (academicYearJoined !== undefined) {
     const year = expectedRegisterYear(academicYearJoined)
     if (year && normalized.slice(2, 4) !== year) return false
@@ -105,7 +79,7 @@ const compareByRegisterNumber = (a, b) => {
 }
 const RegisterNumberSchema = z.preprocess(
   value => typeof value === 'string' ? normalizeRegisterNumber(value) : value,
-  z.string().regex(REGISTER_NUMBER_REGEX, 'Register number must be 2 department letters, 2 joining-year digits, 4 letters, and 3 digits (example: IT25ICSR024).'),
+  z.string().regex(REGISTER_NUMBER_REGEX, 'Register number must be 2 letters, 2 joining-year digits, 4 letters, and 3 digits (example: IT25ICSR024).'),
 )
 const UpdateRegisterNumberSchema = z.object({ register_number: RegisterNumberSchema }).strict()
 const TeacherProvisioningSchema = z.object({ full_name: z.string().trim().min(1).max(100), email: z.string().email().max(254), password: TemporaryPassword })

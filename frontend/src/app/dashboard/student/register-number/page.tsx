@@ -217,7 +217,7 @@ export default function RegisterNumberPage() {
                 <p className={styles.subtitle}>
                   {status.required
                     ? 'Semester 2 and higher students must enter their official university register number before opening the dashboard.'
-                    : 'Keep your university register number up to date. Changes are checked against your department and joining year.'}
+                    : 'Keep your university register number up to date. Changes must match the 11-character format and your joining year.'}
                 </p>
               </header>
 
