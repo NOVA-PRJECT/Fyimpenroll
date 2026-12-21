@@ -60,11 +60,15 @@ for (const [theme, width] of [['light', 1280], ['dark', 375], ['light', 360], ['
     const scroller = await page.getByRole('region', { name: 'Student marks' }).boundingBox()
     expect(first.x + first.width).toBeLessThanOrEqual(scroller.x + scroller.width)
     const grid = page.getByRole('region', { name: 'Student marks' })
-    const divider = grid.locator('th').nth(3)
-    await expect(divider).toHaveCSS('border-left-style', 'solid')
-    await expect(divider).toHaveCSS('border-left-width', width <= 600 ? '1px' : '2px')
-    await expect(grid.locator('tbody tr').first().locator('td').nth(3)).toHaveCSS('border-left',
-      await divider.evaluate(el => getComputedStyle(el).borderLeft))
+    const standard = await grid.locator('th').nth(4).evaluate(el => getComputedStyle(el).borderRight)
+    expect(standard).toMatch(/^1px solid /)
+    for (const cells of [grid.locator('th'), grid.locator('tbody tr').first().locator('td')]) {
+      const previous = cells.nth(width <= 600 ? 1 : 2)
+      await expect(previous).toHaveCSS('border-right-width', width <= 600 ? '1px' : '0px')
+      await expect(cells.nth(3)).toHaveCSS('border-left-width', width <= 600 ? '0px' : '1px')
+      if (width <= 600) await expect(previous).toHaveCSS('border-right', standard)
+      else await expect(cells.nth(3)).toHaveCSS('border-left', standard)
+    }
     await grid.evaluate(el => { el.scrollLeft = el.scrollWidth })
     await expect.poll(() => grid.locator('th').nth(1).evaluate(el => {
       const rect = el.getBoundingClientRect()

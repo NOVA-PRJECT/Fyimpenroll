@@ -58,9 +58,11 @@
   .panel form > .row > label { width: 100%; }
 }
 .panel .grid th, .panel .grid td { border-right: 1px solid var(--portal-border, #dde5ee); }
-/* Keep the divider on the first component even when the register column is hidden. */
-.panel .grid :is(th, td):nth-child(3) { border-right: 0; }
-.panel .grid :is(th, td):nth-child(4) { border-left: 2px solid var(--portal-strong-border, #b4c4d8); }
+/* On phones the sticky name column already draws this divider. */
+@media (width > 600px) {
+  .panel .grid :is(th, td):nth-child(3) { border-right: 0; }
+  .panel .grid :is(th, td):nth-child(4) { border-left: 1px solid var(--portal-border, #dde5ee); }
+}
 .panel .grid th { z-index: 2; vertical-align: bottom; }
 .grid th:nth-child(n+4) { min-width: 124px; max-width: 200px; overflow-wrap: anywhere; }
 .grid td:nth-child(2) { min-width: 150px; font-weight: 600; }
@@ -116,7 +118,7 @@
 .dialogFooter { position: sticky; bottom: -1px; background: var(--portal-surface, white); padding-top: 12px; border-top: 1px solid var(--line); }
 .dialogFooter .message { margin-bottom: 10px; }
 .fields { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; margin-top: 12px; }
-.grid td:nth-child(2), .panel .grid th:nth-child(2) { position: sticky; left: 0; box-shadow: 1px 0 var(--line); }
+.grid td:nth-child(2), .panel .grid th:nth-child(2) { position: sticky; left: 0; }
 .grid td:nth-child(2) { z-index: 1; background: inherit; }
 .panel .grid th:nth-child(2) { z-index: 3; white-space: nowrap; }
 .scroll { isolation: isolate; min-width: 0; }
@@ -208,8 +210,6 @@
   .panel .steps button { font-size: .78rem; padding: .4rem .2rem; }
   .panel .mobileNumber { display: block; font-weight: 400; }
   .grid :is(th, td):nth-child(3) { display: none; }
-  .panel .grid :is(th, td):nth-child(2) { box-shadow: none; border-right-color: var(--portal-strong-border, #b4c4d8); }
-  .panel .grid :is(th, td):nth-child(4) { border-left-width: 1px; }
   .grid input { scroll-margin-left: 115px; }
   .grid td input { width: 76px; }
   .grid td:nth-child(2) { min-width: 104px; max-width: 32vw; }
