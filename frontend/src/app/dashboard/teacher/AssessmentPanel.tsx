@@ -1,7 +1,7 @@
 'use client'
 import photoStyles from '@/components/profile-photo.module.css'
 
-import { type Ref, useEffect, useImperativeHandle, useMemo, useState } from 'react'
+import { type ReactNode, type Ref, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { currentDataScope, dataClient } from '@/core/data-cache'
 import { Focus, AlertCircle, CheckCircle2, Download, LoaderCircle, Plus, RefreshCw, Save, Search, Settings, TableProperties, Users } from 'lucide-react'
 import { apiErrorMessage } from '@/core/api-error'
@@ -22,6 +22,44 @@ function Profile({ student }: { student: Student }) {
     : getStudentInitials(student.full_name)}</span>
 }
 type Scale = { enabled: boolean; outOf: string }
+function ScaleBar({ enabled, locked, children }: { enabled: boolean; locked: boolean; children: ReactNode }) {
+  const id = useId()
+  const tip = useRef<HTMLSpanElement>(null)
+  function hide() {
+    tip.current?.hidePopover()
+  }
+  function show(x: number, y: number) {
+    const el = tip.current
+    if (!el) return
+    // The top layer keeps the hint above sticky headers and inside the focus dialog.
+    if (!el.matches(':popover-open')) el.showPopover()
+    const left = Math.min(x + 12, window.innerWidth - el.offsetWidth - 8)
+    const top = y + 18 + el.offsetHeight > window.innerHeight - 8 ? y - el.offsetHeight - 12 : y + 18
+    el.style.left = Math.max(8, left) + 'px'
+    el.style.top = Math.max(8, top) + 'px'
+  }
+  return <div className={styles.scaleBar} data-enabled={enabled} data-locked={locked}
+    tabIndex={locked ? 0 : undefined} role="group" aria-label="Mark scaling" aria-describedby={locked ? id : undefined}
+    onPointerMove={event => { if (locked && event.pointerType !== 'touch') show(event.clientX, event.clientY) }}
+    onPointerLeave={hide} onBlur={hide}
+    onFocus={event => {
+      if (!locked) return
+      const rect = event.currentTarget.getBoundingClientRect()
+      show(rect.left, rect.bottom)
+    }}
+    onKeyDown={event => {
+      if (event.key === 'Escape' && tip.current?.matches(':popover-open')) {
+        event.preventDefault()
+        hide()
+      }
+    }}>
+    {children}
+    {locked && <span ref={tip} id={id} role="tooltip" popover="manual" className={styles.scaleTip}>
+      This column has unsaved marks. Save or discard your edits to change the scale.
+    </span>}
+  </div>
+}
+
 type Scales = Record<string, Scale>
 const validMaximum = (text: string) => /^\d{1,6}$/.test(text) && Number(text) > 0
 
@@ -270,10 +308,10 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
     const locked = editedColumns.has(c.id)
     const update = (next: Scale) => storeScales({ ...scales, [c.id]: next })
     return <div className={styles.scaleControl}>
-      <div className={styles.scaleBar} data-enabled={scale.enabled}>
+      <ScaleBar enabled={scale.enabled} locked={locked}>
         <button type="button" role="switch" aria-checked={scale.enabled} disabled={locked}
           aria-label={'Scale marks for ' + c.name}
-          title={locked ? 'Save or discard edits to change scaling' : scale.enabled ? 'Turn scaling off' : 'Enter a different test maximum'}
+          title={locked ? undefined : scale.enabled ? 'Turn scaling off' : 'Enter a different test maximum'}
           onClick={event => {
             const bar = event.currentTarget.parentElement
             update({ enabled: !scale.enabled, outOf: validMaximum(scale.outOf) ? scale.outOf : String(c.maximum_marks) })
@@ -287,7 +325,7 @@ export default function AssessmentPanel({ course, delivery, code, title, setting
           onChange={e => {
             if (/^\d{0,6}$/.test(e.target.value)) update({ ...scale, outOf: e.target.value })
           }} />}
-      </div>
+      </ScaleBar>
       {scale.enabled && !validMaximum(scale.outOf) && <small className={styles.invalid}>Enter 1 to 999999</small>}
     </div>
   }
