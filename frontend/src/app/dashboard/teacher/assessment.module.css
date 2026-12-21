@@ -58,6 +58,9 @@
   .panel form > .row > label { width: 100%; }
 }
 .panel .grid th, .panel .grid td { border-right: 1px solid var(--portal-border, #dde5ee); }
+/* Keep the divider on the first component even when the register column is hidden. */
+.panel .grid :is(th, td):nth-child(3) { border-right: 0; }
+.panel .grid :is(th, td):nth-child(4) { border-left: 2px solid var(--portal-strong-border, #b4c4d8); }
 .panel .grid th { z-index: 2; vertical-align: bottom; }
 .grid th:nth-child(n+4) { min-width: 124px; max-width: 200px; overflow-wrap: anywhere; }
 .grid td:nth-child(2) { min-width: 150px; font-weight: 600; }
@@ -205,6 +208,8 @@
   .panel .steps button { font-size: .78rem; padding: .4rem .2rem; }
   .panel .mobileNumber { display: block; font-weight: 400; }
   .grid :is(th, td):nth-child(3) { display: none; }
+  .panel .grid :is(th, td):nth-child(2) { box-shadow: none; border-right-color: var(--portal-strong-border, #b4c4d8); }
+  .panel .grid :is(th, td):nth-child(4) { border-left-width: 1px; }
   .grid input { scroll-margin-left: 115px; }
   .grid td input { width: 76px; }
   .grid td:nth-child(2) { min-width: 104px; max-width: 32vw; }
