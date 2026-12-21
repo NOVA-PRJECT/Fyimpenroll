@@ -25,10 +25,7 @@ export async function performLogout(): Promise<boolean> {
     const result = await response.json()
     if (!response.ok || result.success !== true) throw new Error('Logout could not be confirmed.')
     try { clearSessionStorage() } catch { /* Blocked storage must not prevent cookie logout. */ }
-    const destination = result.revoked === false
-      ? '/login?message=' + encodeURIComponent('Signed out on this browser. Server session revocation could not be confirmed.')
-      : '/login'
-    navigateAfterSessionChange(destination)
+    navigateAfterSessionChange('/login?logged_out=1')
     return true
   } catch {
     return false

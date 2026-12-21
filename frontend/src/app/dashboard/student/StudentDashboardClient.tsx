@@ -315,7 +315,7 @@ export default function StudentDashboardClient({
             </button>
           )}
           <NavigationLink
-            href="/register-number"
+            href="/dashboard/student/register-number"
             className={styles.logoutBtn}
             title="Edit register number"
             aria-label="Edit register number"
@@ -446,7 +446,7 @@ export default function StudentDashboardClient({
               {studentInfo.register_number && (
                 <p>Register no: <strong>{studentInfo.register_number}</strong></p>
               )}
-              <NavigationLink href="/register-number" onClick={() => setAccountOpen(false)}>
+              <NavigationLink href="/dashboard/student/register-number" onClick={() => setAccountOpen(false)}>
                 <Hash size={20} /> Edit register number
               </NavigationLink>
               {photoState?.eligible && (

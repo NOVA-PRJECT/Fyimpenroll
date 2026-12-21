@@ -3,6 +3,7 @@ export const Uuid: z.ZodString
 export const Revision: z.ZodNumber
 export const CalendarDate: z.ZodType<string>
 export const Password: z.ZodString
+export const TemporaryPassword: z.ZodString
 export const UniqueIds: z.ZodType<string[]>
 export const ChangePasswordSchema: z.ZodType<{ current_password: string; new_password: string; confirm_password?: string }>
 export const RecoveryTokenHash: z.ZodType<string>

@@ -124,7 +124,7 @@ export async function middleware(request: NextRequest) {
   const isDashboardRoute = pathname === '/dashboard' || pathname.startsWith('/dashboard/')
   const isConsentRoute = pathname.startsWith('/consent')
   const isProfilePhotoRoute = pathname === '/profile-photo' || pathname.startsWith('/profile-photo/')
-  const isRegisterNumberRoute = pathname === '/register-number' || pathname.startsWith('/register-number/')
+  const isRegisterNumberRoute = pathname === '/dashboard/student/register-number' || pathname.startsWith('/dashboard/student/register-number/')
   const isHomeRoute = pathname === '/'
   const isApiRoute = pathname.startsWith('/api')
 
@@ -150,7 +150,7 @@ export async function middleware(request: NextRequest) {
     return clearAuthCookies(isLoginRoute || isHomeRoute || isPasswordResetRoute ? NextResponse.next() : NextResponse.redirect(new URL('/login', request.url)))
   }
 
-  const needsRole = isDashboardRoute || isConsentRoute || isProfilePhotoRoute || isRegisterNumberRoute || isLoginRoute || isHomeRoute
+  const needsRole = isDashboardRoute || isConsentRoute || isProfilePhotoRoute || isLoginRoute || isHomeRoute
   if (!needsRole && !isPasswordResetRoute && !isSharedChangePasswordRoute) return NextResponse.next()
 
   let token = request.cookies.get('auth_token')?.value
@@ -172,7 +172,7 @@ export async function middleware(request: NextRequest) {
 
   // Handle unavailable backend
   if (profile.kind === 'unavailable') {
-    if (isDashboardRoute || isConsentRoute || isProfilePhotoRoute || isRegisterNumberRoute || isSharedChangePasswordRoute) {
+    if (isDashboardRoute || isConsentRoute || isProfilePhotoRoute || isSharedChangePasswordRoute) {
       const response = NextResponse.rewrite(new URL('/service-unavailable', request.url), { status: 503 })
       if (refreshedTokens) attachAuthCookies(response, refreshedTokens.token, refreshedTokens.refreshToken)
       return response
@@ -182,7 +182,7 @@ export async function middleware(request: NextRequest) {
 
   // Handle unauthorized (no valid session and refresh failed)
   if (profile.kind === 'unauthorized') {
-    if (isDashboardRoute || isConsentRoute || isProfilePhotoRoute || isRegisterNumberRoute || isSharedChangePasswordRoute) {
+    if (isDashboardRoute || isConsentRoute || isProfilePhotoRoute || isSharedChangePasswordRoute) {
       const response = NextResponse.redirect(new URL('/login', request.url))
       return clearAuthCookies(response)
     }
@@ -199,7 +199,7 @@ export async function middleware(request: NextRequest) {
       isLoginRoute ||
       pathname.startsWith('/auth/logout')
 
-    if ((!isAllowedRestrictedPage && (isDashboardRoute || isProfilePhotoRoute || isRegisterNumberRoute)) || isLoginRoute || isHomeRoute) {
+    if ((!isAllowedRestrictedPage && (isDashboardRoute || isProfilePhotoRoute)) || isLoginRoute || isHomeRoute) {
       // R32: Route both student and teacher to shared authenticated /change-password route
       const dest = '/change-password'
       const response = NextResponse.redirect(new URL(dest, request.url))
@@ -219,17 +219,17 @@ export async function middleware(request: NextRequest) {
     : profile.profilePhotoRequired
       ? '/profile-photo'
       : profile.registerNumberRequired
-        ? '/register-number'
+        ? '/dashboard/student/register-number'
         : ROLE_DASHBOARD_MAP[role] || '/login'
 
   if (
     isLoginRoute ||
     isHomeRoute ||
-    (!profile.consentAccepted && ((isDashboardRoute && !isStudentChangePasswordRoute) || isProfilePhotoRoute || isRegisterNumberRoute)) ||
+    (!profile.consentAccepted && ((isDashboardRoute && !isStudentChangePasswordRoute) || isProfilePhotoRoute)) ||
     (profile.consentAccepted && isConsentRoute) ||
-    (profile.consentAccepted && profile.profilePhotoRequired && ((isDashboardRoute && !isStudentChangePasswordRoute) || isRegisterNumberRoute)) ||
+    (profile.consentAccepted && profile.profilePhotoRequired && (isDashboardRoute && !isStudentChangePasswordRoute)) ||
     (profile.consentAccepted && !profile.profilePhotoRequired && isProfilePhotoRoute) ||
-    (profile.consentAccepted && !profile.profilePhotoRequired && profile.registerNumberRequired && isDashboardRoute && !isStudentChangePasswordRoute) ||
+    (profile.consentAccepted && !profile.profilePhotoRequired && profile.registerNumberRequired && isDashboardRoute && !isStudentChangePasswordRoute && !isRegisterNumberRoute) ||
     (isRegisterNumberRoute && role !== 'student')
   ) {
     const response = NextResponse.redirect(new URL(canonicalDestination, request.url))

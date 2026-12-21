@@ -74,7 +74,7 @@ export default function StudentDashboardPage() {
         const destination = sessionRedirect(res.status, data)
         if (destination) { router.replace(destination); return }
         if (data?.profile_photo?.required) { router.replace('/profile-photo'); return }
-        if (data?.register_number?.required) { router.replace('/register-number'); return }
+        if (data?.register_number?.required) { router.replace('/dashboard/student/register-number'); return }
         if (!res.ok || !data.studentInfo) throw new Error('Your dashboard data couldn’t be loaded. Please try again.')
         setSummaryError('')
         setStudentInfo(data.studentInfo)

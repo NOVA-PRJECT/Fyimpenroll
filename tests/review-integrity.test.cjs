@@ -4,14 +4,17 @@ const { SubmitAttendanceSchema, CopyPracticalSchema, CalendarDate, AcademicYear 
 const id = '00000000-0000-4000-8000-000000000001'
 
 test('shared provisioning contracts bound passwords, academic years and teacher affiliation', () => {
-  const {TeacherProvisioningSchema,StudentProvisioningSchema,FacultyProvisioningSchema}=require('../contracts/validation.cjs')
+  const {TeacherProvisioningSchema,StudentProvisioningSchema,FacultyProvisioningSchema,ChangePasswordSchema}=require('../contracts/validation.cjs')
   const base={full_name:'Teacher',email:'teacher@test.invalid',password:'a'.repeat(257)}
   assert.equal(TeacherProvisioningSchema.safeParse(base).success,false)
+  assert.equal(TeacherProvisioningSchema.safeParse({...base,password:'tmp1'}).success,true)
   const valid={...base,password:'Safe-password-123'}
   assert.equal(TeacherProvisioningSchema.safeParse(valid).success,true)
   const student={...valid,register_number:'CAP1',current_semester:'10',academic_year_joined:'2026-28'}
   assert.equal(StudentProvisioningSchema.safeParse(student).success,false)
-  assert.equal(StudentProvisioningSchema.parse({...student,academic_year_joined:'2026-27'}).current_semester,10)
+  assert.equal(StudentProvisioningSchema.parse({...student,password:'1234',academic_year_joined:'2026-27'}).current_semester,10)
+  assert.equal(FacultyProvisioningSchema.safeParse({...valid,password:'1234',role:'teacher',campus_id:id,department_id:id}).success,false)
+  assert.equal(ChangePasswordSchema.safeParse({current_password:'old',new_password:'1234'}).success,false)
   assert.equal(FacultyProvisioningSchema.safeParse({...valid,role:'teacher',campus_id:id}).success,false)
   assert.equal(FacultyProvisioningSchema.safeParse({...valid,role:'teacher',campus_id:id,department_id:id}).success,true)
 })

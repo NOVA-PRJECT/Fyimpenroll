@@ -799,10 +799,6 @@ export default function TeacherAssignmentTab({
       setTeacherModalError('Please fill in all required fields.')
       return
     }
-    if (newTeacherPassword.length < 8) {
-      setTeacherModalError('Password must be at least 8 characters long.')
-      return
-    }
     setAddingTeacher(true)
     setTeacherModalError('')
     try {
@@ -1615,7 +1611,7 @@ export default function TeacherAssignmentTab({
                     </button>
                   </div>
                   <span className={styles.fieldHint}>
-                    Minimum 8 characters. The teacher can update their password upon first sign-in.
+                    Temporary initial password. The teacher must change it upon first sign-in.
                   </span>
                 </div>
               </div>

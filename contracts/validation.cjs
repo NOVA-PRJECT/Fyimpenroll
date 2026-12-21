@@ -7,6 +7,7 @@ const CalendarDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
 }, 'Invalid calendar date')
 const Password = z.string().min(8).max(256)
+const TemporaryPassword = z.string().min(1, 'Temporary password is required').max(256)
 const UniqueIds = z.array(Uuid).max(10000).refine(ids => new Set(ids).size === ids.length, 'Duplicate student IDs are not allowed')
 const ChangePasswordSchema = z.object({ current_password: z.string().min(1).max(256), new_password: Password,
   confirm_password: Password.optional() }).refine(value => value.confirm_password === undefined || value.confirm_password === value.new_password, 'Passwords do not match')
@@ -107,9 +108,9 @@ const RegisterNumberSchema = z.preprocess(
   z.string().regex(REGISTER_NUMBER_REGEX, 'Register number must be 2 department letters, 2 joining-year digits, 4 letters, and 3 digits (example: IT25ICSR024).'),
 )
 const UpdateRegisterNumberSchema = z.object({ register_number: RegisterNumberSchema }).strict()
-const TeacherProvisioningSchema = z.object({ full_name: z.string().trim().min(1).max(100), email: z.string().email().max(254), password: Password })
+const TeacherProvisioningSchema = z.object({ full_name: z.string().trim().min(1).max(100), email: z.string().email().max(254), password: TemporaryPassword })
 const StudentProvisioningSchema = z.object({ full_name: z.string().trim().min(1).max(100), register_number: z.string().trim().min(1).max(128),
-  email: z.string().email().max(254), password: Password, current_semester: z.coerce.number().int().min(1).max(10), academic_year_joined: AcademicYear })
+  email: z.string().email().max(254), password: TemporaryPassword, current_semester: z.coerce.number().int().min(1).max(10), academic_year_joined: AcademicYear })
 const FacultyProvisioningSchema = z.object({ full_name: z.string().trim().min(1).max(150), email: z.string().email().max(254), password: Password,
   role: z.enum(['hod','campus_director','teaching_staff','teacher']), campus_id: Uuid, department_id: Uuid.nullable().optional() })
   .refine(value => value.role !== 'teacher' || !!value.department_id, 'A teacher requires a home department')
@@ -120,7 +121,7 @@ const BlueprintUpdateSchema = z.object({ semester: z.coerce.number().int().min(1
       name: z.string().max(200).optional(), slot: z.number().int().min(1).max(8).optional() })).min(1).max(8),
   })).max(100).optional().default([]),
 }).refine(value => value.min_credits <= value.max_credits, 'Minimum credits cannot exceed maximum credits')
-module.exports = { Uuid, Revision, CalendarDate, Password, UniqueIds, ChangePasswordSchema, RecoveryTokenHash,
+module.exports = { Uuid, Revision, CalendarDate, Password, TemporaryPassword, UniqueIds, ChangePasswordSchema, RecoveryTokenHash,
   RecoveryRequestSchema, RecoveryConfirmSchema, RecoveryUpdatePasswordSchema, RecoveryPasswordSchema,
   SubmitAttendanceSchema, CopyPracticalSchema, AttendanceExportSchema, AcademicYear, CreditRangeSchema,
   CohortRequestSchema, SettingsUpdateSchema, RegistrationSubmitSchema, SlotUpdateSchema,

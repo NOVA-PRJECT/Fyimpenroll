@@ -2742,13 +2742,13 @@
   background: var(--portal-surface, white);
   color: var(--portal-brand-text, #102949);
 }
-.sheet header, .sheet button { display: flex; align-items: center; gap: .75rem; }
+.sheet header, .sheet :is(button, a) { display: flex; align-items: center; gap: .75rem; }
 .sheet header { justify-content: space-between; }
 .sheet h2 { font-size: 1.2rem; font-weight: 700; }
 .sheet p { margin: .25rem 0; color: var(--portal-muted, #52647c); }
-.sheet button { min-height: 48px; cursor: pointer; font-weight: 600; }
+.sheet :is(button, a) { min-height: 48px; cursor: pointer; font-weight: 600; text-decoration: none; color: inherit; }
 .sheet header button { min-width: 44px; justify-content: center; }
-.sheet > button { width: 100%; margin-top: .75rem; border-top: 1px solid var(--portal-border, #dce4ee); }
+.sheet > :is(button, a) { width: 100%; margin-top: .75rem; border-top: 1px solid var(--portal-border, #dce4ee); }
 .sheet > button:last-child { color: var(--portal-danger-text, #bc293e); }
 
 @media (max-width: 768px) {

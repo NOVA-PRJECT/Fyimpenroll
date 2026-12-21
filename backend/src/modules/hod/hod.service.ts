@@ -13,7 +13,6 @@ import {
 import { SupabaseService } from '../../core/database/supabase.service'
 import { StorageCleanupService } from '../../core/database/storage-cleanup.service'
 import { PROFILE_PHOTO_BUCKET } from '../student/profile-photo-eligibility'
-import { assertPasswordNotCompromised } from '../../core/security/password-security'
 import { AuditLoggerService, AuditEvents } from '../../core/logging/audit-logger.service'
 import { ServerLoggerService } from '../../core/logging/server-logger.service'
 import { AuthUser } from '../../core/auth/types'
@@ -553,11 +552,10 @@ export class HodService {
     user: AuthUser,
   ) {
     const { full_name, register_number, email, current_semester, academic_year_joined } = body
-    if (!body.password || body.password.trim().length < 8) {
-      throw new BadRequestException('A password of at least 8 characters is required to create a student account')
+    const password = typeof body.password === 'string' ? body.password.trim() : ''
+    if (!password || password.length > 256) {
+      throw new BadRequestException('A temporary password (1–256 characters) is required to create a student account')
     }
-    const password = body.password.trim()
-    await assertPasswordNotCompromised(password)
 
     const { data: authData, error: authError } = await this.supabase.admin.auth.admin.createUser({
       email,
@@ -740,11 +738,10 @@ export class HodService {
       throw new BadRequestException('Bulk student creation is limited to a maximum of 100 students per batch')
     }
 
-    if (!batchPassword || batchPassword.trim().length < 8) {
-      throw new BadRequestException('A batch default password of at least 8 characters is required for bulk creation')
+    const defaultPassword = typeof batchPassword === 'string' ? batchPassword.trim() : ''
+    if (!defaultPassword || defaultPassword.length > 256) {
+      throw new BadRequestException('A temporary batch password (1–256 characters) is required for bulk creation')
     }
-    const defaultPassword = batchPassword.trim()
-    await assertPasswordNotCompromised(defaultPassword)
     const results: any[] = []
 
     for (let i = 0; i < rows.length; i++) {
@@ -869,7 +866,6 @@ export class HodService {
     const { full_name, email, password } = body
 
     const teacherMetadata = await teacherProvisioning(this.supabase.admin, campusId, departmentId)
-    await assertPasswordNotCompromised(password)
 
     // 1. Create auth user with Supabase admin API
     const { data: authData, error: authError } = await this.supabase.admin.auth.admin.createUser({

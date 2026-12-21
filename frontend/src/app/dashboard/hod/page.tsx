@@ -318,8 +318,8 @@ export default function HodDashboard() {
 
   async function handleUpload() {
     if (!selectedFile) { setUploadError('Please select a CSV file first'); return }
-    if (!batchPassword || batchPassword.length < 8) {
-      setUploadError('Batch password must be at least 8 characters')
+    if (!batchPassword.trim()) {
+      setUploadError('Enter a temporary batch password')
       return
     }
     setUploading(true)
@@ -401,8 +401,8 @@ export default function HodDashboard() {
       setStudentError('All fields are required')
       return
     }
-    if (addPassword.length < 8) {
-      setStudentError('Password must be at least 8 characters')
+    if (!addPassword.trim()) {
+      setStudentError('Temporary password is required')
       return
     }
     setAdding(true)
@@ -715,7 +715,7 @@ export default function HodDashboard() {
                   <input
                     type={showBatchPassword ? 'text' : 'password'}
                     className={`${styles.input} password-input`}
-                    placeholder="Min. 8 characters — all students in this upload get this"
+                    placeholder="Temporary password — all students in this upload get this"
                     value={batchPassword}
                     onChange={e => setBatchPassword(e.target.value)}
                     autoComplete="new-password"
@@ -730,7 +730,7 @@ export default function HodDashboard() {
                   </button>
                 </div>
                 <p style={{ fontSize: '0.7rem', color: "var(--portal-subtle,#9ba1ab)", margin: '0.25rem 0 0' }}>
-                  Students must change this password on first login.
+                  Students must change this temporary password on first login.
                 </p>
               </div>
 
@@ -872,7 +872,7 @@ export default function HodDashboard() {
                       { label: 'Register Number *', value: addCap, set: setAddCap, type: 'text', placeholder: 'e.g. IT25ICSR024' },
                       { label: 'Academic Year Joined *', value: addYearJoined, set: setAddYearJoined, type: 'select' },
                       { label: 'Email *', value: addEmail, set: setAddEmail, type: 'email', placeholder: 'student@email.com' },
-                      { label: 'Password *', value: addPassword, set: setAddPassword, type: 'password', placeholder: 'Min. 8 characters' },
+                      { label: 'Temporary Password *', value: addPassword, set: setAddPassword, type: 'password', placeholder: 'Temporary password (changed on first login)' },
                     ].map(({ label, value, set, type, placeholder }) => (
                       <div key={label} className={styles.field}>
                         <label className={styles.label}>{label}</label>

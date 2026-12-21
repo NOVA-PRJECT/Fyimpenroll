@@ -23,7 +23,9 @@ function LoginForm() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [messageOverride, setSuccessMsg] = useState<string | null>(null)
+  const [loggedOutDismissed, setLoggedOutDismissed] = useState(false)
   const successMsg = messageOverride ?? searchParams.get('message') ?? ''
+  const showLoggedOut = !loggedOutDismissed && !successMsg && searchParams.get('logged_out') === '1'
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({})
 
 
@@ -120,6 +122,21 @@ function LoginForm() {
           {/* Card Body */}
           <div className={styles.cardBody}>
             <p className={styles.formTitle}>Sign In</p>
+
+            {/* Neutral Logout Notice */}
+            {showLoggedOut && (
+              <div role="status" className="mb-4 rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-xs bg-[color:var(--portal-surface-soft,#f1f5f9)] border border-[color:var(--portal-border,#e2e8f0)] text-[color:var(--portal-text,#334155)]">
+                <span className="font-medium leading-relaxed">Logged out.</span>
+                <button
+                  type="button"
+                  onClick={() => setLoggedOutDismissed(true)}
+                  className="text-[color:var(--portal-muted,#64748b)] hover:opacity-75 transition-opacity"
+                  aria-label="Dismiss message"
+                >
+                  <X size={16} className="shrink-0" aria-hidden="true" />
+                </button>
+              </div>
+            )}
 
             {/* Success Message Banner */}
             {successMsg && (

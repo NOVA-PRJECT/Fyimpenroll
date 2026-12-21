@@ -142,7 +142,7 @@ export class AuthService {
         : effectiveProfilePhoto.required
         ? '/profile-photo'
         : effectiveRegisterNumber.required
-        ? '/register-number'
+        ? '/dashboard/student/register-number'
         : redirectTo,
       consent,
       profile_photo: effectiveProfilePhoto,

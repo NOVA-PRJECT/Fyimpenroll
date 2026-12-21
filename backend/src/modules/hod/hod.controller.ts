@@ -199,10 +199,11 @@ export class HodController {
     if (body.rows.length > 100) {
       throw new BadRequestException('Bulk student creation is limited to a maximum of 100 students per batch')
     }
-    if (!body.batch_default_password || body.batch_default_password.trim().length < 8) {
-      throw new BadRequestException('A batch default password of at least 8 characters is required')
+    const batchPassword = typeof body.batch_default_password === 'string' ? body.batch_default_password.trim() : ''
+    if (!batchPassword || batchPassword.length > 256) {
+      throw new BadRequestException('A temporary batch password (1–256 characters) is required')
     }
-    return this.hodService.bulkCreateStudents(body.rows, body.batch_default_password.trim(), user)
+    return this.hodService.bulkCreateStudents(body.rows, batchPassword, user)
   }
 
   @Get('export-students-excel')
