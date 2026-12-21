@@ -2,7 +2,7 @@ const { test, expect } = require('@playwright/test')
 const ExcelJS = require('exceljs')
 
 test('teacher saves marks, describes selections and downloads the verified sheet', async ({ page }) => {
-  const student = { id: 's1', full_name: '=Student', department: 'English', cap_application_number: 'REG42' }
+  const student = { id: 's1', full_name: '=Student', department: 'English', register_number: 'REG42' }
   const calls = []
   page.on('pageerror', error => { throw error })
   await page.route('**/api/assessments/paper/delivery', async route => {
@@ -124,7 +124,7 @@ test('component retries and saves leave mark drafts independent', async ({ page 
     const input = route.request().postDataJSON()
     if (input.action === 'load') return route.fulfill({ json: {
       aiEnabled: true, components: [{ name: 'Exam', type: 'Exam', id: 'a', maximum_marks: 20, revision: 0 }],
-      students: [{ id: 's1', full_name: 'Anita', department: 'English', cap_application_number: 'REG11' }],
+      students: [{ id: 's1', full_name: 'Anita', department: 'English', register_number: 'REG11' }],
       marks: [{ student_id: 's1', component_id: 'a', marks_obtained: 17 }],
     } })
     writes.push(input)
@@ -170,7 +170,7 @@ test('focus entry, whole numbers, tab-scoped drafts and mark book cache', async 
     return route.fulfill({ json: {
       aiEnabled: true, teacherId: 'teacher-1',
       components: [{ name: 'Exam', type: 'Exam', id: 'a', maximum_marks: 20, revision: 0 }],
-      students: ['Asha','Ben'].map((full_name, i) => ({ id: 's' + i, full_name, department: 'IT', cap_application_number: 'REG' + i })),
+      students: ['Asha','Ben'].map((full_name, i) => ({ id: 's' + i, full_name, department: 'IT', register_number: 'REG' + i })),
       marks: [{ student_id: 's1', component_id: 'a', marks_obtained: 17 }],
     } })
   })
@@ -230,7 +230,7 @@ test('assessment drafts stay with the teacher and tab, and disabled AI leaves ma
   await context.route('**/api/attendance/period/teacher-schedule*', route => route.fulfill({ json:{} }))
   await context.route('**/api/assessments/**', route => route.fulfill({ json:{
     teacherId, aiEnabled, components:[{ id:'a', name:'Exam', type:'Exam', maximum_marks:20, revision:0 }],
-    students:[{ id:'s1', full_name:'Asha', department:'IT', cap_application_number:'REG1' }], marks:[],
+    students:[{ id:'s1', full_name:'Asha', department:'IT', register_number:'REG1' }], marks:[],
   } }))
   const open = async tab => {
     await tab.goto('/dashboard/teacher')
@@ -259,7 +259,7 @@ test('conducted maximum is local to the teacher and column, only converted score
   await page.setViewportSize({ width: 375, height: 812 })
   const courses = [{ title: 'Computing', id: 'paper', delivery_id: 'term', course_code: 'IT101', semester: 3, academic_year: '2026-27' }]
   const components = ['Exam', 'Viva'].map(name => ({ id: name, name, type: name, maximum_marks: 10, revision: 0 }))
-  const students = ['Asha', 'Ben'].map(full_name => ({ id: full_name, full_name, department: 'IT', cap_application_number: full_name }))
+  const students = ['Asha', 'Ben'].map(full_name => ({ id: full_name, full_name, department: 'IT', register_number: full_name }))
   const writes = []
   let teacherId = 'teacher-1'
   let marks = [{ student_id: 'Ben', component_id: 'Exam', marks_obtained: 6 }]

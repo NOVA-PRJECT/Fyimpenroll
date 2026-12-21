@@ -16,6 +16,15 @@ export interface AuthUser {
   token?: string
   consent?: { accepted: boolean; currentVersion: string }
   profile_photo?: { eligible: boolean; required: boolean; completed: boolean }
+  register_number?: {
+    value: string | null
+    valid: boolean
+    required: boolean
+    department_code: string | null
+    academic_year_joined: string | null
+    expected_prefix: string | null
+    format_hint: string
+  }
 }
 
 export interface RequestWithUser extends Request {

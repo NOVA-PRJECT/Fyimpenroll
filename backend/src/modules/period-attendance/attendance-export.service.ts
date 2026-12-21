@@ -1,4 +1,4 @@
-import { AttendanceExportSchema } from '@fyimp/contracts'
+import { AttendanceExportSchema, compareByRegisterNumber } from '@fyimp/contracts'
 import type { Response } from 'express'
 import {
   Injectable,
@@ -47,9 +47,10 @@ export class AttendanceExportService {
     const { data: settings, error: settingsError } = await this.supabase.admin.from('campus_settings').select('academic_year').eq('campus_id', department.campus_id).single();
     if (settingsError || !settings?.academic_year) throw new InternalServerErrorException('Active academic year unavailable');
     const rowLimit = Math.min(100000, Math.max(1, Number(process.env.EXPORT_MAX_ROWS) || 10000))
-    const studentList = await fetchAllPaginated<any>(this.supabase.admin.from('students')
-      .select('id, full_name, cap_application_number, current_semester').eq('department_id',deptId)
-      .eq('campus_id',department.campus_id).eq('current_semester',semester).order('id'), 1000, rowLimit + 1000);
+    const studentList = (await fetchAllPaginated<any>(this.supabase.admin.from('students')
+      .select('id, full_name, register_number, current_semester').eq('department_id',deptId)
+      .eq('campus_id',department.campus_id).eq('current_semester',semester).order('register_number').order('id'), 1000, rowLimit + 1000))
+      .sort(compareByRegisterNumber);
     if (studentList.length > rowLimit) throw new UnprocessableEntityException('Report exceeds the configured row limit; select a smaller cohort');
     const studentIds = studentList.map(s => s.id);
     const registrations = studentIds.length ? await fetchByIdChunks<any>(studentIds, chunk => this.supabase.admin.from('current_student_registrations')
@@ -157,7 +158,7 @@ export class AttendanceExportService {
       let presentPeriods = 0;
       const rowValues: any[] = [
         i + 1,
-        sanitizeSpreadsheetValue(student.cap_application_number || '—'),
+        sanitizeSpreadsheetValue(student.register_number || '—'),
         sanitizeSpreadsheetValue(student.full_name),
       ];
 

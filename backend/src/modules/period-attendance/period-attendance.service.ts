@@ -1,5 +1,5 @@
 import { assertDeliveryAuthority } from '../../core/auth/delivery-authority'
-import { Revision, UniqueIds } from '@fyimp/contracts'
+import { compareByRegisterNumber, Revision, UniqueIds } from '@fyimp/contracts'
 import {
   Injectable,
   BadRequestException,
@@ -593,14 +593,14 @@ export class PeriodAttendanceService {
     if (studentIds.length === 0) return [];
 
     const selectColumns = options?.includePhotoPath
-      ? 'id, full_name, cap_application_number, current_semester, campus_id, profile_photo_path'
-      : 'id, full_name, cap_application_number, current_semester, campus_id'
+      ? 'id, full_name, register_number, current_semester, campus_id, profile_photo_path'
+      : 'id, full_name, register_number, current_semester, campus_id'
     const students = await fetchByIdChunks<any>(studentIds, ids => {
       let query = this.supabase.admin.from('students').select(selectColumns).in('id', ids)
       if (campusId) query = query.eq('campus_id', campusId)
       return query.order('id')
     }, true)
-    students.sort((a, b) => a.full_name.localeCompare(b.full_name))
+    students.sort(compareByRegisterNumber)
     return students || [];
   }
 
@@ -678,7 +678,7 @@ export class PeriodAttendanceService {
       return {
         id: student.id,
         full_name: student.full_name,
-        cap_application_number: student.cap_application_number,
+        register_number: student.register_number,
         status: mark ? mark.status : 'unmarked',
         photoUrl: photoUrls.get(student.id) ?? null,
       };

@@ -59,14 +59,14 @@ const UpdateStudentSchema = z.object({
   id: z.string().optional(),
   student_id: z.string().optional(),
   full_name: z.string().min(1, 'Full name is required').max(100),
-  cap_application_number: z.string().min(1, 'CAP Application Number cannot be empty').optional(),
+  register_number: z.string().min(1, 'Register Number cannot be empty').optional(),
   current_semester: z.coerce.number().int().min(1).max(11),
 }).refine(data => data.id || data.student_id, {
   message: 'Student ID is required',
 }).transform(data => ({
   id: (data.id || data.student_id) as string,
   full_name: data.full_name,
-  cap_application_number: data.cap_application_number?.trim(),
+  register_number: data.register_number?.trim(),
   current_semester: data.current_semester,
   expected_semester: data.expected_semester,
 }))

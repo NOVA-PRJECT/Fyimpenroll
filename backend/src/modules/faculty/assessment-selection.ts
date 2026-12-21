@@ -4,7 +4,7 @@ import { z } from 'zod'
 export const points = z.number().int().min(0).max(999999)
 export type Component = { id: string; name: string; type: string; maximum_marks: number }
 export type Mark = { student_id: string; component_id: string; marks_obtained: number }
-type Student = { id: string; full_name: string; cap_application_number?: string }
+type Student = { id: string; full_name: string; register_number?: string }
 
 const planSchema = z.strictObject({
   question: z.string(),
@@ -101,7 +101,7 @@ const interpret = [
 function checkText(students: Student[], fields: string[]) {
   const normalize = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
   const text = fields.map(f => ' ' + normalize(f) + ' ').join('\n')
-  const identifiers = students.flatMap(s => [s.id, s.full_name, s.cap_application_number])
+  const identifiers = students.flatMap(s => [s.id, s.full_name, s.register_number])
   if (fields.some(f => /@|\b\d{7,}\b|\b[\da-f]{8}-[\da-f-]{27,}\b/i.test(f)) ||
       identifiers.some(value => value && text.includes(' ' + normalize(value) + ' '))) {
     throw new BadRequestException('Remove student names and identifiers from the instructions, component names and types.')

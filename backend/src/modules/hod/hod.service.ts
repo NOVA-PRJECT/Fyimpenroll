@@ -1,3 +1,4 @@
+import { compareByRegisterNumber } from '@fyimp/contracts'
 import { teacherProvisioning } from '../../core/auth/teacher-provisioning'
 import { termOperation } from '../../core/database/term-operation'
 import {
@@ -519,20 +520,20 @@ export class HodService {
   async getStudents(semester: number | undefined, user: AuthUser) {
     let query = this.supabase.admin
       .from('students')
-      .select('id, full_name, current_semester, cap_application_number')
+      .select('id, full_name, current_semester, register_number')
       .eq('department_id', user.department_id)
 
     if (semester) {
       query = query.eq('current_semester', semester)
     }
 
-    const data = await fetchAllPaginated<any>(query.eq('campus_id',user.campus_id).order('full_name').order('id'))
+    const data = await fetchAllPaginated<any>(query.eq('campus_id',user.campus_id).order('register_number').order('id'))
     const error = null
     if (error) {
       this.serverLogger.error('Failed to fetch students in HOD getStudents', error.message)
       throw new InternalServerErrorException('Failed to fetch students')
     }
-    return data ?? []
+    return (data ?? []).sort(compareByRegisterNumber)
   }
 
   private async insertStudentForTerm(payload: Record<string, unknown>, user: AuthUser) {
@@ -543,7 +544,7 @@ export class HodService {
   async addStudent(
     body: {
       full_name: string
-      cap_application_number: string
+      register_number: string
       email: string
       password?: string
       current_semester: number
@@ -551,7 +552,7 @@ export class HodService {
     },
     user: AuthUser,
   ) {
-    const { full_name, cap_application_number, email, current_semester, academic_year_joined } = body
+    const { full_name, register_number, email, current_semester, academic_year_joined } = body
     if (!body.password || body.password.trim().length < 8) {
       throw new BadRequestException('A password of at least 8 characters is required to create a student account')
     }
@@ -573,7 +574,7 @@ export class HodService {
     const { error: insertError } = await this.insertStudentForTerm({
         id: studentId,
         full_name,
-        cap_application_number: cap_application_number.trim(),
+        register_number: register_number.trim(),
         current_semester,
         academic_year_joined,
         department_id: user.department_id,
@@ -609,40 +610,40 @@ export class HodService {
   }
 
   async updateStudent(
-    body: { id: string; full_name: string; cap_application_number?: string; current_semester: number; expected_semester: number },
+    body: { id: string; full_name: string; register_number?: string; current_semester: number; expected_semester: number },
     user: AuthUser,
   ) {
-    const { id, full_name, cap_application_number, current_semester } = body
+    const { id, full_name, register_number, current_semester } = body
 
     const updates: Record<string, any> = {
       full_name,
       current_semester,
     }
 
-    if (cap_application_number) {
-      const cleanCap = cap_application_number.trim()
-      // Check if CAP number is already used by another student
+    if (register_number) {
+      const cleanReg = register_number.trim()
+      // Check if register number is already used by another student (case-insensitive).
       const { data: existingStudent } = await this.supabase.admin
         .from('students')
         .select('id, full_name')
-        .eq('cap_application_number', cleanCap)
+        .ilike('register_number', cleanReg)
         .neq('id', id)
         .maybeSingle()
 
       if (existingStudent) {
         throw new BadRequestException(
-          `CAP number "${cleanCap}" is already assigned to student "${existingStudent.full_name}".`,
+          `Register number "${cleanReg}" is already assigned to student "${existingStudent.full_name}".`,
         )
       }
 
-      updates.cap_application_number = cleanCap
+      updates.register_number = cleanReg
     }
 
     const { error } = await termOperation(this.supabase.admin, user, 'update_student', { ...updates, id, department_id: user.department_id, expected_semester: body.expected_semester, p_actor_id: user.userId })
 
     if (error) {
       if (error.code === '23505') {
-        throw new BadRequestException('A student with this CAP Application Number already exists.')
+        throw new BadRequestException('A student with this Register Number already exists.')
       }
       throw new InternalServerErrorException('Failed to update student')
     }
@@ -752,10 +753,12 @@ export class HodService {
       const email = row.email || row['Email']
       const semester = Number(row.current_semester || row['Current Semester'] || row.semester || 1)
       const academicYear = String(row.academic_year_joined || row['Academic Year Joined'] || '2026-27')
-      const capNumber = String(
+      const regNumber = String(
+        row.register_number ||
+        row['Register Number'] ||
+        row['register_number'] ||
         row.cap_application_number ||
         row['CAP Number'] ||
-        row['cap_application_number'] ||
         row['cap_number'] ||
         `CAP${Date.now().toString().slice(-6)}${i + 1}`
       ).trim()
@@ -785,7 +788,7 @@ export class HodService {
         const { error: dbErr } = await this.insertStudentForTerm({
           id: sid,
           full_name: fullName,
-          cap_application_number: capNumber,
+          register_number: regNumber,
           current_semester: semester,
           academic_year_joined: academicYear,
           department_id: user.department_id,

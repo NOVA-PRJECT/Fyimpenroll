@@ -28,7 +28,7 @@ interface SessionInfo {
 interface StudentAttendanceRow {
   id: string
   full_name: string
-  cap_application_number: string | null
+  register_number: string | null
   current_semester: number
   morning: SessionInfo
   evening: SessionInfo
@@ -109,7 +109,7 @@ export default function CampusAttendanceTab() {
       const matchQuery =
         !q ||
         st.full_name.toLowerCase().includes(q) ||
-        (st.cap_application_number && st.cap_application_number.toLowerCase().includes(q))
+        (st.register_number && st.register_number.toLowerCase().includes(q))
       return matchSem && matchQuery
     })
   }, [data, semesterFilter, searchQuery])
@@ -419,7 +419,7 @@ export default function CampusAttendanceTab() {
             <Search size={16} color="#94a3b8" style={{ position: 'absolute', left: '10px', top: '10px' }} />
             <input
               type="text"
-              placeholder="Search student or CAP number..."
+              placeholder="Search student or register number..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               style={{

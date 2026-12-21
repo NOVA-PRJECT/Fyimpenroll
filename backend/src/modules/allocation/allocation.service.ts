@@ -1,3 +1,4 @@
+import { compareByRegisterNumber } from '@fyimp/contracts'
 import { enqueueReviewJob } from '../../core/jobs/review-queue'
 import { enrollmentCounts } from '../../core/database/enrollment-counts'
 import { termOperation } from '../../core/database/term-operation'
@@ -782,8 +783,8 @@ export class AllocationService {
     if (completedRunError) throw new InternalServerErrorException('Unable to verify allocation completion')
     if (!completedRun) return { success: true, allocationCompleted: false, unresolvedStudents: [] }
     const students = await fetchAllPaginated<any>(this.supabase.admin.from('students')
-      .select('id, full_name, cap_application_number, current_semester')
-      .eq('department_id', departmentId).eq('campus_id',campusId).eq('current_semester',sem).order('id'))
+      .select('id, full_name, register_number, current_semester')
+      .eq('department_id', departmentId).eq('campus_id',campusId).eq('current_semester',sem).order('register_number').order('id'))
 
     const studentIds = (students ?? []).map((s) => s.id)
     if (studentIds.length === 0) {
@@ -894,13 +895,14 @@ export class AllocationService {
           registration_id: confirmedReg?.id ?? null,
           student_id: student.id,
           full_name: student.full_name,
-          cap_application_number: student.cap_application_number,
+          register_number: student.register_number,
           current_semester: student.current_semester,
           unresolved_slots: unresolvedSlots,
         })
       }
     }
 
+    unresolvedList.sort(compareByRegisterNumber)
     return {
       success: true,
       allocationCompleted: true,

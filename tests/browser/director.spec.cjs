@@ -14,7 +14,7 @@ for (const [width, theme] of [[320, 'light'], [390, 'dark'], [768, 'light'], [10
     })
     await mock('director/attendance-settings', { settings: { center_latitude: 12, center_longitude: 75, radius_meters: 150 } })
     await mock('admin/campus/graduation-candidates', { candidates: [
-      { id: 'one', full_name: 'Example Student', cap_application_number: 'REG123456789', departments: { name: 'Computer Science and Information Technology' } },
+      { id: 'one', full_name: 'Example Student', register_number: 'REG123456789', departments: { name: 'Computer Science and Information Technology' } },
     ] })
     await mock('allocation/status*', { run: width === 390 ? { status: 'completed', fully_allocated: 15 } : null })
     await mock('timetable/constraints*', { campusId: 'campus', rules: [] })

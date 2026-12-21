@@ -43,7 +43,7 @@ interface Student {
   id: string
   full_name: string
   current_semester: number
-  cap_application_number: string | null
+  register_number: string | null
 }
 
 interface DeptStudent {
@@ -294,7 +294,7 @@ export default function HodDashboard() {
       preview: 1,
       complete: (results) => {
         const headers = results.meta.fields || []
-        const requiredHeaders = ['full_name', 'cap_application_number', 'academic_year_joined', 'current_semester', 'email']
+        const requiredHeaders = ['full_name', 'register_number', 'academic_year_joined', 'current_semester', 'email']
         const missing = requiredHeaders.filter(h => !headers.includes(h))
 
         if (missing.length > 0) {
@@ -412,7 +412,7 @@ export default function HodDashboard() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         full_name: addName,
-        cap_application_number: addCap,
+        register_number: addCap,
         academic_year_joined: addYearJoined,
         current_semester: addSemester,
         email: addEmail,
@@ -439,7 +439,7 @@ export default function HodDashboard() {
       return
     }
     if (!editCap.trim()) {
-      setStudentError('CAP Application Number is required')
+      setStudentError('Register Number is required')
       return
     }
     setUpdating(true)
@@ -452,7 +452,7 @@ export default function HodDashboard() {
           id: editStudent.id,
           student_id: editStudent.id,
           full_name: editName.trim(),
-          cap_application_number: editCap.trim(),
+          register_number: editCap.trim(),
           current_semester: editSemester,
           expected_semester: editStudent.current_semester,
         }),
@@ -701,10 +701,10 @@ export default function HodDashboard() {
               <div className={styles.formatHint}>
                 <p className={styles.formatHintTitle}>Required CSV Columns</p>
                 <p className={styles.formatHintCode}>
-                  full_name, cap_application_number, academic_year_joined, current_semester, email
+                  full_name, register_number, academic_year_joined, current_semester, email
                 </p>
                 <p className={styles.formatHintCode} style={{ marginTop: '0.35rem', color: "var(--portal-subtle,#9ba1ab)" }}>
-                  Example: Ahmed Ali, CAP2025001, 2025-26, 1, ahmed@email.com
+                  Example: Ahmed Ali, IT25ICSR024, 2025-26, 1, ahmed@email.com
                 </p>
               </div>
 
@@ -849,7 +849,7 @@ export default function HodDashboard() {
                         <td>{student.current_semester}</td>
                         <td>
                           <div className={styles.actionBtns}>
-                            <button className={styles.approveBtn} onClick={() => { setEditStudent(student); setEditName(student.full_name); setEditCap(student.cap_application_number ?? ''); setEditSemester(student.current_semester); setStudentError(''); setStudentSuccess('') }} aria-label="Edit"><UiPencil size="1em" aria-hidden="true" className="inline-block shrink-0 align-[-0.125em]" /></button>
+                            <button className={styles.approveBtn} onClick={() => { setEditStudent(student); setEditName(student.full_name); setEditCap(student.register_number ?? ''); setEditSemester(student.current_semester); setStudentError(''); setStudentSuccess('') }} aria-label="Edit"><UiPencil size="1em" aria-hidden="true" className="inline-block shrink-0 align-[-0.125em]" /></button>
                             <button className={styles.rejectBtn} onClick={() => { setDeleteStudent(student); setStudentError(''); setStudentSuccess('') }} aria-label="Delete"><UiTrash2 size="1em" aria-hidden="true" className="inline-block shrink-0 align-[-0.125em]" /></button>
                           </div>
                         </td>
@@ -869,7 +869,7 @@ export default function HodDashboard() {
                   <div className={styles.fieldGroup}>
                     {[
                       { label: 'Full Name *', value: addName, set: setAddName, type: 'text', placeholder: 'Student full name' },
-                      { label: 'CAP Number *', value: addCap, set: setAddCap, type: 'text', placeholder: 'e.g. CAP2025001' },
+                      { label: 'Register Number *', value: addCap, set: setAddCap, type: 'text', placeholder: 'e.g. IT25ICSR024' },
                       { label: 'Academic Year Joined *', value: addYearJoined, set: setAddYearJoined, type: 'select' },
                       { label: 'Email *', value: addEmail, set: setAddEmail, type: 'email', placeholder: 'student@email.com' },
                       { label: 'Password *', value: addPassword, set: setAddPassword, type: 'password', placeholder: 'Min. 8 characters' },
@@ -933,13 +933,13 @@ export default function HodDashboard() {
                       <input type="text" className={styles.input} value={editName} onChange={e => setEditName(e.target.value)} />
                     </div>
                     <div className={styles.field}>
-                      <label className={styles.label}>CAP Number *</label>
+                      <label className={styles.label}>Register Number *</label>
                       <input
                         type="text"
                         className={styles.input}
                         value={editCap}
                         onChange={e => setEditCap(e.target.value.toUpperCase())}
-                        placeholder="e.g. CAP2025001"
+                        placeholder="e.g. IT25ICSR024"
                       />
                     </div>
                     <div className={styles.field}>

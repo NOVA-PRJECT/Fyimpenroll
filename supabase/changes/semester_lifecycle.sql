@@ -2288,14 +2288,14 @@ BEGIN
   IF NOT EXISTS(SELECT 1 FROM public.faculty WHERE id=(p->>'p_actor_id')::uuid AND campus_id=p_campus_id AND department_id=(p->>'department_id')::uuid AND role='hod')
    OR (p->>'current_semester')::int NOT BETWEEN 1 AND 10 THEN
    RAISE EXCEPTION 'HOD affiliation and an active student semester are required' USING ERRCODE='P4030'; END IF;
-  INSERT INTO public.students(id,full_name,cap_application_number,current_semester,academic_year_joined,department_id,campus_id,must_change_password)
-   VALUES((p->>'id')::uuid,p->>'full_name',p->>'cap_application_number',(p->>'current_semester')::int,p->>'academic_year_joined',(p->>'department_id')::uuid,p_campus_id,true)
+  INSERT INTO public.students(id,full_name,register_number,current_semester,academic_year_joined,department_id,campus_id,must_change_password)
+   VALUES((p->>'id')::uuid,p->>'full_name',p->>'register_number',(p->>'current_semester')::int,p->>'academic_year_joined',(p->>'department_id')::uuid,p_campus_id,true)
    RETURNING to_jsonb(students) INTO result;
  WHEN 'update_student' THEN
   IF NOT EXISTS(SELECT 1 FROM public.faculty WHERE id=(p->>'p_actor_id')::uuid AND campus_id=p_campus_id AND department_id=(p->>'department_id')::uuid AND role='hod') THEN
    RAISE EXCEPTION 'HOD affiliation required' USING ERRCODE='P4030'; END IF;
   UPDATE public.students SET full_name=p->>'full_name',current_semester=(p->>'current_semester')::int,
-    cap_application_number=coalesce(p->>'cap_application_number',cap_application_number)
+    register_number=coalesce(p->>'register_number',register_number)
    WHERE id=(p->>'id')::uuid AND campus_id=p_campus_id AND department_id=(p->>'department_id')::uuid
     AND current_semester=(p->>'expected_semester')::int RETURNING to_jsonb(students) INTO result;
   IF NOT FOUND THEN RAISE EXCEPTION 'Student changed; reload the student list' USING ERRCODE='P4090'; END IF;

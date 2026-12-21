@@ -1,4 +1,4 @@
-import { ChangePasswordSchema } from '@fyimp/contracts'
+import { ChangePasswordSchema, UpdateRegisterNumberSchema } from '@fyimp/contracts'
 import {
   BadRequestException,
   Body,
@@ -42,6 +42,28 @@ export class StudentController {
     private readonly portal: StudentPortalService,
     private readonly profilePhoto: ProfilePhotoService,
   ) {}
+
+  @Get('register-number')
+  getRegisterNumberStatus(@CurrentUser() user: AuthUser) {
+    return this.studentService.getRegisterNumberStatus(user)
+  }
+
+  @Post('register-number')
+  @RateLimit('password_change')
+  @UseGuards(RateLimitGuard)
+  @HttpCode(HttpStatus.OK)
+  async updateRegisterNumber(
+    @Body() body: unknown,
+    @CurrentUser() user: AuthUser,
+    @Req() req: Request,
+  ) {
+    const parsed = UpdateRegisterNumberSchema.safeParse(body)
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.issues[0].message)
+    }
+    const ip = req.ip || req.socket?.remoteAddress || 'unknown'
+    return this.studentService.updateRegisterNumber(parsed.data.register_number, user, ip)
+  }
 
   @Get('profile-photo')
   getProfilePhotoStatus(@CurrentUser() user: AuthUser) {

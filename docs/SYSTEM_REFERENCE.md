@@ -222,7 +222,7 @@ Tables store rows. Views calculate a projection when queried. The key for a view
 | `schema_migrations` | base table | version, name, applied_at |
 | `semester_blueprints` | base table | id, department_id, semester, min_credits, max_credits, pathways |
 | `student_registrations` | base table | id, student_id, campus_id, semester, academic_year, slot_1_course_id, slot_2_course_id, slot_3_course_id, slot_4_course_id, slot_5_course_id, slot_6_course_id, total_credits, submitted_at, pathway_id, selections, allocation_metadata, slot_7_course_id, slot_8_course_id, term_version |
-| `students` | base table | id, full_name, department_id, campus_id, current_semester, cap_application_number, academic_year_joined, must_change_password |
+| `students` | base table | id, full_name, department_id, campus_id, current_semester, register_number, academic_year_joined, must_change_password |
 | `system_logs` | base table | id, log_type, status, progress, error_message, error_stack, campus_id, academic_year, semester, user_id, user_role, event_type, action, resource_type, resource_id, ip_address, user_agent, route, metadata, started_at, completed_at, created_at, updated_at, term_version |
 | `teacher_course_assignments` | base table | id, teacher_id, course_id, assigned_by, assigned_at, campus_id, academic_year, semester, term_version |
 | `time_slots` | base table | id, day_of_week, period_number, start_time, end_time |

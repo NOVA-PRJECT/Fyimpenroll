@@ -25,7 +25,7 @@ interface UnresolvedStudent {
   registration_id: string
   student_id: string
   full_name: string
-  cap_application_number: string
+  register_number: string
   current_semester: number
   unresolved_slots: UnresolvedSlot[]
 }
@@ -360,7 +360,7 @@ export default function ManualAllocationTab() {
                         {st.full_name}
                       </p>
                       <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.75rem', color: "var(--portal-muted,#64748b)", fontFamily: 'monospace' }}>
-                        CAP: {st.cap_application_number}
+                        Reg: {st.register_number}
                       </p>
                     </div>
                     <span
@@ -611,7 +611,7 @@ export default function ManualAllocationTab() {
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <span style={{ color: "var(--portal-muted,#64748b)" }}>CAP Register:</span>
                 <span style={{ fontFamily: 'monospace', color: "var(--portal-brand-text,#0f172a)" }}>
-                  {allocatingTarget.student.cap_application_number}
+                  {allocatingTarget.student.register_number}
                 </span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>

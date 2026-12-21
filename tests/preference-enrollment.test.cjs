@@ -28,7 +28,7 @@ async function fixture(){
  INSERT INTO public.faculty(id,full_name,email,role,campus_id,department_id) VALUES
  ('${f.director}','Director','pf-director${n}@example.test','campus_director','${f.campus}',NULL),
  ('${f.hod}','HOD','pf-hod${n}@example.test','hod','${f.campus}','${f.dept}');
- INSERT INTO public.students(id,full_name,campus_id,department_id,current_semester,academic_year_joined,cap_application_number)
+ INSERT INTO public.students(id,full_name,campus_id,department_id,current_semester,academic_year_joined,register_number)
  VALUES('${f.student}','Student ${n}','${f.campus}','${f.dept}',4,'2026-27','PF${n}');`)
  for(let i=0;i<7;i++)await db.query('INSERT INTO public.courses(id,course_code,title,department_id,semester,credits,category,seat_limit) VALUES($1,$2,$3,$4,4,4,$5,60)',[f.courses[i],`KU04${i<4?'DSC':'SEC'}${n}${i}`,`Paper ${i+1}`,f.dept,i<4?'DSC':'SEC'])
  f.preferences=f.courses.slice(0,6).map((id,i)=>({slot:i+1,is_fixed:i<4,choices:[{course_id:id,rank:1}]}))
@@ -96,7 +96,7 @@ test('allocation commits fixed and elective papers together with correct snapsho
 test('fixed-paper overcapacity rolls back the entire allocation and leaves both students pending',async()=>{
  const f=await fixture(),second=uid(f.base+60)
  await db.query('INSERT INTO auth.users(id) VALUES($1)',[second])
- await db.query("INSERT INTO public.students(id,full_name,campus_id,department_id,current_semester,academic_year_joined,cap_application_number) VALUES($1,'Second',$2,$3,4,'2026-27',$4)",[second,f.campus,f.dept,'PF-SECOND'+f.n])
+ await db.query("INSERT INTO public.students(id,full_name,campus_id,department_id,current_semester,academic_year_joined,register_number) VALUES($1,'Second',$2,$3,4,'2026-27',$4)",[second,f.campus,f.dept,'PF-SECOND'+f.n])
  await submit(f);await submit(f,second);await db.query('UPDATE public.courses SET seat_limit=1 WHERE id=$1',[f.courses[0]])
  const c=await claim(f);await assert.rejects(commit(f,c,[f.student,second]),/global capacity/)
  for(const student of [f.student,second]){assert.equal((await registration(student)).slot_1_course_id,null);assert.equal((await ledger(student)).totalRegisteredCredits,0)}

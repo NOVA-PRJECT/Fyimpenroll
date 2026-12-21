@@ -12,7 +12,7 @@ import { logoutPortal } from '@/core/security/logout'
 
 import { useState, useEffect } from 'react'
 import AccessibleModal from '@/components/AccessibleModal'
-import { House, Camera, X, ChevronRight, ArrowUpRight, LibraryBig } from 'lucide-react'
+import { House, Camera, Hash, X, ChevronRight, ArrowUpRight, LibraryBig } from 'lucide-react'
 import UniversityLogo from '@/components/UniversityLogo'
 import NavigationLink from '@/components/NavigationLink'
 import {
@@ -39,9 +39,11 @@ import { useCurrentTime } from '@/core/hooks/useCurrentTime'
 interface StudentInfo {
   id?: string
   full_name: string
+  register_number?: string
   current_semester: number
   academic_year_joined: string
   department_name: string
+  department_code?: string
   campus_name: string
 }
 
@@ -312,6 +314,15 @@ export default function StudentDashboardClient({
               )}
             </button>
           )}
+          <NavigationLink
+            href="/register-number"
+            className={styles.logoutBtn}
+            title="Edit register number"
+            aria-label="Edit register number"
+          >
+            <Hash size={16} />
+            <span className={styles.logoutText}>{studentInfo.register_number || 'Register No'}</span>
+          </NavigationLink>
           <button
             type="button"
             className={styles.logoutBtn}
@@ -432,6 +443,12 @@ export default function StudentDashboardClient({
               <p>{studentInfo.department_name}</p>
               <p>{studentInfo.campus_name}</p>
               <p>Semester {studentInfo.current_semester} · Joined {studentInfo.academic_year_joined || '—'}</p>
+              {studentInfo.register_number && (
+                <p>Register no: <strong>{studentInfo.register_number}</strong></p>
+              )}
+              <NavigationLink href="/register-number" onClick={() => setAccountOpen(false)}>
+                <Hash size={20} /> Edit register number
+              </NavigationLink>
               {photoState?.eligible && (
                 <button type="button" disabled={loggingOut} onClick={() => { setAccountOpen(false); setPhotoModalOpen(true) }}>
                   <Camera size={20} /> Manage profile photo

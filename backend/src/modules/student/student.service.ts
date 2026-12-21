@@ -1,16 +1,21 @@
+import { isValidRegisterNumber, normalizeRegisterNumber, registerNumberErrorMessage } from '@fyimp/contracts'
 import { AccountPasswordService } from '../../core/security/account-password.service'
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   InternalServerErrorException,
   NotFoundException,
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common'
+import { DataCacheService } from '../../core/cache/data-cache.service'
 import { SupabaseService } from '../../core/database/supabase.service'
+import { AuditLoggerService } from '../../core/logging/audit-logger.service'
 import { AuthUser } from '../../core/auth/types'
 import { ProfilePhotoService } from './profile-photo.service'
 import { resolveProfilePhotoState } from './profile-photo-eligibility'
+import { resolveRegisterNumberState } from './register-number.util'
 
 @Injectable()
 export class StudentService {
@@ -18,6 +23,8 @@ export class StudentService {
     private readonly supabase: SupabaseService,
     private readonly passwords: AccountPasswordService,
     @Optional() private readonly profilePhoto?: ProfilePhotoService,
+    @Optional() private readonly auditLogger?: AuditLoggerService,
+    @Optional() private readonly cache?: DataCacheService,
   ) {}
 
   async getDashboardSummary(user: AuthUser) {
@@ -31,6 +38,7 @@ export class StudentService {
         campus_id,
         department_id,
         full_name,
+        register_number,
         current_semester,
         academic_year_joined,
         must_change_password,
@@ -181,12 +189,22 @@ export class StudentService {
       ? await this.profilePhoto.createSignedPhotoUrl(user.userId, (student as any).profile_photo_path)
       : null
 
+    const registerNumberState = resolveRegisterNumberState({
+      role: 'student',
+      currentSemester: student.current_semester,
+      registerNumber: (student as any).register_number,
+      departmentCode,
+      academicYearJoined: student.academic_year_joined,
+    })
+
     const studentInfo = {
       id: user.userId,
       full_name: student.full_name ?? '',
+      register_number: (student as any).register_number ?? '',
       current_semester: student.current_semester ?? 1,
       academic_year_joined: student.academic_year_joined ?? '—',
       department_name: departmentName,
+      department_code: departmentCode,
       campus_name: (student.campuses as any)?.name ?? 'Unknown',
     }
 
@@ -292,10 +310,93 @@ export class StudentService {
         photoUrl,
         updatedAt: photoState.eligible ? ((student as any).profile_photo_updated_at ?? null) : null,
       },
+      register_number: registerNumberState,
       enrolledCourses,
       totalRegisteredCredits,
       registrationWindow,
     }
+  }
+
+  async getRegisterNumberStatus(user: AuthUser) {
+    const { data: student, error } = await this.supabase.admin
+      .from('students')
+      .select('id, register_number, current_semester, academic_year_joined, departments(code, name)')
+      .eq('id', user.userId)
+      .maybeSingle()
+    if (error || !student) throw new NotFoundException('Student record not found')
+    const dept = (student as any).departments
+    const departmentCode = Array.isArray(dept) ? dept[0]?.code : dept?.code
+    return resolveRegisterNumberState({
+      role: 'student',
+      currentSemester: student.current_semester,
+      registerNumber: student.register_number,
+      departmentCode,
+      academicYearJoined: student.academic_year_joined,
+    })
+  }
+
+  async updateRegisterNumber(rawValue: string, user: AuthUser, ipAddress?: string) {
+    const { data: student, error: fetchError } = await this.supabase.admin
+      .from('students')
+      .select('id, register_number, current_semester, academic_year_joined, campus_id, department_id, departments(code, name)')
+      .eq('id', user.userId)
+      .maybeSingle()
+    if (fetchError || !student) throw new NotFoundException('Student record not found')
+
+    const dept = (student as any).departments
+    const departmentCode = Array.isArray(dept) ? dept[0]?.code : dept?.code
+    const normalized = normalizeRegisterNumber(rawValue)
+    if (!isValidRegisterNumber(normalized, departmentCode, student.academic_year_joined)) {
+      throw new BadRequestException(registerNumberErrorMessage(departmentCode, student.academic_year_joined))
+    }
+
+    const { data: conflict } = await this.supabase.admin
+      .from('students')
+      .select('id')
+      .ilike('register_number', normalized)
+      .neq('id', user.userId)
+      .maybeSingle()
+    if (conflict) {
+      throw new ConflictException('That register number is already assigned to another student.')
+    }
+
+    const previous = student.register_number
+    const { error: updateError } = await this.supabase.admin
+      .from('students')
+      .update({ register_number: normalized })
+      .eq('id', user.userId)
+    if (updateError) {
+      if (updateError.code === '23505') {
+        throw new ConflictException('That register number is already assigned to another student.')
+      }
+      throw new InternalServerErrorException('Could not update register number.')
+    }
+
+    await this.cache?.invalidate(['people', 'enrollment', 'assignments', 'timetable'])
+    await this.auditLogger?.log({
+      eventType: 'student_register_number_updated',
+      userId: user.userId,
+      userRole: user.role,
+      action: 'student updated register number',
+      resourceType: 'student',
+      resourceId: user.userId,
+      status: 'success',
+      metadata: {
+        previous_register_number: previous,
+        register_number: normalized,
+        current_semester: student.current_semester,
+        ip_address: ipAddress ?? 'unknown',
+      },
+    })
+
+    const state = resolveRegisterNumberState({
+      role: 'student',
+      currentSemester: student.current_semester,
+      registerNumber: normalized,
+      departmentCode,
+      academicYearJoined: student.academic_year_joined,
+    })
+    return { success: true, message: 'Register number updated successfully.', register_number: state }
   }
 
   changePassword(currentPassword: string, newPassword: string, user: AuthUser) {

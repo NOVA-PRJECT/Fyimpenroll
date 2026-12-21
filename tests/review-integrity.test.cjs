@@ -9,7 +9,7 @@ test('shared provisioning contracts bound passwords, academic years and teacher 
   assert.equal(TeacherProvisioningSchema.safeParse(base).success,false)
   const valid={...base,password:'Safe-password-123'}
   assert.equal(TeacherProvisioningSchema.safeParse(valid).success,true)
-  const student={...valid,cap_application_number:'CAP1',current_semester:'10',academic_year_joined:'2026-28'}
+  const student={...valid,register_number:'CAP1',current_semester:'10',academic_year_joined:'2026-28'}
   assert.equal(StudentProvisioningSchema.safeParse(student).success,false)
   assert.equal(StudentProvisioningSchema.parse({...student,academic_year_joined:'2026-27'}).current_semester,10)
   assert.equal(FacultyProvisioningSchema.safeParse({...valid,role:'teacher',campus_id:id}).success,false)

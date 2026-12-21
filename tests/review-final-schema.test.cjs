@@ -9,6 +9,7 @@ test('exact final bootstrap passes compatibility and incomplete capabilities fai
   assert.equal((await ready()).ready,true)
   assert.equal((await ready()).schema.version,1)
   assert.equal((await ready()).schema.assessmentVersion,1)
+  assert.equal((await ready()).schema.registerNumberVersion,1)
   for (const statement of [
     'alter table public.assessment_marks rename to held_marks',
     'alter table public.assessment_components rename to held_components',
@@ -26,6 +27,19 @@ test('exact final bootstrap passes compatibility and incomplete capabilities fai
       assert.equal(status.schema.compatible, false, statement)
       assert.equal(status.schema.assessmentVersion, 0, statement)
       assert.ok(status.schema.missing.includes('assessment_book_v1'))
+    } finally { await db.exec('rollback') }
+  }
+  for (const statement of [
+    'alter table public.students rename column register_number to cap_application_number',
+    'drop index public.students_register_number_lower_key',
+  ]) {
+    await db.exec('begin; '+statement)
+    try {
+      const status = await ready()
+      assert.equal(status.ready, false, statement)
+      assert.equal(status.schema.compatible, false, statement)
+      assert.equal(status.schema.registerNumberVersion, 0, statement)
+      assert.ok(status.schema.missing.includes('register_number_v1'))
     } finally { await db.exec('rollback') }
   }
   await db.exec('BEGIN; DROP FUNCTION public.display_period_status(jsonb,date);')

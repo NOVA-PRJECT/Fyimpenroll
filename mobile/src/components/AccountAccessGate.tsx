@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, TextInput, Button, ScrollView, Linking } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
+import { isValidRegisterNumber, normalizeRegisterNumber, registerNumberErrorMessage } from '@fyimp/contracts';
 import { useAuth } from '../context/AuthContext';
 import { apiClient } from '../api/client';
 import { supabase } from '../lib/supabase';
@@ -13,6 +14,7 @@ export function AccountAccessGate({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [needsSync, setNeedsSync] = useState(false);
+  const [regInput, setRegInput] = useState('');
   const consent = useQuery({ queryKey: ['consent', user?.id], queryFn: () => apiClient.get<{ accepted: boolean; currentVersion: string }>('/api/consent/status'), enabled: !!user });
   if (!user) return <>{children}</>;
   if (!profile) return <View style={{ padding: 32 }}><Text>Account status could not be loaded.</Text><Button title="Retry" onPress={() => void refreshProfile()} /><Button title="Sign out" onPress={() => void logout()} /></View>;
@@ -49,5 +51,38 @@ export function AccountAccessGate({ children }: { children: React.ReactNode }) {
     })} />
     <Button title="Decline and sign out" onPress={() => void logout()} />
   </ScrollView>;
+  if (profile.register_number?.required) {
+    const regState = profile.register_number;
+    const normalized = normalizeRegisterNumber(regInput);
+    const valid = isValidRegisterNumber(normalized, regState.department_code ?? undefined, regState.academic_year_joined ?? undefined);
+    const hint = regState.format_hint || registerNumberErrorMessage(regState.department_code, regState.academic_year_joined);
+    return <ScrollView contentContainerStyle={{ padding: 32, gap: 16 }}>
+      <Text style={{ fontSize: 24 }}>Update your register number</Text>
+      <Text>Semester 2 and higher students must enter their official university register number before continuing.</Text>
+      <Text>Current: {regState.value || '—'}</Text>
+      <Text>{hint}</Text>
+      <TextInput
+        accessibilityLabel="University register number"
+        placeholder={regState.expected_prefix ? `${regState.expected_prefix}ICSR024` : 'IT25ICSR024'}
+        autoCapitalize="characters"
+        autoCorrect={false}
+        maxLength={11}
+        value={regInput}
+        onChangeText={t => { setRegInput(t.toUpperCase()); setError(''); }}
+        style={{ borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, padding: 12 }}
+      />
+      {error ? <Text style={{ color: '#b91c1c' }}>{error}</Text> : null}
+      <Button
+        title="Save & continue"
+        disabled={busy || !valid}
+        onPress={() => void run(async () => {
+          await apiClient.post('/api/student/register-number', { register_number: normalized });
+          setRegInput('');
+          await refreshProfile();
+        })}
+      />
+      <Button title="Sign out" onPress={() => void logout()} />
+    </ScrollView>;
+  }
   return <>{children}</>;
 }

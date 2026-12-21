@@ -1,3 +1,4 @@
+const { compareByRegisterNumber } = require('./validation.cjs')
 const ROLES = Object.freeze({ SUPER_ADMIN: 'superadmin', CAMPUS_DIRECTOR: 'campus_director', HOD: 'hod',
   TEACHING_STAFF: 'teaching_staff', TEACHER: 'teacher', STUDENT: 'student' })
 module.exports = { ROLES, ROLE_VALUES: Object.freeze(Object.values(ROLES)), ENROLLMENT_SLOT_COUNT: 8 }
@@ -45,6 +46,7 @@ module.exports.dataChangeDomains = input => {
   const path = String(input).split('?')[0]
   if (/\/auth\/|\/consent\//.test(path)) return []
   if (/\/student\/profile-photo/.test(path)) return ['people']
+  if (/\/student\/register-number/.test(path)) return ['people', 'enrollment', 'assignments', 'timetable']
   if (/promote-students|graduate-students|\/admin\/(campuses|departments)/.test(path)) return DATA_DOMAINS.slice()
   if (/\/hod\/courses|\/hod\/blueprint/.test(path)) return ['catalogue']
   if (/\/hod\/(students|bulk-students)|\/admin\/faculty|\/hod\/teachers/.test(path)) return ['people', 'enrollment', 'assignments', 'timetable']
@@ -111,7 +113,7 @@ module.exports.projectReadData = (input, value, now = Date.now()) => {
       if (!evening.signed_in_at&&row.day_end) evening.status=value.date===date.slice(0,10)&&minutes<=time(row.day_end)?'pending':'absent'
       const states=[morning.status,evening.status]
       return {...row,morning,evening,urgency_score:(states.includes('absent')?4:0)+(states.includes('late')||states.includes('early_leave')?3:0)+(states.includes('pending')?2:0)+(states.every(s=>s==='on_time')?1:0)}
-    }).sort((a,b)=>b.urgency_score-a.urgency_score)
+    }).sort((a,b)=>(b.urgency_score-a.urgency_score)||compareByRegisterNumber(a,b))
     const count=(session,status)=>roster.filter(row=>row[session].status===status).length
     return {...value,roster,summary:{total_students:roster.length,morning:{on_time:count('morning','on_time'),late:count('morning','late'),absent:count('morning','absent'),pending:count('morning','pending')},evening:{on_time:count('evening','on_time'),early_leave:count('evening','early_leave'),absent:count('evening','absent'),pending:count('evening','pending')}}}
   }

@@ -10,7 +10,7 @@ import { SupabaseService } from '../../core/database/supabase.service';
 import { AuditLoggerService } from '../../core/logging/audit-logger.service';
 import { fetchAllPaginated, fetchByIdChunks } from '../../core/database/pagination.util';
 import { AuthUser } from '../../core/auth/types';
-import { CampusAttendanceStatus, formatCampusTime } from '@fyimp/contracts';
+import { CampusAttendanceStatus, compareByRegisterNumber, formatCampusTime } from '@fyimp/contracts';
 import { attendanceSettings, campusSetupError, timeMinutes } from './campus-settings';
 import { CampusSignInSchema } from './dto/campus-attendance.dto';
 import { termOperation } from '../../core/database/term-operation';
@@ -384,7 +384,7 @@ export class CampusAttendanceService {
     let dept: any = null;
     let studentsQuery = this.supabase.admin
       .from('students')
-      .select('id, full_name, cap_application_number, current_semester, department_id, campus_id, campuses(*)')
+      .select('id, full_name, register_number, current_semester, department_id, campus_id, campuses(*)')
       .lt('current_semester', 11)
       .order('full_name', { ascending: true });
 
@@ -500,7 +500,7 @@ export class CampusAttendanceService {
       return {
         id: student.id,
         full_name: student.full_name,
-        cap_application_number: student.cap_application_number,
+        register_number: student.register_number,
         current_semester: student.current_semester,
         midday_split: settings.midday_split_time,
         day_end: settings.day_end_time,
@@ -516,8 +516,8 @@ export class CampusAttendanceService {
       };
     });
 
-    // Default Sort: Most urgent problems first (Absent -> Late/Early Leave -> Pending -> On Time)
-    roster.sort((a, b) => b.urgency_score - a.urgency_score);
+    // Default Sort: Most urgent problems first, then ascending by register number.
+    roster.sort((a, b) => (b.urgency_score - a.urgency_score) || compareByRegisterNumber(a, b));
 
     return {
       department: {

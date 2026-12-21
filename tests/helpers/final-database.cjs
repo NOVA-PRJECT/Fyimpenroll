@@ -43,7 +43,7 @@ async function fixture(db, n, { count = 1, hours = 1, semester = 1, pending = fa
       ('${f.director}','Director','dir${n}@test.invalid','campus_director','${f.campus}',NULL),
       ('${f.hod}','HOD','hod${n}@test.invalid','hod','${f.campus}','${f.dept}'),
       ('${f.teacher}','Teacher','teacher${n}@test.invalid','teacher','${f.campus}','${f.dept}');
-    INSERT INTO public.students(id,full_name,cap_application_number,current_semester,academic_year_joined,department_id,campus_id)
+    INSERT INTO public.students(id,full_name,register_number,current_semester,academic_year_joined,department_id,campus_id)
       VALUES ${f.students.map((id,i)=>`('${id}','Student ${i}','REVIEW${n}_${i}',${semester},'2026-27','${f.dept}','${f.campus}')`).join(',')};
     INSERT INTO public.courses(id,course_code,title,department_id,semester,credits,category,theory_hours_per_week,practical_hours_per_week)
       VALUES('${f.course}','KU${String(semester).padStart(2,'0')}DSC${n}','Review course','${f.dept}',${semester},4,'DSC',${hours},0);

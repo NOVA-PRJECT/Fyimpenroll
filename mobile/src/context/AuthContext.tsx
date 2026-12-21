@@ -11,7 +11,7 @@ import { supabase } from '../lib/supabase';
 import { UserRole } from '../config/constants';
 import { queryClient } from '../lib/query-client';
 import { apiClient, setOnUnauthorizedCallback } from '../api/client';
-import { ProfileResponseSchema } from '../api/schemas/auth.schema';
+import { ProfileResponseSchema, type RegisterNumberState } from '../api/schemas/auth.schema';
 import { API_ENDPOINTS } from '../api/endpoints';
 import { ENV } from '../config/env';
 import { Alert } from 'react-native';
@@ -19,6 +19,7 @@ import { ProfileRequests, withAuthDeadline } from '../lib/auth-network';
 
 export interface UserProfile {
   must_change_password?: boolean;
+  register_number?: RegisterNumberState;
   id?: string;
   full_name?: string | null;
   current_semester?: number | null;
@@ -82,6 +83,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
               const profileData: UserProfile = {
                 id: currentSession.user.id,
                 must_change_password: parsed.data.must_change_password ?? false,
+                register_number: parsed.data.register_number,
                 full_name: p.full_name,
                 current_semester: p.current_semester,
                 department_id: p.department_id,

@@ -134,7 +134,7 @@ export default function HodHomeScreen() {
                   {student.full_name}
                 </Text>
                 <Text style={[typography.caption, { color: colors.textSecondary }]}>
-                  Roll: {student.cap_application_number} • Sem {student.current_semester}
+                  Reg: {student.register_number} • Sem {student.current_semester}
                 </Text>
               </View>
               <Badge label={student.morning.status === 'absent' && student.evening.status === 'absent' ? 'Both missed' : student.morning.status === 'absent' ? 'Morning missed' : 'Evening missed'} variant="danger" />

@@ -7,7 +7,7 @@ import LoadingState, { LoadingIndicator } from '@/components/LoadingState'
 import { useCallback, useEffect, useState } from 'react'
 import styles from './director-dashboard.module.css'
 
-type Candidate = { id: string; full_name: string; cap_application_number: string; departments?: { name: string } | null }
+type Candidate = { id: string; full_name: string; register_number: string; departments?: { name: string } | null }
 
 export default function GraduationPanel() {
   const dataRevision = useDataRevision(["people","enrollment"])
@@ -70,7 +70,7 @@ export default function GraduationPanel() {
         <thead><tr><th>Select</th><th>Admission number</th><th>Student</th><th>Department</th></tr></thead>
         <tbody>{candidates.map(candidate => <tr key={candidate.id} data-selected={selected.includes(candidate.id)}>
           <td><input type="checkbox" aria-label={`Select ${candidate.full_name}`} disabled={deleting || review || (!selected.includes(candidate.id) && selected.length >= 500)} checked={selected.includes(candidate.id)} onChange={event => setSelected(previous => event.target.checked ? [...previous, candidate.id] : previous.filter(id => id !== candidate.id))} /></td>
-          <td data-label="Admission number">{candidate.cap_application_number}</td><td data-label="Student">{candidate.full_name}</td><td data-label="Department">{candidate.departments?.name || '—'}</td>
+          <td data-label="Register number">{candidate.register_number}</td><td data-label="Student">{candidate.full_name}</td><td data-label="Department">{candidate.departments?.name || '—'}</td>
         </tr>)}</tbody>
       </table></div>
       {review ? <div className={styles.review}>

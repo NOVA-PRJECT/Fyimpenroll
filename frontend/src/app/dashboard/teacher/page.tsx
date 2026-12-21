@@ -43,7 +43,7 @@ interface Student {
   full_name: string
   department: string
   department_code: string
-  cap_application_number?: string
+  register_number?: string
   photoUrl?: string | null
 }
 
@@ -1499,7 +1499,7 @@ export default function TeacherDashboard() {
                           </span>
                           <span className={styles.studentRowMeta}>
                             {student.department_code || student.department}
-                            {student.cap_application_number ? ` • CAP: ${student.cap_application_number}` : ''}
+                            {student.register_number ? ` • Reg: ${student.register_number}` : ''}
                           </span>
                         </div>
                       </div>

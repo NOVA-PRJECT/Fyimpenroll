@@ -57,7 +57,7 @@ interface CreditLedgerResponse {
   student: {
     id: string;
     fullName: string;
-    capApplicationNumber: string;
+    registerNumber: string;
     currentSemester: number;
     academicYearJoined: string;
     departmentName: string;

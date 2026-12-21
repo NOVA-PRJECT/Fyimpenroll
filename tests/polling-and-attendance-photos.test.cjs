@@ -100,9 +100,9 @@ test('PeriodAttendanceService requires ProfilePhotoService DI and batch-signs va
             if (table === 'students') {
               return Promise.resolve({
                 data: [
-                  { id: studentA, full_name: 'Alice IT', cap_application_number: 'CAP101', current_semester: 4, campus_id: 'camp-1', profile_photo_path: validPathA },
-                  { id: studentB, full_name: 'Bala PES', cap_application_number: 'CAP102', current_semester: 4, campus_id: 'camp-1', profile_photo_path: null },
-                  { id: studentC, full_name: 'Chitra Tampered', cap_application_number: 'CAP103', current_semester: 4, campus_id: 'camp-1', profile_photo_path: invalidPathC },
+                  { id: studentA, full_name: 'Alice IT', register_number: 'CAP101', current_semester: 4, campus_id: 'camp-1', profile_photo_path: validPathA },
+                  { id: studentB, full_name: 'Bala PES', register_number: 'CAP102', current_semester: 4, campus_id: 'camp-1', profile_photo_path: null },
+                  { id: studentC, full_name: 'Chitra Tampered', register_number: 'CAP103', current_semester: 4, campus_id: 'camp-1', profile_photo_path: invalidPathC },
                 ],
                 error: null,
               }).then(resolve)

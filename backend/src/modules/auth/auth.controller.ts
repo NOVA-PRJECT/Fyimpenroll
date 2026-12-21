@@ -101,6 +101,7 @@ export class AuthController {
         department_id: result.department_id, campus_id: result.campus_id,
         must_change_password: result.must_change_password, consent: result.consent,
         profile_photo: result.profile_photo,
+        register_number: result.register_number,
       }, result.redirectTo)
       : undefined
 
@@ -115,6 +116,7 @@ export class AuthController {
       must_change_password: result.must_change_password,
       consent: result.consent,
       profile_photo: result.profile_photo,
+      register_number: result.register_number,
     }
   }
 
@@ -129,6 +131,10 @@ export class AuthController {
       must_change_password: !!user.must_change_password,
       consent: user.consent,
       profile_photo: user.profile_photo ?? { eligible: false, required: false, completed: true },
+      register_number: user.register_number ?? {
+        value: null, valid: true, required: false, department_code: null,
+        academic_year_joined: null, expected_prefix: null, format_hint: '',
+      },
     }
   }
 
@@ -172,6 +178,7 @@ export class AuthController {
       refreshToken: result.refreshToken,
       role: result.role,
       must_change_password: result.must_change_password,
+      register_number: result.register_number,
     }
   }
 

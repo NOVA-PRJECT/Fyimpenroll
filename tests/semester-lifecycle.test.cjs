@@ -26,7 +26,7 @@ async function fixture(n) {
  ('${ids.director}','Director','ld${n}@example.test','campus_director',null,'${ids.campus}'),
  ('${ids.hod}','HOD','lh${n}@example.test','hod','${ids.dept}','${ids.campus}'),
  ('${ids.teacher}','Teacher','lt${n}@example.test','teacher','${ids.dept}','${ids.campus}');
- INSERT INTO public.students(id,full_name,cap_application_number,academic_year_joined,department_id,campus_id,current_semester) VALUES
+ INSERT INTO public.students(id,full_name,register_number,academic_year_joined,department_id,campus_id,current_semester) VALUES
  ('${ids.student}','Student','LS${n}','2026-27','${ids.dept}','${ids.campus}',1),
  ('${ids.senior}','Senior','L9${n}','2022-23','${ids.dept}','${ids.campus}',9),
  ('${ids.final}','Final','L10${n}','2022-23','${ids.dept}','${ids.campus}',10),
@@ -167,7 +167,7 @@ test('settings writes and student imports/edits reject requests from a term that
  assert.ok((await operation(ids,0,'update_campus_settings',{p_actor_id:ids.director,deadline:null})).rows[0].r[0].id)
  const student=uid(1090)
  await db.query('INSERT INTO auth.users(id) VALUES($1)',[student])
- assert.equal((await operation(ids,0,'insert_student',{id:student,p_actor_id:ids.hod,full_name:'New student',cap_application_number:'NEW1090',current_semester:1,academic_year_joined:'2026-27',department_id:ids.dept})).rows[0].r.id,student)
+ assert.equal((await operation(ids,0,'insert_student',{id:student,p_actor_id:ids.hod,full_name:'New student',register_number:'NEW1090',current_semester:1,academic_year_joined:'2026-27',department_id:ids.dept})).rows[0].r.id,student)
  await promote(ids)
  await assert.rejects(operation(ids,0,'update_campus_settings',{p_actor_id:ids.director,deadline:'2100-01-01'}),/term changed/)
  await assert.rejects(operation(ids,1,'update_student',{id:student,p_actor_id:ids.hod,department_id:ids.dept,full_name:'Stale edit',current_semester:1,expected_semester:1}),/Student changed/)
@@ -177,7 +177,7 @@ test('a later term can allocate, generate and publish the same course without ch
  const ids=await fixture(11);const historic=await record('timetable_entries',ids.entry);await promote(ids)
  const incoming=uid(1190),allocationToken=uid(1191),jobToken=uid(1192)
  await db.query('INSERT INTO auth.users(id) VALUES($1)',[incoming])
- await operation(ids,1,'insert_student',{id:incoming,p_actor_id:ids.hod,full_name:'Incoming',cap_application_number:'INCOMING1190',current_semester:1,academic_year_joined:'2026-27',department_id:ids.dept})
+ await operation(ids,1,'insert_student',{id:incoming,p_actor_id:ids.hod,full_name:'Incoming',register_number:'INCOMING1190',current_semester:1,academic_year_joined:'2026-27',department_id:ids.dept})
  await operation(ids,1,'execute_manual_course_allocation',{p_student_id:incoming,p_campus_id:ids.campus,p_semester:1,p_academic_year:'2026-27',p_slot_key:'slot_1',p_course_id:ids.course,p_actor_id:ids.hod,p_actor_role:'hod'})
  await operation(ids,1,'mutate_teacher_assignments',{p_actor_id:ids.hod,p_operation:'assign',p_items:[{teacher_id:ids.teacher,course_id:ids.course,campus_id:ids.campus,academic_year:'2026-27',semester:1}]})
  await operation(ids,1,'update_campus_settings',{p_actor_id:ids.director,deadline:'2026-01-01T00:00:00Z'})

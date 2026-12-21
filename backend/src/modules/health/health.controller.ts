@@ -57,7 +57,7 @@ export class HealthController {
     try {
       const { data, error } = await this.supabase.admin.rpc('production_readiness')
       return !error && data?.ready === true && data?.schema?.version === 1 && data?.schema?.compatible === true &&
-        data.schema.assessmentVersion === 1
+        data.schema.assessmentVersion === 1 && data.schema.registerNumberVersion === 1
     } catch { return false }
   }
 

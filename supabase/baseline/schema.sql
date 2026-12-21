@@ -272,7 +272,7 @@ CREATE TABLE public."students" (
   "department_id" uuid NOT NULL,
   "campus_id" uuid NOT NULL,
   "current_semester" integer NOT NULL,
-  "cap_application_number" text NOT NULL,
+  "register_number" text NOT NULL,
   "academic_year_joined" text NOT NULL,
   "must_change_password" boolean NOT NULL
 );
@@ -3175,7 +3175,7 @@ ALTER TABLE public."semester_blueprints" ADD CONSTRAINT "semester_blueprints_dep
 
 ALTER TABLE public."student_registrations" ADD CONSTRAINT "student_registrations_student_id_semester_academic_year_key" UNIQUE (student_id, semester, academic_year);
 
-ALTER TABLE public."students" ADD CONSTRAINT "students_cap_application_number_key" UNIQUE (cap_application_number);
+ALTER TABLE public."students" ADD CONSTRAINT "students_register_number_key" UNIQUE (register_number);
 
 ALTER TABLE public."teacher_course_assignments" ADD CONSTRAINT "uq_teacher_course_assignments_term" UNIQUE (teacher_id, course_id, campus_id, academic_year, semester);
 

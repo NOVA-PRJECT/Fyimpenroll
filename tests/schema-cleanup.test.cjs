@@ -25,7 +25,7 @@ before(async () => {
     INSERT INTO public.departments(id,name,code,campus_id) VALUES ('${uid(2)}','Cleanup department','CL','${uid(1)}');
     INSERT INTO auth.users(id) VALUES ('${uid(3)}'),('${uid(4)}'),('${uid(5)}'),('${uid(6)}'),('${uid(7)}');
     INSERT INTO public.faculty(id,full_name,email,role,department_id,campus_id) VALUES ('${uid(3)}','HOD','cleanup@example.test','hod','${uid(2)}','${uid(1)}');
-    INSERT INTO public.students(id,full_name,department_id,campus_id,current_semester,cap_application_number,academic_year_joined) VALUES
+    INSERT INTO public.students(id,full_name,department_id,campus_id,current_semester,register_number,academic_year_joined) VALUES
       ('${uid(4)}','Old preferences','${uid(2)}','${uid(1)}',1,'CLEAN4','2026-27'),
       ('${uid(5)}','Conflicting preferences','${uid(2)}','${uid(1)}',1,'CLEAN5','2026-27'),
       ('${uid(6)}','New submission','${uid(2)}','${uid(1)}',1,'CLEAN6','2026-27'),

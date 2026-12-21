@@ -42,8 +42,73 @@ const RegistrationSubmitSchema = z.object({ semester: z.number().int().min(1).ma
       .refine(choices => new Set(choices.map(c => c.course_id)).size === choices.length && new Set(choices.map(c => c.rank)).size === choices.length, 'Duplicate course or rank')).optional(),
 }).strict()
 const SlotUpdateSchema = z.object({ slot_key: z.string().regex(/^slot_[1-8]$/), course_id: Uuid }).strict()
+const REGISTER_NUMBER_REGEX = /^[A-Z]{2}\d{2}[A-Z]{4}\d{3}$/
+const normalizeRegisterNumber = value => String(value ?? '').trim().toUpperCase()
+const departmentCodeLetters = departmentCode => String(departmentCode ?? '').trim().toUpperCase().replace(/[^A-Z]/g, '')
+const expectedRegisterYear = academicYearJoined => {
+  const yearMatch = /^(\d{4})-\d{2}$/.exec(String(academicYearJoined ?? '').trim())
+  return yearMatch ? yearMatch[1].slice(2) : null
+}
+const matchesDepartmentLetters = (twoLetters, departmentCode) => {
+  const letters = departmentCodeLetters(departmentCode)
+  if (letters.length < 2) return true
+  if (letters.length === 2) return twoLetters === letters
+  const counts = {}
+  for (const ch of letters) counts[ch] = (counts[ch] || 0) + 1
+  for (const ch of twoLetters) {
+    if (!counts[ch]) return false
+    counts[ch] -= 1
+  }
+  return true
+}
+const expectedRegisterPrefix = (departmentCode, academicYearJoined) => {
+  const letters = departmentCodeLetters(departmentCode)
+  const year = expectedRegisterYear(academicYearJoined)
+  if (letters.length !== 2 || !year) return null
+  return letters + year
+}
+const registerNumberErrorMessage = (departmentCode, academicYearJoined) => {
+  const letters = departmentCodeLetters(departmentCode)
+  const year = expectedRegisterYear(academicYearJoined)
+  if (letters.length === 2 && year) {
+    return `Register number must start with ${letters}${year} followed by 4 letters and 3 digits (example: ${letters}${year}ICSR024).`
+  }
+  if (letters.length > 2 && year) {
+    const sample = letters.slice(0, 2)
+    return `Register number must start with any 2 letters from ${letters}, then ${year}, followed by 4 letters and 3 digits (example: ${sample}${year}ICSR024).`
+  }
+  if (year) {
+    return `Register number must be 2 department letters, then ${year}, followed by 4 letters and 3 digits (example: IT${year}ICSR024).`
+  }
+  return 'Register number must be 2 department letters, 2 joining-year digits, 4 letters, and 3 digits (example: IT25ICSR024).'
+}
+const isValidRegisterNumber = (value, departmentCode, academicYearJoined) => {
+  const normalized = normalizeRegisterNumber(value)
+  if (!REGISTER_NUMBER_REGEX.test(normalized)) return false
+  if (departmentCode !== undefined && !matchesDepartmentLetters(normalized.slice(0, 2), departmentCode)) return false
+  if (academicYearJoined !== undefined) {
+    const year = expectedRegisterYear(academicYearJoined)
+    if (year && normalized.slice(2, 4) !== year) return false
+  }
+  return true
+}
+const isRegisterNumberRequired = (role, currentSemester, registerNumber, departmentCode, academicYearJoined) =>
+  role === 'student' && Number(currentSemester) >= 2 && !isValidRegisterNumber(registerNumber, departmentCode, academicYearJoined)
+const compareByRegisterNumber = (a, b) => {
+  const regA = normalizeRegisterNumber(a?.register_number)
+  const regB = normalizeRegisterNumber(b?.register_number)
+  if (regA !== regB) return regA < regB ? -1 : 1
+  const nameCmp = String(a?.full_name ?? '').localeCompare(String(b?.full_name ?? ''))
+  if (nameCmp !== 0) return nameCmp
+  return String(a?.id ?? '').localeCompare(String(b?.id ?? ''))
+}
+const RegisterNumberSchema = z.preprocess(
+  value => typeof value === 'string' ? normalizeRegisterNumber(value) : value,
+  z.string().regex(REGISTER_NUMBER_REGEX, 'Register number must be 2 department letters, 2 joining-year digits, 4 letters, and 3 digits (example: IT25ICSR024).'),
+)
+const UpdateRegisterNumberSchema = z.object({ register_number: RegisterNumberSchema }).strict()
 const TeacherProvisioningSchema = z.object({ full_name: z.string().trim().min(1).max(100), email: z.string().email().max(254), password: Password })
-const StudentProvisioningSchema = z.object({ full_name: z.string().trim().min(1).max(100), cap_application_number: z.string().trim().min(1).max(128),
+const StudentProvisioningSchema = z.object({ full_name: z.string().trim().min(1).max(100), register_number: z.string().trim().min(1).max(128),
   email: z.string().email().max(254), password: Password, current_semester: z.coerce.number().int().min(1).max(10), academic_year_joined: AcademicYear })
 const FacultyProvisioningSchema = z.object({ full_name: z.string().trim().min(1).max(150), email: z.string().email().max(254), password: Password,
   role: z.enum(['hod','campus_director','teaching_staff','teacher']), campus_id: Uuid, department_id: Uuid.nullable().optional() })
@@ -59,4 +124,7 @@ module.exports = { Uuid, Revision, CalendarDate, Password, UniqueIds, ChangePass
   RecoveryRequestSchema, RecoveryConfirmSchema, RecoveryUpdatePasswordSchema, RecoveryPasswordSchema,
   SubmitAttendanceSchema, CopyPracticalSchema, AttendanceExportSchema, AcademicYear, CreditRangeSchema,
   CohortRequestSchema, SettingsUpdateSchema, RegistrationSubmitSchema, SlotUpdateSchema,
+  REGISTER_NUMBER_REGEX, normalizeRegisterNumber, expectedRegisterYear, matchesDepartmentLetters,
+  expectedRegisterPrefix, registerNumberErrorMessage, isValidRegisterNumber, isRegisterNumberRequired,
+  compareByRegisterNumber, RegisterNumberSchema, UpdateRegisterNumberSchema,
   TeacherProvisioningSchema, StudentProvisioningSchema, FacultyProvisioningSchema, BlueprintUpdateSchema }

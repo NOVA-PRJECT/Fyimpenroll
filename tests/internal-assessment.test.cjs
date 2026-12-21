@@ -27,7 +27,8 @@ test('API rejects old and partial schemas, and upgrade invalidates outstanding l
   const first = '20261220000000_internal_assessment.sql'
   const second = '20261220010000_assessment_book.sql'
   const release = read('supabase/changes/assessment_release.sql')
-  const db = await openFinalDatabase({omitFeatures:[first,second,'assessment_release.sql']})
+  const registerMig = read('supabase/migrations/20261221000000_rename_cap_to_register_number.sql')
+  const db = await openFinalDatabase({omitFeatures:[first,second,'assessment_release.sql','20261221000000_rename_cap_to_register_number.sql']})
   t.after(() => db.close())
   const health = new HealthController({admin:{rpc:async name=>{
     assert.equal(name,'production_readiness')
@@ -47,6 +48,8 @@ test('API rejects old and partial schemas, and upgrade invalidates outstanding l
   const {component} = await write({action:'create',name:'Quiz',type:'Exam',maximum_marks:10})
   await write({action:'save',component_id:component.id,marks:[{student_id:f.students[0],marks_obtained:6}]})
   await db.exec(release)
+  assert.equal(await health.checkDatabase(),false)
+  await db.exec(registerMig)
   await db.exec('set role service_role')
   assert.equal(await health.checkDatabase(),true)
   const stale = {action:'batch',components:[{...component,revision:0,deleted:false}],
@@ -151,7 +154,7 @@ test('rejects identifiers before sending, incomplete marks before selecting, and
   const options = {}
   const calls = mockAI(t, options)
   for (const text of ['Include Anna', 'Exclude REG42', 'Include ' + uid(40)]) {
-    await assert.rejects(selectComponents([{ ...students[0], cap_application_number: 'REG42' }], components, marks, text), /identifiers/)
+    await assert.rejects(selectComponents([{ ...students[0], register_number: 'REG42' }], components, marks, text), /identifiers/)
   }
   await assert.rejects(selectComponents(students, [{ ...components[0], name: 'Anna' }], marks, prompt), /identifiers/)
   assert.equal(calls.length, 0)
@@ -260,14 +263,8 @@ test('bootstrap, assigned writes, limits, mixed-roster rollback and revoked deli
   t.after(() => db.close())
   const f = await fixture(db, 74)
   const cleanup = require('node:fs').readFileSync(require.resolve('../supabase/migrations/20261220020000_remove_redundant_register_number.sql'), 'utf8')
-  await db.exec('alter table public.students add column register_number text')
-  await db.query("update public.students set register_number='keep' where id=$1", [f.students[0]])
-  await assert.rejects(db.exec(cleanup), /contains data/)
-  await db.query('update public.students set register_number=null where id=$1', [f.students[0]])
   await db.exec(cleanup)
-  await db.exec(cleanup)
-  await assert.rejects(db.query('select register_number from public.students'), /does not exist/)
-  assert.equal((await db.query('select cap_application_number from public.students where id=$1', [f.students[0]])).rows[0].cap_application_number, 'REVIEW74_0')
+  assert.equal((await db.query('select register_number from public.students where id=$1', [f.students[0]])).rows[0].register_number, 'REVIEW74_0')
   const delivery = (await db.query('select id from current_teacher_course_assignments where teacher_id=$1', [f.teacher])).rows[0].id
   const component = { id: uid(507), name: 'Seminar', type: 'Presentation', maximum_marks: 10, revision: null, deleted: false }
   const batch = async (components, marks, actor = f.teacher) => (await db.query(

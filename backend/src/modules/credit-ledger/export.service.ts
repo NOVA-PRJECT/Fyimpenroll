@@ -1,3 +1,4 @@
+import { compareByRegisterNumber } from '@fyimp/contracts'
 import { Injectable, ForbiddenException, NotFoundException, BadRequestException } from '@nestjs/common'
 import * as ExcelJS from 'exceljs'
 import * as Papa from 'papaparse'
@@ -48,7 +49,7 @@ export class ExportService {
     }
     const buildQuery = () => {
       let q = this.supabase.admin.from('student_registrations')
-        .select('*,students!student_registrations_student_id_fkey!inner(id,full_name,cap_application_number,campus_id,department_id,departments(id,name,code),campuses(id,name))')
+        .select('*,students!student_registrations_student_id_fkey!inner(id,full_name,register_number,campus_id,department_id,departments(id,name,code),campuses(id,name))')
       if (user.role === 'student') q = q.eq('student_id',user.userId)
       if (['hod','campus_director','teaching_staff'].includes(user.role)) q = q.eq('students.campus_id',user.campus_id)
       if (user.role === 'hod') q = q.eq('students.department_id',user.department_id)
@@ -106,9 +107,10 @@ export class ExportService {
     const ids = [...new Set(regs.flatMap(r=>registrationSlots(r).map(s=>s.courseId)))]
     const courses = await fetchByIdChunks<any>(ids, chunk => this.supabase.admin.from('courses').select('id,title,course_code,credits').in('id',chunk).order('id'), true)
     const map = new Map(courses.map(c=>[c.id,c]))
+    regs.sort((a, b) => compareByRegisterNumber(a.students, b.students))
     const rows = regs.map(r=>{
       const row: Record<string,any> = {'Academic Year':r.academic_year,'Semester':r.semester,'Campus':r.students?.campuses?.name,
-        'Department':r.students?.departments?.name,'Student Name':r.students?.full_name,'CAP App No':r.students?.cap_application_number}
+        'Department':r.students?.departments?.name,'Student Name':r.students?.full_name,'Register Number':r.students?.register_number}
       let core=0, additional=0, missingSnapshot=false
       const snapshots = Array.isArray(r.selections) ? r.selections : r.selections?.courses || []
       for(let i=1;i<=8;i++) {
@@ -130,10 +132,11 @@ export class ExportService {
   async exportUnresolvedAllocations(query: Query,user: AuthUser) {
     this.assertRole(user,['hod','campus_director','superadmin'])
     const [regs, blueprints] = await Promise.all([this.registrations(query, user), this.completionData()])
+    regs.sort((a, b) => compareByRegisterNumber(a.students, b.students))
     const rows=regs.flatMap(r=>{
       const c=this.completion(r,blueprints)
       return c.state==='Allocated'?[]:[{'Academic Year':r.academic_year,'Semester':r.semester,'Campus':r.students?.campuses?.name,
-        'Department':r.students?.departments?.name,'Student Name':r.students?.full_name,'CAP App No':r.students?.cap_application_number,
+        'Department':r.students?.departments?.name,'Student Name':r.students?.full_name,'Register Number':r.students?.register_number,
         'Missing Required Slots':c.missingRequired.join(', '),'Missing Additional Slots':c.missingAdditional.join(', ')||'None',
         'First Submitted At':r.submitted_at,'Operational Status':c.state}]
     })
@@ -149,8 +152,9 @@ export class ExportService {
     if(error||!course) throw new NotFoundException('Course not found')
     if(user.role==='teacher'&&!deliveries.length) throw new ForbiddenException('Teacher is not assigned to teach this course/class')
     const names=await this.names(deliveries.map(d=>d.teacher_id))
+    regs.sort((a, b) => compareByRegisterNumber(a.students, b.students))
     const rows=regs.map(r=>({'Course Code':course.course_code,'Course Title':course.title,'Academic Year':r.academic_year,
-      'Semester':r.semester,'Campus':r.students?.campuses?.name,'CAP App No':r.students?.cap_application_number,'Student Name':r.students?.full_name,
+      'Semester':r.semester,'Campus':r.students?.campuses?.name,'Register Number':r.students?.register_number,'Student Name':r.students?.full_name,
       'Home Department':r.students?.departments?.name,'Enrollment Type':registrationSlots(r).some(s=>s.courseId===course.id&&s.slot>=7)?'Additional / Elective':'Core',
       'Assigned Teacher':deliveries.filter(d=>this.deliveryMatches(d,r,course.id)).map(d=>names.get(d.teacher_id)||'Name unavailable').join(', ')||'Unassigned'}))
     return this.renderOutput(rows,`Class_Roster_${String(course.course_code).replace(/[^a-zA-Z0-9_-]/g,'_')}`,query.format)
@@ -204,19 +208,19 @@ export class ExportService {
   async exportGpsSignIns(query: Query,user: AuthUser) {
     this.assertRole(user,['campus_director','superadmin'])
     if(user.role==='campus_director'&&query.campus_id&&query.campus_id!==user.campus_id) throw new ForbiddenException('Campus outside scope')
-    let q=this.supabase.admin.from('campus_sign_ins').select('id,signed_in_date,signed_in_at,session_type,status,source,campuses(id,name),students(id,full_name,cap_application_number,departments(id,name))')
+    let q=this.supabase.admin.from('campus_sign_ins').select('id,signed_in_date,signed_in_at,session_type,status,source,campuses(id,name),students(id,full_name,register_number,departments(id,name))')
     const campus=user.role==='campus_director'?user.campus_id:query.campus_id
     if(campus) q=q.eq('campus_id',campus)
     if(query.date) q=q.eq('signed_in_date',query.date)
     if(query.start_date) q=q.gte('signed_in_date',query.start_date)
     if(query.end_date) q=q.lte('signed_in_date',query.end_date)
-    const rows=(await this.all(q)).map(r=>({'Campus':r.campuses?.name,'Sign-in Date':r.signed_in_date,'Student Name':r.students?.full_name,
-      'CAP App No':r.students?.cap_application_number,'Department':r.students?.departments?.name,'Session':r.session_type,'Status':r.status,'Verification Source':r.source,'Recorded At':r.signed_in_at}))
+    const rows=(await this.all(q)).sort((a, b) => compareByRegisterNumber(a.students, b.students)).map(r=>({'Campus':r.campuses?.name,'Sign-in Date':r.signed_in_date,'Student Name':r.students?.full_name,
+      'Register Number':r.students?.register_number,'Department':r.students?.departments?.name,'Session':r.session_type,'Status':r.status,'Verification Source':r.source,'Recorded At':r.signed_in_at}))
     return this.renderOutput(rows,'GPS_Campus_Sign_Ins',query.format)
   }
   async exportCreditLedger(id:string,user:AuthUser,format?:'csv'|'xlsx'|'json') {
     const ledger=await this.creditLedgerService.getCreditLedger(id,user)
-    const rows=ledger.registeredCourses.map(c=>({'Student Name':ledger.student.fullName,'CAP App No':ledger.student.capApplicationNumber,
+    const rows=ledger.registeredCourses.map(c=>({'Student Name':ledger.student.fullName,'Register Number':ledger.student.registerNumber,
       'Department':ledger.student.departmentName,'Academic Year':c.academicYear,'Semester':c.semester,'Course Code':c.courseCode,'Course Title':c.title,'Category':c.normalizedCategory,
       'Registered Credits':c.credits,'Credit Source':c.creditSource}))
     return this.renderOutput(rows,'Credit_Ledger',format,{totalRegisteredCredits:ledger.totalRegisteredCredits,

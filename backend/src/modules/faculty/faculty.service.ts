@@ -1,3 +1,4 @@
+import { compareByRegisterNumber } from '@fyimp/contracts'
 import { assertDeliveryAuthority } from '../../core/auth/delivery-authority'
 import {
   BadRequestException,
@@ -187,8 +188,8 @@ export class FacultyService {
     const students = await fetchByIdChunks<any>(studentIds, ids => {
       const query = this.supabase.admin.from('students')
         .select(assessment
-          ? 'id, full_name, campus_id, cap_application_number, profile_photo_path, departments (name, code)'
-          : 'id, full_name, campus_id, departments (name, code)').in('id', ids)
+          ? 'id, full_name, campus_id, register_number, profile_photo_path, departments (name, code)'
+          : 'id, full_name, campus_id, register_number, departments (name, code)').in('id', ids)
         .eq('campus_id', deliveryCampusId).order('id')
       return assessment ? query.eq('current_semester', scope.semester) : query
     }, true)
@@ -200,21 +201,16 @@ export class FacultyService {
     })
 
     const roster = students.map((student: any) => ({
-      ...(assessment ? { cap_application_number: student.cap_application_number,
-        profile_photo_path: student.profile_photo_path } : {}),
+      ...(assessment ? { profile_photo_path: student.profile_photo_path } : {}),
       id: student.id,
       full_name: student.full_name,
+      register_number: student.register_number,
       department: student.departments?.name ?? 'Unknown',
       department_code: student.departments?.code ?? '',
       pathway: studentPathwayMap.get(student.id) ?? 'Default',
     }))
 
-    roster.sort((a, b) => {
-      const deptA = (a.department_code || a.department).toUpperCase()
-      const deptB = (b.department_code || b.department).toUpperCase()
-      if (deptA !== deptB) return deptA.localeCompare(deptB)
-      return a.full_name.localeCompare(b.full_name)
-    })
+    roster.sort(compareByRegisterNumber)
 
     return { scope, roster: {
       course,

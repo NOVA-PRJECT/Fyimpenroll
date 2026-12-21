@@ -49,7 +49,7 @@ async function fixture(n, secondEntry = false) {
       ('${ids.hod}','HOD','hod${n}@example.test','hod','${ids.department}','${ids.campus}'),
       ('${ids.teacher}','Teacher','teacher${n}@example.test','teacher','${ids.department}','${ids.campus}'),
       ('${ids.replacement}','Replacement','replacement${n}@example.test','teacher','${ids.department}','${ids.campus}');
-    INSERT INTO public.students(id,full_name,cap_application_number,academic_year_joined,department_id,campus_id)
+    INSERT INTO public.students(id,full_name,register_number,academic_year_joined,department_id,campus_id)
       VALUES ('${ids.student}','Student','CAP${n}','2026-27','${ids.department}','${ids.campus}');
     INSERT INTO public.courses(id,course_code,title,department_id,semester,credits,category) VALUES
       ('${ids.course}','TEST${n}A','Course A','${ids.department}',1,4,'DSC'),

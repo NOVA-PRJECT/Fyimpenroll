@@ -25,6 +25,7 @@ import {
   resolveProfilePhotoState,
   type ProfilePhotoState,
 } from '../student/profile-photo-eligibility'
+import { resolveRegisterNumberState, type RegisterNumberState } from '../student/register-number.util'
 import { assertAuthProviderAvailable, authProviderCall } from '../../core/auth/provider-error'
 
 export const ROLE_DASHBOARD_MAP: Record<Role, string> = {
@@ -93,7 +94,7 @@ export class AuthService {
       throw new ForbiddenException('Account configuration mismatch: user role not found in portal database.')
     }
 
-    const { role, redirectTo, department_id, campus_id, must_change_password, profile_photo } = userRoleInfo
+    const { role, redirectTo, department_id, campus_id, must_change_password, profile_photo, register_number } = userRoleInfo
     const effectiveMustChange = (role === 'student' || role === 'teacher') ? (must_change_password ?? false) : false
 
     const metadata = {
@@ -125,6 +126,9 @@ export class AuthService {
     const effectiveProfilePhoto = role === 'student'
       ? (profile_photo ?? { eligible: false, required: false, completed: true })
       : { eligible: false, required: false, completed: true }
+    const effectiveRegisterNumber = role === 'student'
+      ? (register_number ?? resolveRegisterNumberState({ role: null }))
+      : resolveRegisterNumberState({ role })
 
     return {
       token: authData.session.access_token,
@@ -137,9 +141,12 @@ export class AuthService {
         ? '/consent'
         : effectiveProfilePhoto.required
         ? '/profile-photo'
+        : effectiveRegisterNumber.required
+        ? '/register-number'
         : redirectTo,
       consent,
       profile_photo: effectiveProfilePhoto,
+      register_number: effectiveRegisterNumber,
       userId,
       department_id,
       campus_id,
@@ -229,6 +236,9 @@ export class AuthService {
           await this.supabase.admin.auth.admin.updateUserById(user.id, { app_metadata: metadata }).catch(() => {})
         }
 
+        const effectiveRegisterNumber = role === 'student'
+          ? (userRoleInfo.register_number ?? resolveRegisterNumberState({ role: null }))
+          : resolveRegisterNumberState({ role })
         const result = {
           token: data.session.access_token,
           refreshToken: data.session.refresh_token,
@@ -236,6 +246,7 @@ export class AuthService {
           role,
           userId: user.id,
           must_change_password: mustChange,
+          register_number: effectiveRegisterNumber,
         }
 
         this.assertRefreshAllowed(refreshToken)
@@ -270,6 +281,7 @@ export class AuthService {
     campus_id?: string | null
     must_change_password?: boolean
     profile_photo?: ProfilePhotoState
+    register_number?: RegisterNumberState
   }> {
     const VALID_ROLES = new Set<Role>(['superadmin', 'campus_director', 'hod', 'teaching_staff', 'teacher', 'student'])
 
@@ -277,18 +289,27 @@ export class AuthService {
       if (existingRole === 'student') {
         const { data, error } = await this.supabase.admin
           .from('students')
-          .select('id, department_id, campus_id, must_change_password, current_semester, profile_photo_path, departments(code, name)')
+          .select('id, department_id, campus_id, must_change_password, current_semester, register_number, academic_year_joined, profile_photo_path, departments(code, name)')
           .eq('id', authUserId)
           .maybeSingle()
         if (error) throw new InternalServerErrorException('Could not verify the account role')
         if (!data) return { role: null, redirectTo: null }
         const dept = (data as any).departments
+        const deptCode = Array.isArray(dept) ? dept[0]?.code : dept?.code
+        const deptName = Array.isArray(dept) ? dept[0]?.name : dept?.name
         const profile_photo = resolveProfilePhotoState({
           role: 'student',
-          departmentCode: Array.isArray(dept) ? dept[0]?.code : dept?.code,
-          departmentName: Array.isArray(dept) ? dept[0]?.name : dept?.name,
+          departmentCode: deptCode,
+          departmentName: deptName,
           currentSemester: (data as any).current_semester,
           profilePhotoPath: (data as any).profile_photo_path,
+        })
+        const register_number = resolveRegisterNumberState({
+          role: 'student',
+          currentSemester: (data as any).current_semester,
+          registerNumber: (data as any).register_number,
+          departmentCode: deptCode,
+          academicYearJoined: (data as any).academic_year_joined,
         })
         return {
           role: 'student',
@@ -297,6 +318,7 @@ export class AuthService {
           campus_id: data.campus_id,
           must_change_password: (data.must_change_password !== undefined) ? data.must_change_password : (existingMustChangePassword ?? false),
           profile_photo,
+          register_number,
         }
       }
 
@@ -335,7 +357,7 @@ export class AuthService {
     const [studentRes, facultyRes, adminRes] = await Promise.all([
       this.supabase.admin
         .from('students')
-        .select('id, department_id, campus_id, must_change_password, current_semester, profile_photo_path, departments(code, name)')
+        .select('id, department_id, campus_id, must_change_password, current_semester, register_number, academic_year_joined, profile_photo_path, departments(code, name)')
         .eq('id', authUserId)
         .maybeSingle(),
       this.supabase.admin
@@ -362,12 +384,21 @@ export class AuthService {
     if (studentRes.data) {
       const s = studentRes.data
       const dept = (s as any).departments
+      const deptCode = Array.isArray(dept) ? dept[0]?.code : dept?.code
+      const deptName = Array.isArray(dept) ? dept[0]?.name : dept?.name
       const profile_photo = resolveProfilePhotoState({
         role: 'student',
-        departmentCode: Array.isArray(dept) ? dept[0]?.code : dept?.code,
-        departmentName: Array.isArray(dept) ? dept[0]?.name : dept?.name,
+        departmentCode: deptCode,
+        departmentName: deptName,
         currentSemester: (s as any).current_semester,
         profilePhotoPath: (s as any).profile_photo_path,
+      })
+      const register_number = resolveRegisterNumberState({
+        role: 'student',
+        currentSemester: (s as any).current_semester,
+        registerNumber: (s as any).register_number,
+        departmentCode: deptCode,
+        academicYearJoined: (s as any).academic_year_joined,
       })
       return {
         role: 'student',
@@ -376,6 +407,7 @@ export class AuthService {
         campus_id: s.campus_id,
         must_change_password: (s.must_change_password !== undefined) ? s.must_change_password : (existingMustChangePassword ?? false),
         profile_photo,
+        register_number,
       }
     }
 
@@ -480,17 +512,26 @@ export class AuthService {
     if (role === 'student') {
       const { data: student, error } = await this.supabase.admin
         .from('students')
-        .select('full_name, current_semester, department_id, campus_id, must_change_password, profile_photo_path, profile_photo_updated_at, departments(name, code), campuses(name)')
+        .select('full_name, current_semester, register_number, academic_year_joined, department_id, campus_id, must_change_password, profile_photo_path, profile_photo_updated_at, departments(name, code), campuses(name)')
         .eq('id', user.userId)
         .single()
       if (error) throw new BadRequestException('Student profile not found')
       const dept = (student as any).departments
+      const deptCode = Array.isArray(dept) ? dept[0]?.code : dept?.code
+      const deptName = Array.isArray(dept) ? dept[0]?.name : dept?.name
       const photoState = resolveProfilePhotoState({
         role: 'student',
-        departmentCode: Array.isArray(dept) ? dept[0]?.code : dept?.code,
-        departmentName: Array.isArray(dept) ? dept[0]?.name : dept?.name,
+        departmentCode: deptCode,
+        departmentName: deptName,
         currentSemester: student.current_semester,
         profilePhotoPath: (student as any).profile_photo_path,
+      })
+      const registerNumberState = resolveRegisterNumberState({
+        role: 'student',
+        currentSemester: student.current_semester,
+        registerNumber: (student as any).register_number,
+        departmentCode: deptCode,
+        academicYearJoined: (student as any).academic_year_joined,
       })
       let photoUrl: string | null = null
       if (photoState.eligible && isValidProfilePhotoPathForUser(user.userId, (student as any).profile_photo_path)) {
@@ -507,6 +548,7 @@ export class AuthService {
           photoUrl,
           updatedAt: photoState.eligible ? ((student as any).profile_photo_updated_at ?? null) : null,
         },
+        register_number: registerNumberState,
         profile: student,
       }
     }

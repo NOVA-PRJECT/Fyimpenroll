@@ -17,7 +17,7 @@ for (const [theme, width] of [['light', 1280], ['dark', 375], ['light', 360], ['
       id: String(i), name, type: i ? 'Activity' : 'Exam', maximum_marks: i ? 10 : 20, revision: 0,
     }))
     const students = ['Anita Thomas', 'Rahul Kumar', 'Sara Joseph'].map((full_name, i) => ({
-      id: 's' + i, full_name, cap_application_number: '240032' + i, department: 'Computing',
+      id: 's' + i, full_name, register_number: '240032' + i, department: 'Computing',
     }))
     let attempts = 0
     await page.route('**/api/attendance/period/teacher-schedule*', route => route.fulfill({ json: {} }))

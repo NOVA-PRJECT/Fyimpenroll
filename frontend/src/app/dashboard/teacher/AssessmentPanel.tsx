@@ -11,9 +11,9 @@ import ComponentSettings, { type Component } from './ComponentSettings'
 import styles from './assessment.module.css'
 
 export type AssessmentGuard = { leave: (next: () => void) => void }
-type Student = { id: string; full_name: string; department: string; cap_application_number: string; photoUrl?: string }
+type Student = { id: string; full_name: string; department: string; register_number: string; photoUrl?: string }
 function register(student: Student) {
-  return student.cap_application_number
+  return student.register_number
 }
 function Profile({ student }: { student: Student }) {
   const [failed, setFailed] = useState(false)

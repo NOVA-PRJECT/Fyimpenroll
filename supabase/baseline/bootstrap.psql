@@ -20,4 +20,5 @@
 \ir ../migrations/20261220000000_internal_assessment.sql
 \ir ../migrations/20261220010000_assessment_book.sql
 \ir ../changes/assessment_release.sql
+\ir ../migrations/20261221000000_rename_cap_to_register_number.sql
 SELECT public.production_readiness();

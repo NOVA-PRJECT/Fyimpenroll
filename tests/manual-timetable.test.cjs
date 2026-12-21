@@ -40,7 +40,7 @@ async function fixture() {
     ('${ids.director}','Director','md${n}@example.test','campus_director',NULL,'${ids.campus}'),
     ('${ids.hod}','HOD','mh${n}@example.test','hod','${ids.dept}','${ids.campus}'),
     ('${ids.teacher}','Teacher','mt${n}@example.test','teacher','${ids.dept}','${ids.campus}');
-    INSERT INTO public.students(id,full_name,cap_application_number,academic_year_joined,department_id,campus_id,current_semester)
+    INSERT INTO public.students(id,full_name,register_number,academic_year_joined,department_id,campus_id,current_semester)
     VALUES('${ids.student}','Student','MS${n}','2026-27','${ids.dept}','${ids.campus}',1);
     INSERT INTO public.courses(id,course_code,title,department_id,semester,credits,category,theory_hours_per_week,practical_hours_per_week)
     VALUES('${ids.courseA}','MA${n}','Course A','${ids.dept}',1,4,'DSC',1,0),('${ids.courseB}','MB${n}','Course B','${ids.dept}',1,4,'DSC',1,0);

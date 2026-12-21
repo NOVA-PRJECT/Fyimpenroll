@@ -8,7 +8,7 @@ export const TeacherScheduleSchema = z.object({ periods: z.array(z.object({
 const session = z.object({ status: z.enum(['on_time', 'late', 'early_leave', 'absent', 'pending']) });
 export const CampusRosterSchema = z.object({
   roster: z.array(z.object({
-    id: z.string(), full_name: z.string(), cap_application_number: z.string(), current_semester: z.number(),
+    id: z.string(), full_name: z.string(), register_number: z.string(), current_semester: z.number(),
     morning: session, evening: session,
   })),
 });

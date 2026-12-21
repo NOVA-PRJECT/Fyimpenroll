@@ -38,7 +38,7 @@ interface DepartmentSlot {
 interface StudentRosterItem {
   id: string
   full_name: string
-  cap_application_number: string | null
+  register_number: string | null
   current_semester: number
   status: 'present' | 'absent' | 'unmarked'
   marked_at: string | null
@@ -220,7 +220,7 @@ export default function PeriodMarkingTab() {
         const q = studentSearch.toLowerCase()
         const matches =
           st.full_name.toLowerCase().includes(q) ||
-          (st.cap_application_number && st.cap_application_number.toLowerCase().includes(q))
+          (st.register_number && st.register_number.toLowerCase().includes(q))
         if (!matches) return false
       }
       return true
@@ -551,7 +551,7 @@ export default function PeriodMarkingTab() {
                         <tr key={st.id} style={{ borderBottom: "1px solid var(--portal-strong-border,#f1f5f9)" }}>
                           <td style={{ padding: '8px', color: "var(--portal-muted,#64748b)" }}>{idx + 1}</td>
                           <td style={{ padding: '8px', fontWeight: 600, color: "var(--portal-brand-text,#1e293b)" }}>{st.full_name}</td>
-                          <td style={{ padding: '8px', color: "var(--portal-muted,#64748b)" }}>{st.cap_application_number || '—'}</td>
+                          <td style={{ padding: '8px', color: "var(--portal-muted,#64748b)" }}>{st.register_number || '—'}</td>
                           <td style={{ padding: '8px' }}>
                             {st.status === 'present' ? (
                               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: "var(--portal-success-text,#15803d)", fontWeight: 600 }}>

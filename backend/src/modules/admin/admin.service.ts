@@ -448,8 +448,8 @@ export class AdminService {
   async graduationCandidates(user: AuthUser) {
     if (user.role !== 'campus_director' || !user.campus_id) throw new ForbiddenException('Campus director required')
     const candidates = await fetchAllPaginated<any>(this.supabase.admin.from('students')
-      .select('id, full_name, cap_application_number, department_id, departments(name), current_semester')
-      .eq('campus_id', user.campus_id).eq('current_semester', 11).order('id'))
+      .select('id, full_name, register_number, department_id, departments(name), current_semester')
+      .eq('campus_id', user.campus_id).eq('current_semester', 11).order('register_number').order('id'))
     return { candidates }
   }
 

@@ -1,7 +1,8 @@
 import { usePullToRefresh } from '../../src/hooks/usePullToRefresh';
 import { freshRead } from '../../src/lib/data-refresh';
-import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Modal, TextInput, Button } from 'react-native';
+import { isValidRegisterNumber, normalizeRegisterNumber, registerNumberErrorMessage } from '@fyimp/contracts';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
@@ -20,9 +21,13 @@ import { ErrorView } from '../../src/components/common/ErrorView';
 
 export default function StudentHomeScreen() {
   const router = useRouter();
-  const { user, profile } = useAuth();
+  const { user, profile, refreshProfile } = useAuth();
   const { activeSemester } = useSemester();
   const { colors, typography } = useTheme();
+  const [editRegOpen, setEditRegOpen] = useState(false);
+  const [regInput, setRegInput] = useState('');
+  const [regSaving, setRegSaving] = useState(false);
+  const [regError, setRegError] = useState('');
 
   const userId = user?.id || '';
   const completed = profile?.current_semester === 11;
@@ -55,8 +60,55 @@ export default function StudentHomeScreen() {
         <Text style={[typography.body, { color: colors.textSecondary }]}>
           {completed ? 'Programme completed (Semester 11)' : `Semester ${activeSemester}`} • {profile?.department_name || 'Academic Dept'}
         </Text>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Edit register number"
+          onPress={() => { setRegInput(profile?.register_number?.value?.toUpperCase() || ''); setRegError(''); setEditRegOpen(true); }}
+          style={{ marginTop: 8, alignSelf: 'flex-start', paddingVertical: 6, paddingHorizontal: 10, borderWidth: 1, borderColor: colors.border, borderRadius: 10 }}
+        >
+          <Text style={[typography.bodySmall, { color: colors.primary }]}>
+            Reg: {profile?.register_number?.value || 'Not set'} · Edit
+          </Text>
+        </TouchableOpacity>
         {completed && <Text style={[typography.body, { color: colors.textSecondary, marginTop: 12 }]}>Your academic history and credit ledger remain available while your account awaits graduation deletion. New registrations and campus sign-ins are closed.</Text>}
       </View>
+
+      <Modal visible={editRegOpen} transparent animationType="fade" onRequestClose={() => !regSaving && setEditRegOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 24 }}>
+          <View style={{ backgroundColor: colors.card, borderRadius: 16, padding: 20, gap: 12 }}>
+            <Text style={[typography.h3, { color: colors.textPrimary }]}>Edit register number</Text>
+            <Text style={[typography.bodySmall, { color: colors.textSecondary }]}>
+              {profile?.register_number?.format_hint || registerNumberErrorMessage(profile?.register_number?.department_code, profile?.register_number?.academic_year_joined)}
+            </Text>
+            <TextInput
+              accessibilityLabel="University register number"
+              placeholder={profile?.register_number?.expected_prefix ? `${profile.register_number.expected_prefix}ICSR024` : 'IT25ICSR024'}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              maxLength={11}
+              value={regInput}
+              onChangeText={t => { setRegInput(t.toUpperCase()); setRegError(''); }}
+              style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 12, color: colors.textPrimary }}
+            />
+            {regError ? <Text style={{ color: colors.danger }}>{regError}</Text> : null}
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 12 }}>
+              <Button title="Cancel" disabled={regSaving} onPress={() => setEditRegOpen(false)} />
+              <Button
+                title={regSaving ? 'Saving…' : 'Save'}
+                disabled={regSaving || !isValidRegisterNumber(normalizeRegisterNumber(regInput), profile?.register_number?.department_code ?? undefined, profile?.register_number?.academic_year_joined ?? undefined)}
+                onPress={() => {
+                  const normalized = normalizeRegisterNumber(regInput);
+                  setRegSaving(true); setRegError('');
+                  void apiClient.post('/api/student/register-number', { register_number: normalized })
+                    .then(async () => { await refreshProfile(); setEditRegOpen(false); })
+                    .catch(e => setRegError(e instanceof Error ? e.message : 'Could not update register number.'))
+                    .finally(() => setRegSaving(false));
+                }}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       <View style={styles.quickActions}>
         {([

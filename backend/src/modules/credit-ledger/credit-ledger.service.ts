@@ -29,7 +29,7 @@ export class CreditLedgerService {
     if (user.role === 'hod' && !user.department_id) throw new ForbiddenException('HOD has no department affiliation')
     if (user.role === 'teacher' && !user.department_id) throw new ForbiddenException('Teacher has no department affiliation')
     const { data: student, error } = await this.supabase.admin.from('students')
-      .select('id, full_name, cap_application_number, current_semester, academic_year_joined, department_id, campus_id, departments(id,name,code), campuses(id,name)')
+      .select('id, full_name, register_number, current_semester, academic_year_joined, department_id, campus_id, departments(id,name,code), campuses(id,name)')
       .eq('id', targetStudentId).single()
     if (error || !student) throw new NotFoundException('Student not found')
     if (user.role === 'student' && user.userId !== targetStudentId) throw new ForbiddenException('Students may only view their own ledger')
@@ -83,7 +83,7 @@ export class CreditLedgerService {
       registeredCredits: totalCredits, requiredCredits: null, targetCredits: null, totalShortfall: null,
       unmetCategories: [], unmetBands: [], primaryShortfall: 'Unavailable: approved degree matrix pending', statusNote: UNRESOLVED_REQUIREMENT_NOTE })
     return {
-      student: { id: student.id, fullName: student.full_name, capApplicationNumber: student.cap_application_number,
+      student: { id: student.id, fullName: student.full_name, registerNumber: student.register_number,
         currentSemester: student.current_semester, academicYearJoined: student.academic_year_joined,
         departmentName: (student.departments as any)?.name || 'Unknown', departmentCode: (student.departments as any)?.code || '', campusName: (student.campuses as any)?.name || 'Unknown' },
       creditBasis: 'registered', deprecatedFields: ['earned'],
