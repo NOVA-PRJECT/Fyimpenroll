@@ -160,7 +160,6 @@ export default function HodDashboard() {
     try {
       const params = new URLSearchParams({ format })
       if (targetSem !== 'all') params.set('semester', String(targetSem))
-      if (deptData?.academic_year) params.set('academic_year', deptData.academic_year)
       const response = await fetch(`/api/export/registrations?${params}`)
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))

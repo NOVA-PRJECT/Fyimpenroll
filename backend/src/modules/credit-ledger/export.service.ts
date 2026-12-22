@@ -49,17 +49,23 @@ export class ExportService {
   }
   private async registrations(query: Query, user: AuthUser, roster = false) {
     this.assertRole(user, roster ? ['teacher','teaching_staff','hod','campus_director','superadmin'] : ['student','teacher','hod','campus_director','superadmin'])
-    if (!query.academic_year && user.role === 'hod') {
-      const { data, error } = await this.supabase.admin.from('campus_settings').select('academic_year').eq('campus_id', user.campus_id).single()
-      if (error || !data?.academic_year) throw new NotFoundException('Current academic year unavailable')
+    let hodTermVersion: number | undefined
+    if (user.role === 'hod') {
+      const { data, error } = await this.supabase.admin.from('campus_settings').select('academic_year,term_version').eq('campus_id', user.campus_id).single()
+      if (error || !data?.academic_year || data.term_version == null || !Number.isInteger(data.term_version) || data.term_version < 0) {
+        throw new NotFoundException('Current academic term unavailable')
+      }
       query = { ...query, academic_year: data.academic_year }
+      hodTermVersion = data.term_version
     }
     const buildQuery = () => {
       let q = this.supabase.admin.from('student_registrations')
         .select('*,students!student_registrations_student_id_fkey!inner(id,full_name,register_number,campus_id,department_id,departments(id,name,code),campuses(id,name))')
       if (user.role === 'student') q = q.eq('student_id',user.userId)
       if (['hod','campus_director','teaching_staff'].includes(user.role)) q = q.eq('students.campus_id',user.campus_id)
-      if (user.role === 'hod') q = q.eq('students.department_id',user.department_id)
+      if (user.role === 'hod') {
+        q = q.eq('campus_id', user.campus_id).eq('term_version', hodTermVersion).eq('students.department_id',user.department_id)
+      }
       if (query.semester) q = q.eq('semester',query.semester)
       if (query.academic_year) q = q.eq('academic_year',query.academic_year)
       if (query.campus_id) q = q.eq('students.campus_id',query.campus_id)
