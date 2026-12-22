@@ -1,3 +1,4 @@
+import { AcademicYear } from '@fyimp/contracts'
 import {
   Controller,
   Delete,
@@ -29,10 +30,11 @@ export class AssignmentsController {
   @Get('history')
   @Roles('hod', 'campus_director', 'teacher', 'superadmin')
   async history(@CurrentUser() user: AuthUser, @Query('academic_year') year: string, @Query('semester') semester: string) {
-    if (!/^\d{4}-\d{2}$/.test(year || '') || !Number.isInteger(Number(semester)) || Number(semester)<1 || Number(semester)>10) {
+    const parsedYear = AcademicYear.safeParse(year)
+    if (!parsedYear.success || !Number.isInteger(Number(semester)) || Number(semester) < 1 || Number(semester) > 10) {
       throw new BadRequestException('Select an academic year and a semester from 1 to 10')
     }
-    return this.assignmentsService.history(user, year, Number(semester))
+    return this.assignmentsService.history(user, parsedYear.data, Number(semester))
   }
 
   @Get('courses')

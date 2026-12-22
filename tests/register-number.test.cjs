@@ -6,20 +6,20 @@ const { StudentService } = require('../backend/dist/modules/student/student.serv
 const { openFinalDatabase, fixture } = require('./helpers/final-database.cjs')
 
 test('register number pattern allows any 2 letters while enforcing joining year and exact 11-char format', () => {
-  assert.equal(contracts.isValidRegisterNumber('IT25ICSR024', 'IT', '2025-26'), true)
-  assert.equal(contracts.isValidRegisterNumber(' it25icsr024 ', 'IT', '2025-26'), true)
-  assert.equal(contracts.isValidRegisterNumber('TI25ICSR024', 'IT', '2025-26'), true)
-  assert.equal(contracts.isValidRegisterNumber('AB25ICSR024', 'IT', '2025-26'), true)
-  assert.equal(contracts.isValidRegisterNumber('IT24ICSR024', 'IT', '2025-26'), false)
-  assert.equal(contracts.isValidRegisterNumber('PE24ICSR007', 'PES', '2024-25'), true)
-  assert.equal(contracts.isValidRegisterNumber('PS24ICSR007', 'PES', '2024-25'), true)
-  assert.equal(contracts.isValidRegisterNumber('PP24ICSR007', 'PES', '2024-25'), true)
-  assert.equal(contracts.isValidRegisterNumber('IT24ICSR007', 'PES', '2024-25'), true)
-  assert.equal(contracts.isValidRegisterNumber('PE25ICSR007', 'PES', '2024-25'), false)
-  assert.equal(contracts.isValidRegisterNumber('250012345', 'IT', '2025-26'), false)
-  assert.equal(contracts.isValidRegisterNumber('IT25ICSR24', 'IT', '2025-26'), false)
-  assert.equal(contracts.isValidRegisterNumber('IT25-ICSR-024', 'IT', '2025-26'), false)
-  assert.equal(contracts.isValidRegisterNumber('IT25ICSR1234', 'IT', '2025-26'), false)
+  assert.equal(contracts.isValidRegisterNumber('IT25ICSR024', 'IT', 2025), true)
+  assert.equal(contracts.isValidRegisterNumber(' it25icsr024 ', 'IT', 2025), true)
+  assert.equal(contracts.isValidRegisterNumber('TI25ICSR024', 'IT', 2025), true)
+  assert.equal(contracts.isValidRegisterNumber('AB25ICSR024', 'IT', 2025), true)
+  assert.equal(contracts.isValidRegisterNumber('IT24ICSR024', 'IT', 2025), false)
+  assert.equal(contracts.isValidRegisterNumber('PE24ICSR007', 'PES', 2024), true)
+  assert.equal(contracts.isValidRegisterNumber('PS24ICSR007', 'PES', 2024), true)
+  assert.equal(contracts.isValidRegisterNumber('PP24ICSR007', 'PES', 2024), true)
+  assert.equal(contracts.isValidRegisterNumber('IT24ICSR007', 'PES', 2024), true)
+  assert.equal(contracts.isValidRegisterNumber('PE25ICSR007', 'PES', 2024), false)
+  assert.equal(contracts.isValidRegisterNumber('250012345', 'IT', 2025), false)
+  assert.equal(contracts.isValidRegisterNumber('IT25ICSR24', 'IT', 2025), false)
+  assert.equal(contracts.isValidRegisterNumber('IT25-ICSR-024', 'IT', 2025), false)
+  assert.equal(contracts.isValidRegisterNumber('IT25ICSR1234', 'IT', 2025), false)
 })
 
 test('forced register number gate applies only to non-Semester-1 students and leaves self-edit reachable', async () => {
@@ -34,7 +34,7 @@ test('forced register number gate applies only to non-Semester-1 students and le
         },
         from: table => {
           const row = table === 'students' ? studentRow
-            : table === 'campus_settings' ? { campus_id: 'c1', term_version: 0, academic_year: '2025-26' }
+            : table === 'campus_settings' ? { campus_id: 'c1', term_version: 0, academic_year: 2025 }
             : table === 'consent_records' ? { policy_version: '2026-12-21' }
             : null
           const chain = {
@@ -61,7 +61,7 @@ test('forced register number gate applies only to non-Semester-1 students and le
   const sem1Guard = makeGuard({
     id: 'stu-1', department_id: 'd1', campus_id: 'c1', must_change_password: false,
     current_semester: 1, full_name: 'Sem One', register_number: '250012345',
-    academic_year_joined: '2025-26', profile_photo_path: null, departments: { code: 'CS', name: 'Computer Science' },
+    academic_year_joined: 2025, profile_photo_path: null, departments: { code: 'CS', name: 'Computer Science' },
   })
   assert.equal(await sem1Guard.canActivate(makeCtx('/api/student/dashboard-summary').ctx), true)
 
@@ -69,7 +69,7 @@ test('forced register number gate applies only to non-Semester-1 students and le
   const sem2Guard = makeGuard({
     id: 'stu-1', department_id: 'd1', campus_id: 'c1', must_change_password: false,
     current_semester: 2, full_name: 'Sem Two', register_number: '250012345',
-    academic_year_joined: '2025-26', profile_photo_path: null, departments: { code: 'CS', name: 'Computer Science' },
+    academic_year_joined: 2025, profile_photo_path: null, departments: { code: 'CS', name: 'Computer Science' },
   })
   await assert.rejects(
     sem2Guard.canActivate(makeCtx('/api/student/dashboard-summary').ctx),
@@ -90,7 +90,7 @@ test('students can edit register number anytime with validation, uniqueness, aud
             maybeSingle: async () => ({
               data: {
                 id: 'stu-1', register_number: stored, current_semester: 1,
-                academic_year_joined: '2025-26', campus_id: 'c1', department_id: 'd1',
+                academic_year_joined: 2025, campus_id: 'c1', department_id: 'd1',
                 departments: { code: 'PES', name: 'Physical Education & Sports' },
               },
               error: null,

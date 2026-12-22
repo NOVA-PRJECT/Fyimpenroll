@@ -31,7 +31,7 @@ export interface OrtoolsTeacherReservation {
 }
 
 export interface OrtoolsInputPayload {
-  academic_year: string
+  academic_year: number
   semester: number
   campus_id?: string
   courses: OrtoolsCourseItem[]

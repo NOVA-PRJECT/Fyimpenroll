@@ -16,7 +16,7 @@ import { recordTimingSpan } from '../../core/cache/read-context';
 export class ManualTimetableService {
   constructor(private readonly supabase: SupabaseService) {}
 
-  private async context(academicYear: string, semester: number, user: AuthUser) {
+  private async context(academicYear: number, semester: number, user: AuthUser) {
     if (user.role !== 'campus_director' || !user.campus_id) throw new ForbiddenException('A campus director is required for manual scheduling.');
     const { data, error } = await this.supabase.admin.rpc('timetable_manual_context', {
       p_campus_id: user.campus_id, p_academic_year: academicYear, p_semester: semester,
@@ -33,7 +33,7 @@ export class ManualTimetableService {
     throw new BadRequestException(error.message);
   }
 
-  private async load(academicYear: string, semester: number, user: AuthUser) {
+  private async load(academicYear: number, semester: number, user: AuthUser) {
     // Capture a revision BEFORE loading dependent rows. The commit checks it under the lifecycle lock.
     const context = await this.context(academicYear, semester, user);
     let input: Awaited<ReturnType<typeof loadGenerationInput>>;
@@ -53,7 +53,7 @@ export class ManualTimetableService {
     return { context, input, rules, entries, manual };
   }
 
-  async get(academicYear: string, semester: number, user: AuthUser) {
+  async get(academicYear: number, semester: number, user: AuthUser) {
     const loadStarted = performance.now();
     const { context, input, rules, entries, manual } = await this.load(academicYear, semester, user);
     recordTimingSpan('manual_load', performance.now() - loadStarted);

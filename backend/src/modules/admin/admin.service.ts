@@ -1,3 +1,4 @@
+import { currentIstYear } from '@fyimp/contracts'
 import { fetchAllPaginated } from '../../core/database/pagination.util'
 import {
   BadRequestException,
@@ -68,7 +69,7 @@ export class AdminService {
       .upsert(
         {
           campus_id: createdCampus.id,
-          academic_year: '2025-26',
+          academic_year: currentIstYear(),
           min_credits: 18,
           max_credits: 26,
         },

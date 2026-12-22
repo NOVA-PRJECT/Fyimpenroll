@@ -10,7 +10,7 @@ export function dataChangeDomains(path: string): DataDomain[]
 export function databaseChangeDomains(name: string): DataDomain[]
 export function canonicalDataUrl(path: string): string
 export function projectReadData<T>(path: string, value: T, now?: number): T
-export interface TeachingDelivery { delivery_id: string; id: string; campus_id: string; academic_year: string; semester: number }
+export interface TeachingDelivery { delivery_id: string; id: string; campus_id: string; academic_year: number; semester: number }
 export interface CampusAttendanceStatus {
   date: string
   current_time_ist: string

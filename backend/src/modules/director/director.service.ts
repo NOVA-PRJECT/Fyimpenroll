@@ -90,7 +90,7 @@ export class DirectorService {
       deadline?: string | null
       min_credits?: number
       max_credits?: number
-      academic_year?: string
+      academic_year?: number | string
     },
     user: AuthUser,
   ) {

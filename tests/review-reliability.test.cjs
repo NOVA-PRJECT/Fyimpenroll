@@ -60,7 +60,7 @@ test('cleanup worker records resolved provider errors, thrown errors and success
   assert.equal(acknowledgements.find(a=>a.p_id==='task2').p_error,null)
 })
 test('delivery policy covers every role, visiting assignments, foreign scopes and missing identity',async()=>{
-  const delivery={course_id:'course',campus_id:'host',department_id:'department',academic_year:'2026-27',semester:1,term_version:2}
+  const delivery={course_id:'course',campus_id:'host',department_id:'department',academic_year:2026,semester:1,term_version:2}
   const query={select(){return query},eq(key,value){if(key==='campus_id')assert.equal(value,'host');return query},limit:async()=>({data:[{id:'assignment'}],error:null})}
   const db={from:()=>query}
   await assertDeliveryAuthority(db,{role:'superadmin'},delivery)

@@ -137,7 +137,9 @@ export class TimetableController {
     @Query('semester') semester: string,
     @CurrentUser() user: AuthUser,
   ) {
-    return this.timetableService.getJobStatus(academicYear, Number(semester), user)
+    const parsed = TimetableQuerySchema.safeParse({ academicYear, semester })
+    if (!parsed.success) throw new BadRequestException(parsed.error.issues[0].message)
+    return this.timetableService.getJobStatus(parsed.data.academicYear, parsed.data.semester, user)
   }
 
   // ──────────────── Publish ────────────────

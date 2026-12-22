@@ -18,7 +18,7 @@ export class AssignmentsService {
     private readonly auditLogger: AuditLoggerService
   ) {}
 
-  async history(user: AuthUser, academicYear: string, semester: number) {
+  async history(user: AuthUser, academicYear: number, semester: number) {
     let query = this.supabase.admin.from('teacher_course_assignments')
       .select('*, courses!inner(id, course_code, title, department_id)').eq('academic_year', academicYear).eq('semester', semester)
     if (user.role !== 'superadmin' && user.role !== 'teacher') {
@@ -130,7 +130,7 @@ export class AssignmentsService {
 
   async assignTeacher(
     user: AuthUser, teacherId: string, courseId: string, ip: string,
-    opts?: { campus_id?: string; academic_year?: string; semester?: number },
+    opts?: { campus_id?: string; academic_year?: number; semester?: number },
   ) {
     const result = await mutateTeacherAssignments(this.supabase, user, {
       p_actor_id: user.userId, p_operation: 'assign',

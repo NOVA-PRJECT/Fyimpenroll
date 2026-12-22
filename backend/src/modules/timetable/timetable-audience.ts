@@ -43,7 +43,7 @@ export function buildTimetableAudience(
 }
 
 /** Course ownership is distinct from the home departments of enrolled students. */
-export async function loadTimetableAudience(db: SupabaseClient, campusId: string, academicYear: string, semester: number): Promise<TimetableAudience> {
+export async function loadTimetableAudience(db: SupabaseClient, campusId: string, academicYear: number, semester: number): Promise<TimetableAudience> {
   const registrations = await fetchAllPaginated<any>(db.from('current_student_registrations')
     .select(`student_id,${SLOT_FIELDS.join(',')}`)
     .eq('campus_id', campusId).eq('academic_year', academicYear).eq('semester', semester).order('id'));

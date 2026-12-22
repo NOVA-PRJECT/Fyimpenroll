@@ -27,7 +27,7 @@ function message(data: { message?: string | string[] }) {
 }
 
 export default function ManualTimetableEditor({ academicYear, semester, onSaved, onClose, onDirtyChange }: {
-  academicYear: string; semester: number; onSaved: () => void; onClose: () => void; onDirtyChange: (dirty: boolean) => void;
+  academicYear: number; semester: number; onSaved: () => void; onClose: () => void; onDirtyChange: (dirty: boolean) => void;
 }) {
   const [state, setState] = useState<State | null>(null);
   const [entries, setEntries] = useState<ManualEntry[]>([]);

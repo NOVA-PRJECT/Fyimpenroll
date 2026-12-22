@@ -23,4 +23,5 @@
 \ir ../migrations/20261221000000_rename_cap_to_register_number.sql
 \ir ../migrations/20261222053636_assessment_foreign_key_indexes.sql
 \ir ../migrations/20261222053819_retire_redundant_consent_user_index.sql
+\ir ../migrations/20261222162000_academic_year_integer.sql
 SELECT public.production_readiness();

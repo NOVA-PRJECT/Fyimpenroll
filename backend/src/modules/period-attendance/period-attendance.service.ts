@@ -101,7 +101,7 @@ export class PeriodAttendanceService {
    */
   public async isCohortActive(
     campusId: string,
-    academicYear: string,
+    academicYear: number,
     semester: number
   ): Promise<boolean> {
     try {
@@ -117,7 +117,7 @@ export class PeriodAttendanceService {
    */
   public async assertActiveCohort(
     campusId: string,
-    academicYear: string,
+    academicYear: number,
     semester: number
   ): Promise<void> {
     // 2. Check campus_settings academic year
@@ -555,7 +555,7 @@ export class PeriodAttendanceService {
    */
   async getEnrolledRoster(
     courseId: string,
-    academicYear?: string,
+    academicYear?: number,
     campusId?: string,
     semester?: number,
     options?: { includePhotoPath?: boolean }

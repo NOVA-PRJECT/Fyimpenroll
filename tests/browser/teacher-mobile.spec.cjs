@@ -3,7 +3,7 @@ const { test, expect } = require('@playwright/test')
 test('teacher schedule, attendance, weekly timetable and roster fit a small phone', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 })
   const course = { id: 'paper', delivery_id: 'delivery', course_code: 'CS101',
-    title: 'Introduction to Computer Science and Applications', semester: 1, academic_year: '2026-27' }
+    title: 'Introduction to Computer Science and Applications', semester: 1, academic_year: 2026 }
   const students = [{ id: 's1', full_name: 'Anita Thomas', department: 'Computer Science' }]
   const period = { timetable_slot_id: 'slot', day_of_week: 1, period_number: 1, course_title: course.title,
     course_code: course.course_code, course_semester: 1, start_time: '09:00', end_time: '10:00', total_enrolled: 1 }

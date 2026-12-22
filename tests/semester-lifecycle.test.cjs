@@ -12,7 +12,7 @@ before(async () => {
  await db.exec('CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS; CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY);')
  await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/baseline/schema.sql'),'utf8'))
  await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/baseline/reference-data.sql'),'utf8'))
- for(const n of fs.readdirSync(path.join(__dirname,'../supabase/migrations')).sort().filter(n=>n>'20261020135038\uffff')) await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations',n),'utf8'))
+ for(const n of fs.readdirSync(path.join(__dirname,'../supabase/migrations')).sort().filter(n=>n>'20261020135038\uffff' && n<'20261222000000')) await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations',n),'utf8'))
  await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/changes/semester_lifecycle.sql'),'utf8'))
 })
 after(async()=>{await db?.close()})

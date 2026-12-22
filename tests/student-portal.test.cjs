@@ -8,13 +8,13 @@ const { mutateTeacherAssignments } = require('../backend/dist/core/database/teac
 function database() {
   const rows = {
     students: [{ id: 'student', campus_id: 'campus', department_id: 'dept', current_semester: 1 }],
-    campus_settings: [{ campus_id: 'campus', academic_year: '2026-27' }],
-    student_registrations: [{ id: 'reg', student_id: 'student', campus_id: 'campus', semester: 1, academic_year: '2026-27', slot_1_course_id: 'course' }],
+    campus_settings: [{ campus_id: 'campus', academic_year: 2026 }],
+    student_registrations: [{ id: 'reg', student_id: 'student', campus_id: 'campus', semester: 1, academic_year: 2026, slot_1_course_id: 'course' }],
     courses: [{ id: 'course', course_code: 'TEST101', title: 'Course', credits: 4, category: 'DSC', prerequisites: ['Know C.', 'Understand algorithms.'] }],
     teacher_course_assignments: [
-      { id: 'valid', course_id: 'course', teacher_id: 'teacher', campus_id: 'campus', semester: 1, academic_year: '2026-27' },
-      { id: 'other-campus', course_id: 'course', teacher_id: 'other', campus_id: 'elsewhere', semester: 1, academic_year: '2026-27' },
-      { id: 'old', course_id: 'course', teacher_id: 'old', campus_id: 'campus', semester: 1, academic_year: '2025-26' },
+      { id: 'valid', course_id: 'course', teacher_id: 'teacher', campus_id: 'campus', semester: 1, academic_year: 2026 },
+      { id: 'other-campus', course_id: 'course', teacher_id: 'other', campus_id: 'elsewhere', semester: 1, academic_year: 2026 },
+      { id: 'old', course_id: 'course', teacher_id: 'old', campus_id: 'campus', semester: 1, academic_year: 2025 },
     ],
     faculty: [{ id: 'teacher', full_name: 'Assigned Teacher' }, { id: 'other', full_name: 'Other Teacher' }],
   }
@@ -81,21 +81,21 @@ test('student courses and HOD assignments skip null teacher_id values from delet
     return q
   }
   db.rows.teacher_course_assignments = [
-    { id: 'cleared', course_id: 'course', teacher_id: null, campus_id: 'campus', semester: 1, academic_year: '2026-27' },
+    { id: 'cleared', course_id: 'course', teacher_id: null, campus_id: 'campus', semester: 1, academic_year: 2026 },
   ]
   const onlyCleared = await new StudentPortalService(db, {}, {}).courses({ userId: 'student' })
   assert.equal(onlyCleared[0].faculty_name, null)
   assert.deepEqual(facultyQueries, [])
 
   db.rows.teacher_course_assignments.push(
-    { id: 'valid', course_id: 'course', teacher_id: 'teacher', campus_id: 'campus', semester: 1, academic_year: '2026-27' },
+    { id: 'valid', course_id: 'course', teacher_id: 'teacher', campus_id: 'campus', semester: 1, academic_year: 2026 },
   )
   const withActiveCoTeacher = await new StudentPortalService(db, {}, {}).courses({ userId: 'student' })
   assert.equal(withActiveCoTeacher[0].faculty_name, 'Assigned Teacher')
   assert.deepEqual(facultyQueries, [['teacher']])
 
   db.rows.current_teacher_course_assignments = [
-    { id: 'cleared', course_id: 'course', teacher_id: null, campus_id: 'campus', academic_year: '2026-27', semester: 1, assigned_at: '2026-01-01', assigned_by: null },
+    { id: 'cleared', course_id: 'course', teacher_id: null, campus_id: 'campus', academic_year: 2026, semester: 1, assigned_at: '2026-01-01', assigned_by: null },
   ]
   db.rows.courses[0].department_id = 'dept'
   db.rows.faculty = [{ id: 'other', full_name: 'Other Teacher', email: 'o@test.invalid', role: 'teacher', department_id: 'dept' }]

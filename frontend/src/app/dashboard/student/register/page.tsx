@@ -36,7 +36,7 @@ interface PathwaySummary {
 }
 
 interface BlueprintData {
-  academicYear: string
+  academicYear: number
   student?: { id: string; full_name: string; current_semester: number }
   window_status: 'OPEN' | 'CLOSED'
   windowOpen?: boolean

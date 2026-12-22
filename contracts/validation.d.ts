@@ -20,25 +20,28 @@ export const CopyPracticalSchema: z.ZodType<{
   expected_target_revision?: number; expected_revision?: number; overwrite: boolean;
 }>
 export const AttendanceExportSchema: z.ZodType<{ semesterId: number; departmentId?: string }>
-export const AcademicYear: z.ZodType<string>
+export function currentIstYear(): number
+export function parseAcademicYearInput(value: unknown): unknown
+export const AcademicYear: z.ZodType<number>
+export const JoiningAcademicYear: z.ZodType<number>
 export const CreditRangeSchema: z.ZodType<{ min_credits: number; max_credits: number }>
-export const CohortRequestSchema: z.ZodType<{ academicYear: string; semester: number }>
-export const SettingsUpdateSchema: z.ZodType<{ deadline?: string | null; academic_year?: string; min_credits?: number; max_credits?: number }>
+export const CohortRequestSchema: z.ZodType<{ academicYear: number; semester: number }>
+export const SettingsUpdateSchema: z.ZodType<{ deadline?: string | null; academic_year?: number; min_credits?: number; max_credits?: number }>
 export const RegistrationSubmitSchema: z.ZodType<{ semester: number; pathway_id: string; courses?: string[]; preferences?: Record<string, { course_id: string; rank: number }[]> }>
 export const SlotUpdateSchema: z.ZodType<{ slot_key: string; course_id: string }>
 export const REGISTER_NUMBER_REGEX: RegExp
 export function normalizeRegisterNumber(value: unknown): string
-export function expectedRegisterYear(academicYearJoined?: string | null): string | null
+export function expectedRegisterYear(academicYearJoined?: number | string | null): string | null
 export function matchesDepartmentLetters(twoLetters: string, departmentCode?: string | null): boolean
-export function expectedRegisterPrefix(departmentCode?: string | null, academicYearJoined?: string | null): string | null
-export function registerNumberErrorMessage(departmentCode?: string | null, academicYearJoined?: string | null): string
-export function isValidRegisterNumber(value: unknown, departmentCode?: string | null, academicYearJoined?: string | null): boolean
-export function isRegisterNumberRequired(role: unknown, currentSemester: unknown, registerNumber: unknown, departmentCode?: string | null, academicYearJoined?: string | null): boolean
+export function expectedRegisterPrefix(departmentCode?: string | null, academicYearJoined?: number | string | null): string | null
+export function registerNumberErrorMessage(departmentCode?: string | null, academicYearJoined?: number | string | null): string
+export function isValidRegisterNumber(value: unknown, departmentCode?: string | null, academicYearJoined?: number | string | null): boolean
+export function isRegisterNumberRequired(role: unknown, currentSemester: unknown, registerNumber: unknown, departmentCode?: string | null, academicYearJoined?: number | string | null): boolean
 export function compareByRegisterNumber(a: { register_number?: string | null; full_name?: string | null; id?: string | null }, b: { register_number?: string | null; full_name?: string | null; id?: string | null }): number
 export const RegisterNumberSchema: z.ZodType<string>
 export const UpdateRegisterNumberSchema: z.ZodType<{ register_number: string }>
 export const TeacherProvisioningSchema: z.ZodType<{ full_name: string; email: string; password: string }>
-export const StudentProvisioningSchema: z.ZodType<{ full_name: string; register_number: string; email: string; password: string; current_semester: number; academic_year_joined: string }>
+export const StudentProvisioningSchema: z.ZodType<{ full_name: string; register_number: string; email: string; password: string; current_semester: number; academic_year_joined: number }>
 export const FacultyProvisioningSchema: z.ZodType<{ full_name: string; email: string; password: string; role: 'hod' | 'campus_director' | 'teaching_staff' | 'teacher'; campus_id: string; department_id?: string | null }>
 export type TeacherProvisioningInput = z.infer<typeof TeacherProvisioningSchema>
 export type StudentProvisioningInput = z.infer<typeof StudentProvisioningSchema>

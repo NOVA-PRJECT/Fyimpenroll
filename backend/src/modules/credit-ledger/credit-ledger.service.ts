@@ -10,7 +10,7 @@ export { LevelBandKey }
 export interface RegisteredCourseItem {
   id: string; courseCode: string; title: string; credits: number; category: string
   normalizedCategory: string; levelBand: LevelBandKey
-  departmentId: string; departmentName: string; semester: number; academicYear: string
+  departmentId: string; departmentName: string; semester: number; academicYear: number
   creditSource: 'registration_snapshot' | 'current_catalogue_missing_snapshot'
 }
 

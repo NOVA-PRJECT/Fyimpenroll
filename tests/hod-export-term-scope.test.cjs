@@ -71,7 +71,7 @@ const makeReg = (overrides) => ({
   id: overrides.id,
   student_id: overrides.student_id,
   campus_id: overrides.campus_id ?? 'campus-a',
-  academic_year: overrides.academic_year ?? '2026-27',
+  academic_year: overrides.academic_year ?? 2026,
   term_version: overrides.term_version ?? 1,
   semester: overrides.semester ?? 2,
   pathway_id: 'p-1',
@@ -91,16 +91,16 @@ const makeReg = (overrides) => ({
 })
 
 const sampleRegistrations = [
-  makeReg({ id: 'r-old-ver', student_id: 's1', full_name: 'Old Term Ver', register_number: 'CS26001', academic_year: '2026-27', term_version: 0, semester: 1 }),
-  makeReg({ id: 'r-cur', student_id: 's1', full_name: 'Current Student', register_number: 'CS26001', academic_year: '2026-27', term_version: 1, semester: 2 }),
-  makeReg({ id: 'r-old-year', student_id: 's2', full_name: 'Old Year Student', register_number: 'CS25001', academic_year: '2025-26', term_version: 1, semester: 2 }),
-  makeReg({ id: 'r-other-dept', student_id: 's3', full_name: 'Other Dept', register_number: 'MA26001', academic_year: '2026-27', term_version: 1, department_id: 'dept-math' }),
-  makeReg({ id: 'r-other-campus', student_id: 's4', full_name: 'Other Campus', register_number: 'CS26099', academic_year: '2026-27', term_version: 1, campus_id: 'campus-b' }),
+  makeReg({ id: 'r-old-ver', student_id: 's1', full_name: 'Old Term Ver', register_number: 'CS26001', academic_year: 2026, term_version: 0, semester: 1 }),
+  makeReg({ id: 'r-cur', student_id: 's1', full_name: 'Current Student', register_number: 'CS26001', academic_year: 2026, term_version: 1, semester: 2 }),
+  makeReg({ id: 'r-old-year', student_id: 's2', full_name: 'Old Year Student', register_number: 'CS25001', academic_year: 2025, term_version: 1, semester: 2 }),
+  makeReg({ id: 'r-other-dept', student_id: 's3', full_name: 'Other Dept', register_number: 'MA26001', academic_year: 2026, term_version: 1, department_id: 'dept-math' }),
+  makeReg({ id: 'r-other-campus', student_id: 's4', full_name: 'Other Campus', register_number: 'CS26099', academic_year: 2026, term_version: 1, campus_id: 'campus-b' }),
 ]
 
 test('HOD exportFinalRegistrations returns only current academic_year and term_version rows', async () => {
   const supabase = createMockSupabase({
-    settings: { academic_year: '2026-27', term_version: 1 },
+    settings: { academic_year: 2026, term_version: 1 },
     registrations: sampleRegistrations,
     courses: sampleCourses,
     blueprints: sampleBlueprints,
@@ -111,27 +111,27 @@ test('HOD exportFinalRegistrations returns only current academic_year and term_v
   assert.equal(result.data[0]['Student Name'], 'Current Student')
   const regQuery = supabase.calls.find(c => c.table === 'student_registrations')
   assert.equal(regQuery.filters.campus_id, 'campus-a')
-  assert.equal(regQuery.filters.academic_year, '2026-27')
+  assert.equal(regQuery.filters.academic_year, 2026)
   assert.equal(regQuery.filters.term_version, 1)
 })
 
 test('HOD export overrides stale client academic_year with live campus_settings', async () => {
   const supabase = createMockSupabase({
-    settings: { academic_year: '2026-27', term_version: 1 },
+    settings: { academic_year: 2026, term_version: 1 },
     registrations: sampleRegistrations,
     courses: sampleCourses,
     blueprints: sampleBlueprints,
   })
   const exporter = new ExportService(supabase, null)
-  const result = await exporter.exportFinalRegistrations({ academic_year: '2025-26', format: 'json' }, hodUser)
+  const result = await exporter.exportFinalRegistrations({ academic_year: 2025, format: 'json' }, hodUser)
   assert.equal(result.count, 1)
-  assert.equal(result.data[0]['Academic Year'], '2026-27')
+  assert.equal(result.data[0]['Academic Year'], 2026)
   assert.equal(result.data[0]['Student Name'], 'Current Student')
 })
 
 test('HOD export accepts term_version = 0', async () => {
   const supabase = createMockSupabase({
-    settings: { academic_year: '2026-27', term_version: 0 },
+    settings: { academic_year: 2026, term_version: 0 },
     registrations: sampleRegistrations,
     courses: sampleCourses,
     blueprints: sampleBlueprints,
@@ -146,8 +146,8 @@ test('HOD export accepts term_version = 0', async () => {
 test('HOD export fails cleanly when campus_settings or term_version is unavailable', async () => {
   for (const scenario of [
     { settings: null, settingsError: { message: 'missing' } },
-    { settings: { academic_year: '2026-27', term_version: null } },
-    { settings: { academic_year: '2026-27', term_version: -1 } },
+    { settings: { academic_year: 2026, term_version: null } },
+    { settings: { academic_year: 2026, term_version: -1 } },
     { settings: { academic_year: '', term_version: 1 } },
   ]) {
     const supabase = createMockSupabase({ ...scenario, registrations: sampleRegistrations })
@@ -161,7 +161,7 @@ test('HOD export fails cleanly when campus_settings or term_version is unavailab
 
 test('HOD unresolved allocations and class roster share current term scoping', async () => {
   const supabase = createMockSupabase({
-    settings: { academic_year: '2026-27', term_version: 1 },
+    settings: { academic_year: 2026, term_version: 1 },
     registrations: sampleRegistrations,
     courses: sampleCourses,
     blueprints: sampleBlueprints,
@@ -179,14 +179,14 @@ test('HOD unresolved allocations and class roster share current term scoping', a
 
 test('campus_director export retains existing behavior without campus_settings lookup', async () => {
   const supabase = createMockSupabase({
-    settings: { academic_year: '2026-27', term_version: 1 },
+    settings: { academic_year: 2026, term_version: 1 },
     registrations: sampleRegistrations,
     courses: sampleCourses,
     blueprints: sampleBlueprints,
   })
   const exporter = new ExportService(supabase, null)
   const result = await exporter.exportFinalRegistrations(
-    { academic_year: '2025-26', format: 'json' },
+    { academic_year: 2025, format: 'json' },
     { userId: 'dir-1', role: 'campus_director', campus_id: 'campus-a' },
   )
   assert.equal(supabase.calls.filter(c => c.table === 'campus_settings').length, 0)

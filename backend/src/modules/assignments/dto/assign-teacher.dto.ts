@@ -1,10 +1,11 @@
+import { AcademicYear } from '@fyimp/contracts'
 import { z } from 'zod';
 
 export const AssignTeacherSchema = z.object({
   teacher_id: z.string().uuid('Invalid teacher ID format'),
   course_id: z.string().uuid('Invalid course ID format'),
   campus_id: z.string().uuid('Invalid campus ID format').optional(),
-  academic_year: z.string().optional(),
+  academic_year: AcademicYear.optional(),
   semester: z.number().int().min(1).max(10).optional(),
 });
 
@@ -17,7 +18,7 @@ export const BatchAssignTeacherSchema = z.object({
         teacher_id: z.string().uuid('Invalid teacher ID format'),
         course_id: z.string().uuid('Invalid course ID format'),
         campus_id: z.string().uuid('Invalid campus ID format').optional(),
-        academic_year: z.string().optional(),
+        academic_year: AcademicYear.optional(),
         semester: z.number().int().min(1).max(10).optional(),
       })
     )
@@ -28,7 +29,7 @@ export interface BatchAssignmentItem {
   teacher_id: string;
   course_id: string;
   campus_id?: string;
-  academic_year?: string;
+  academic_year?: number;
   semester?: number;
 }
 

@@ -41,7 +41,7 @@ interface StudentInfo {
   full_name: string
   register_number?: string
   current_semester: number
-  academic_year_joined: string
+  academic_year_joined: number | null
   department_name: string
   department_code?: string
   campus_name: string
@@ -723,7 +723,7 @@ export default function StudentDashboardClient({
                 <div className={styles.notificationItem}>
                   <span className={styles.notificationItemLabel}>Academic Year</span>
                   <span className={styles.notificationItemValue}>
-                    {registrationWindow?.academicYear || '2026-27'}
+                    {registrationWindow?.academicYear ?? '—'}
                   </span>
                 </div>
 

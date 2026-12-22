@@ -52,7 +52,7 @@ export async function saveReviewDraft(db: SupabaseClient, jobId: string, fencing
   if (saveError || !saved) throw new Error('Stale or expired worker claim; review draft was not saved.');
 }
 
-export async function readReviewDraft(db: SupabaseClient, campusId: string, academicYear: string, semester: number) {
+export async function readReviewDraft(db: SupabaseClient, campusId: string, academicYear: number, semester: number) {
   const { data: job, error } = await db.from('current_system_logs').select('status, metadata')
     .eq('log_type', 'timetable_job').eq('campus_id', campusId).eq('academic_year', academicYear)
     .eq('semester', semester).order('created_at', { ascending: false }).limit(1).maybeSingle();
@@ -60,7 +60,7 @@ export async function readReviewDraft(db: SupabaseClient, campusId: string, acad
   return job?.status === 'completed' && job.metadata?.reviewDraft?.kind === 'review_draft' ? job.metadata.reviewDraft : null;
 }
 
-export async function readManualDraft(db: SupabaseClient, campusId: string, academicYear: string, semester: number) {
+export async function readManualDraft(db: SupabaseClient, campusId: string, academicYear: number, semester: number) {
   const { data: job, error } = await db.from('current_system_logs').select('status, metadata')
     .eq('log_type', 'timetable_job').eq('campus_id', campusId).eq('academic_year', academicYear)
     .eq('semester', semester).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(1).maybeSingle();

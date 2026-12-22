@@ -1,5 +1,4 @@
-import { Uuid } from '@fyimp/contracts'
-import { CohortRequestSchema } from '@fyimp/contracts'
+import { AcademicYear, CohortRequestSchema, Uuid } from '@fyimp/contracts'
 import {
   Body,
   BadRequestException,
@@ -36,7 +35,7 @@ export class AllocationController {
   @HttpCode(202)
   @Roles('campus_director')
   async runAllocation(
-    @Body() body: { academicYear: string; semester: number },
+    @Body() body: { academicYear: number | string; semester: number },
     @CurrentUser() user: AuthUser,
   ) {
     const parsed = CohortRequestSchema.safeParse(body)
@@ -53,7 +52,9 @@ export class AllocationController {
     @CurrentUser() user: AuthUser,
   ) {
     const sem = semester ? Number(semester) : 1
-    return this.allocationService.getRunStatus(academicYear || '', isNaN(sem) ? 1 : sem, user)
+    const parsedYear = AcademicYear.safeParse(academicYear)
+    if (!parsedYear.success) throw new BadRequestException(parsedYear.error.issues[0].message)
+    return this.allocationService.getRunStatus(parsedYear.data, isNaN(sem) ? 1 : sem, user)
   }
 
   // ──────────────── Clear Stale Failed Run ────────────────

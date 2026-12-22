@@ -1,5 +1,7 @@
+import { AcademicYear } from '@fyimp/contracts'
 import { ExportBudgetInterceptor } from '../../core/security/export-budget.interceptor'
 import {
+  BadRequestException,
   Controller,
   UseInterceptors,
   Get,
@@ -21,6 +23,13 @@ import { ExportService } from './export.service'
 @UseGuards(AuthGuard, RolesGuard)
 export class ExportController {
   constructor(private readonly exportService: ExportService) {}
+
+  private parseAcademicYear(value?: string): number | undefined {
+    if (value === undefined || value === '') return undefined
+    const parsed = AcademicYear.safeParse(value)
+    if (!parsed.success) throw new BadRequestException(parsed.error.issues[0].message)
+    return parsed.data
+  }
 
   private handleFileResponse(res: Response, result: any) {
     if (result && result.buffer && result.contentType) {
@@ -46,7 +55,7 @@ export class ExportController {
     const result = await this.exportService.exportFinalRegistrations(
       {
         semester: semester ? Number(semester) : undefined,
-        academic_year: academicYear,
+        academic_year: this.parseAcademicYear(academicYear),
         campus_id: campusId,
         department_id: departmentId,
         format,
@@ -69,7 +78,7 @@ export class ExportController {
     const result = await this.exportService.exportUnresolvedAllocations(
       {
         semester: semester ? Number(semester) : undefined,
-        academic_year: academicYear,
+        academic_year: this.parseAcademicYear(academicYear),
         format,
       },
       user,
@@ -91,7 +100,7 @@ export class ExportController {
     const result = await this.exportService.exportCampusClassRoster(
       {
         course_id: courseId,
-        academic_year: academicYear,
+        academic_year: this.parseAcademicYear(academicYear),
         semester: semester ? Number(semester) : undefined,
         format,
       },
@@ -115,7 +124,7 @@ export class ExportController {
     const result = await this.exportService.exportTimetable(
       {
         campus_id: campusId,
-        academic_year: academicYear,
+        academic_year: this.parseAcademicYear(academicYear),
         semester: semester ? Number(semester) : undefined,
         department_id: departmentId,
         format,
@@ -141,7 +150,7 @@ export class ExportController {
     const result = await this.exportService.exportPeriodAttendance(
       {
         semester: semester ? Number(semester) : undefined,
-        academic_year: academicYear,
+        academic_year: this.parseAcademicYear(academicYear),
         course_id: courseId,
         start_date: startDate,
         end_date: endDate,

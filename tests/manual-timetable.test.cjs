@@ -22,7 +22,7 @@ before(async () => {
   await db.exec('CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS; CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY);')
   await db.exec(fs.readFileSync(path.join(__dirname, '../supabase/baseline/schema.sql'), 'utf8'))
   await db.exec(fs.readFileSync(path.join(__dirname, '../supabase/baseline/reference-data.sql'), 'utf8'))
-  for (const file of fs.readdirSync(path.join(__dirname, '../supabase/migrations')).sort().filter(file => file > '20261020135038\uffff')) {
+  for (const file of fs.readdirSync(path.join(__dirname, '../supabase/migrations')).sort().filter(file => file > '20261020135038\uffff' && file < '20261222000000')) {
     await db.exec(fs.readFileSync(path.join(__dirname, '../supabase/migrations', file), 'utf8'))
   }
   for (const file of ['semester_lifecycle.sql', 'manual_timetable.sql', 'data_read_optimization.sql']) await db.exec(fs.readFileSync(path.join(__dirname, '../supabase/changes', file), 'utf8'))

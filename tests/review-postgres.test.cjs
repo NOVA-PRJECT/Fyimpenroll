@@ -85,10 +85,10 @@ test('real PostgreSQL concurrent authorization, revision and lifecycle invariant
     await t.test('cross-campus course capacity survives competing allocation commits',async()=>{
       const a=await fixture(db,104,{pending:true}),b=await fixture(db,105,{pending:true})
       await db.query('UPDATE public.courses SET seat_limit=1 WHERE id=$1',[a.course])
-      for(const f of [a,b]) await db.query("INSERT INTO public.student_registrations(student_id,campus_id,academic_year,semester,pathway_id,total_credits) VALUES($1,$2,'2026-27',1,'path',0)",[f.students[0],f.campus])
+      for(const f of [a,b]) await db.query("INSERT INTO public.student_registrations(student_id,campus_id,academic_year,semester,pathway_id,total_credits) VALUES($1,$2,2026,1,'path',0)",[f.students[0],f.campus])
       const tokens=[uid(880001),uid(880002)],claims=[]
-      for(const [i,f] of [a,b].entries()) claims.push((await db.query("SELECT public.claim_allocation_run($1,'2026-27',1::smallint,$2,300,$3) value",[f.campus,f.director,tokens[i]])).rows[0].value)
-      const results=await Promise.allSettled([a,b].map((f,i)=>db.query("SELECT public.apply_course_allocation($1,$2,'2026-27',1::smallint,$3::jsonb,'[]','{}',$4)",
+      for(const [i,f] of [a,b].entries()) claims.push((await db.query("SELECT public.claim_allocation_run($1,2026,1::smallint,$2,300,$3) value",[f.campus,f.director,tokens[i]])).rows[0].value)
+      const results=await Promise.allSettled([a,b].map((f,i)=>db.query("SELECT public.apply_course_allocation($1,$2,2026,1::smallint,$3::jsonb,'[]','{}',$4)",
         [claims[i],f.campus,JSON.stringify([{student_id:f.students[0],slot_key:'slot_1',course_id:a.course,metadata:{allocated_by:'fixed'}}]),tokens[i]])))
       assert.equal(results.filter(r=>r.status==='fulfilled').length,1)
       assert.match(results.find(r=>r.status==='rejected').reason.message,/capacity|seat/i)
@@ -115,18 +115,18 @@ test('real PostgreSQL concurrent authorization, revision and lifecycle invariant
       // The rejected generation claim remains active; finish it before retrying.
       await db.query("UPDATE public.system_logs SET status='failed',completed_at=clock_timestamp() WHERE campus_id=$1 AND log_type='timetable_job' AND status IN ('queued','running')",[b.campus])
       await withOverride(connection=>stageVerifiedDraft(connection,b,a.teacher))
-      const results=await Promise.allSettled([a,b].map(f=>withOverride(connection=>connection.query("SELECT public.publish_timetable_cohort($1,'2026-27',1)",[f.campus]))))
+      const results=await Promise.allSettled([a,b].map(f=>withOverride(connection=>connection.query("SELECT public.publish_timetable_cohort($1,2026,1)",[f.campus]))))
       assert.equal(results.filter(r=>r.status==='fulfilled').length,1)
       assert.match(results.find(r=>r.status==='rejected').reason.message,/teacher.*occupied|already occupied|teacher.*published/i)
     })
     await t.test('a cancellation waiting on a timetable commit preserves the committed outcome', async () => {
       const f = await fixture(db, 110, { hours: 0, semester: 10 })
-      await db.query("SELECT public.enqueue_review_job('timetable',$1,$2,0,'2026-27',10,'{}')", [f.campus, f.director])
+      await db.query("SELECT public.enqueue_review_job('timetable',$1,$2,0,2026,10,'{}')", [f.campus, f.director])
       const job = (await db.query('SELECT public.claim_review_job() AS job')).rows[0].job
       const worker = await db.connect()
       try {
         await worker.query('BEGIN')
-        await worker.query("SELECT public.finalize_research_cohort($1,'2026-27',10,$2,0,$3,$4)", [f.campus, f.director, job.id, job.fence])
+        await worker.query("SELECT public.finalize_research_cohort($1,2026,10,$2,0,$3,$4)", [f.campus, f.director, job.id, job.fence])
         const cancellation = assert.rejects(db.query('SELECT public.cancel_review_job($1,$2)', [job.id, f.director]), { code: 'P4090' })
         await worker.query('COMMIT')
         await cancellation
@@ -140,7 +140,7 @@ test('real PostgreSQL concurrent authorization, revision and lifecycle invariant
     })
     await t.test('competing workers claim one shared expensive-job slot',async()=>{
       const a=await fixture(db,106),b=await fixture(db,107)
-      for(const f of [a,b]) await db.query("SELECT public.enqueue_review_job('timetable',$1,$2,0,'2026-27',1,'{}')",[f.campus,f.director])
+      for(const f of [a,b]) await db.query("SELECT public.enqueue_review_job('timetable',$1,$2,0,2026,1,'{}')",[f.campus,f.director])
       const claims=await Promise.all([db.query('SELECT public.claim_review_job() value'),db.query('SELECT public.claim_review_job() value')])
       assert.equal(claims.filter(r=>r.rows[0].value!==null).length,1)
     })

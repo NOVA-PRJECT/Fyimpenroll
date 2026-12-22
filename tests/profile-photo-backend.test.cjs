@@ -131,7 +131,7 @@ test('AuthGuard enforces must_change_password -> consent -> profile_photo priori
           eq: () => q,
           maybeSingle: async () => {
             if (table === 'students') return { data: currentStudent, error: null }
-            if (table === 'campus_settings') return { data: { campus_id: 'camp-1', term_version: 0, academic_year: '2026-27' }, error: null }
+            if (table === 'campus_settings') return { data: { campus_id: 'camp-1', term_version: 0, academic_year: 2026 }, error: null }
             if (table === 'consent_records') return { data: null, error: null }
             if (table === 'faculty') return { data: { id: 'fac-1', role: 'teacher', department_id: 'dept-it', campus_id: 'camp-1', full_name: 'Teacher' }, error: null }
             return { data: null, error: null }

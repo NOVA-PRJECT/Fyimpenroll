@@ -1,5 +1,6 @@
 'use client'
 
+import { currentIstYear } from '@fyimp/contracts';
 import { useDataRevision } from '@/core/hooks/useDataRevision'
 import { refreshDatasets, invalidateData } from '@/core/data-cache'
 
@@ -90,7 +91,7 @@ export default function CampusDirectorTimetablePage() {
 
   const [observedJobId, setObservedJobId] = useState<string | null>(null);
   const dataRevision = useDataRevision(["catalogue","people","enrollment","assignments","timetable","settings","jobs"])
-  const [academicYear, setAcademicYear] = useState('2026-27');
+  const [academicYear, setAcademicYear] = useState<number>(currentIstYear);
   const [semester, setSemester] = useState(1);
   const [registrationClosed, setRegistrationClosed] = useState(false);
   const [settingsReady, setSettingsReady] = useState(false);
@@ -800,11 +801,11 @@ export default function CampusDirectorTimetablePage() {
                   className={styles.select}
                   value={academicYear}
                   disabled={publishing || manualEditing}
-                  onChange={(e) => setAcademicYear(e.target.value)}
+                  onChange={(e) => setAcademicYear(Number(e.target.value))}
                 >
-                  <option value="2026-27">2026-27</option>
-                  <option value="2025-26">2025-26</option>
-                  <option value="2024-25">2024-25</option>
+                  {Array.from({ length: currentIstYear() + 1 - 2024 + 1 }, (_, i) => currentIstYear() + 1 - i).map((yr) => (
+                    <option key={yr} value={yr}>{yr}</option>
+                  ))}
                 </select>
               </div>
 

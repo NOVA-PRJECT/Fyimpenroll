@@ -70,7 +70,7 @@ export class TimetableService implements OnModuleInit, OnModuleDestroy {
     throw new BadRequestException('Rules are saved in your browser and sent with generation requests. Server files are read-only.');
   }
 
-  private async publicationState(campusId: string, academicYear: string, semester: number, term?: number) {
+  private async publicationState(campusId: string, academicYear: number, semester: number, term?: number) {
     const [
       { data, error, count },
       { data: outcome, error: outcomeError },
@@ -89,7 +89,7 @@ export class TimetableService implements OnModuleInit, OnModuleDestroy {
       published: !!data?.length, publishedAt: data?.[0]?.published_at ?? null, publishedCount: count ?? 0 }
   }
 
-  async getEntries(academicYear: string, semester: number, departmentId: string | undefined, user: AuthUser) {
+  async getEntries(academicYear: number, semester: number, departmentId: string | undefined, user: AuthUser) {
     const scope = AuthorizationPolicy.resolveTimetableScope(user)
     if (user.role === 'teaching_staff' && !scope.campusId) throw new ForbiddenException('Teaching staff requires a campus affiliation')
     const publication = ['campus_director','student'].includes(user.role) && scope.campusId
@@ -410,7 +410,7 @@ export class TimetableService implements OnModuleInit, OnModuleDestroy {
   }
 
   // ──────────────── Generate (F33, F41, F42) ────────────────
-  async generate(academicYear: string, semester: number, dynamicConstraints: any[] | undefined, user: AuthUser, rules?: unknown) {
+  async generate(academicYear: number, semester: number, dynamicConstraints: any[] | undefined, user: AuthUser, rules?: unknown) {
     if (!user.campus_id) throw new BadRequestException('An explicit campus is required for generation')
     if ((await this.publicationState(user.campus_id, academicYear, semester, user.term_version)).finalized) {
       throw new ConflictException('This timetable is already published. Generation is locked for this campus, academic year and semester.')
@@ -460,7 +460,7 @@ export class TimetableService implements OnModuleInit, OnModuleDestroy {
   }
 
   // ──────────────── Job Status ────────────────
-  async getJobStatus(academicYear: string, semester: number, user: AuthUser) {
+  async getJobStatus(academicYear: number, semester: number, user: AuthUser) {
     // Database term scope is authoritative; cached jobs may belong to a concluded term.
     let query = this.supabase.admin
       .from('current_system_logs')
@@ -489,7 +489,7 @@ export class TimetableService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  async progress(academicYear: string, semester: number, jobId: string, user: AuthUser, req: Request, res: Response) {
+  async progress(academicYear: number, semester: number, jobId: string, user: AuthUser, req: Request, res: Response) {
     if (user.role !== 'campus_director' || !user.campus_id || !Number.isInteger(user.term_version)) throw new ForbiddenException('A campus director is required')
     const current = await this.getJobStatus(academicYear, semester, user)
     if (current.jobId !== jobId) throw new ForbiddenException('This job is outside the current campus term')
@@ -529,7 +529,7 @@ export class TimetableService implements OnModuleInit, OnModuleDestroy {
   }
 
   // ──────────────── Publish ────────────────
-  async publish(academicYear: string, semester: number, user: AuthUser, force = false) {
+  async publish(academicYear: number, semester: number, user: AuthUser, force = false) {
     if (!user.campus_id) throw new BadRequestException('Select an explicit campus before publication')
     if (await readManualDraft(this.supabase.admin, user.campus_id, academicYear, semester)) {
       throw new UnprocessableEntityException('Review and publish this timetable from the manual editor.')

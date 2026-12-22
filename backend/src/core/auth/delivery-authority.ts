@@ -1,7 +1,7 @@
 import { ForbiddenException, ServiceUnavailableException } from '@nestjs/common'
 import { SupabaseClient } from '@supabase/supabase-js'
 import { AuthUser } from './types'
-export interface DeliveryIdentity { course_id: string; campus_id: string; academic_year: string; semester: number; term_version?: number }
+export interface DeliveryIdentity { course_id: string; campus_id: string; academic_year: number; semester: number; term_version?: number }
 export function sameDelivery(a: DeliveryIdentity, b: DeliveryIdentity): boolean {
   return !!a.campus_id && !!b.campus_id && a.course_id === b.course_id && a.campus_id === b.campus_id &&
     a.academic_year === b.academic_year && a.semester === b.semester && a.term_version === b.term_version

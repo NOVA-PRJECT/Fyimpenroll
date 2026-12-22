@@ -57,7 +57,7 @@ test('PeriodAttendanceService requires ProfilePhotoService DI and batch-signs va
     course_id: 'course-1',
     campus_id: 'camp-1',
     teacher_id: 'teacher-1',
-    academic_year: '2026-27',
+    academic_year: 2026,
     semester: 4,
     session_type: 'theory',
     is_lab_block: false,
@@ -187,6 +187,6 @@ test('PeriodAttendanceService requires ProfilePhotoService DI and batch-signs va
   assert.equal(degraded.students.find(s => s.id === studentB).status, 'absent')
 
   // Shared getEnrolledRoster() default call does not select profile_photo_path
-  await attendanceSvc.getEnrolledRoster('course-1', '2026-27', 'camp-1', 4)
+  await attendanceSvc.getEnrolledRoster('course-1', 2026, 'camp-1', 4)
   assert.equal(rosterSelectCols.includes('profile_photo_path'), false)
 })

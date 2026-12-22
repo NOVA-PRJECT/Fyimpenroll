@@ -10,9 +10,9 @@ test('shared provisioning contracts bound passwords, academic years and teacher 
   assert.equal(TeacherProvisioningSchema.safeParse({...base,password:'tmp1'}).success,true)
   const valid={...base,password:'Safe-password-123'}
   assert.equal(TeacherProvisioningSchema.safeParse(valid).success,true)
-  const student={...valid,register_number:'CAP1',current_semester:'10',academic_year_joined:'2026-28'}
+  const student={...valid,register_number:'CAP1',current_semester:'10',academic_year_joined:undefined}
   assert.equal(StudentProvisioningSchema.safeParse(student).success,false)
-  assert.equal(StudentProvisioningSchema.parse({...student,password:'1234',academic_year_joined:'2026-27'}).current_semester,10)
+  assert.equal(StudentProvisioningSchema.parse({...student,password:'1234',academic_year_joined:2026}).current_semester,10)
   assert.equal(FacultyProvisioningSchema.safeParse({...valid,password:'1234',role:'teacher',campus_id:id,department_id:id}).success,false)
   assert.equal(ChangePasswordSchema.safeParse({current_password:'old',new_password:'1234'}).success,false)
   assert.equal(FacultyProvisioningSchema.safeParse({...valid,role:'teacher',campus_id:id}).success,false)
@@ -31,11 +31,17 @@ test('practical copy requires a revision and rejects conflicting compatibility a
   assert.equal(CopyPracticalSchema.safeParse({ ...body, expected_revision: 0 }).success, true)
   assert.equal(CopyPracticalSchema.safeParse({ ...body, expected_revision: 1, expected_target_revision: 0 }).success, false)
 })
-test('calendar and academic year validation rejects rollover dates and nonconsecutive years', () => {
+test('calendar and academic year validation rejects rollover dates and invalid years', () => {
+  const { currentIstYear } = require('../contracts/validation.cjs')
+  const y = currentIstYear()
   assert.equal(CalendarDate.safeParse('2026-02-29').success, false)
   assert.equal(CalendarDate.safeParse('2028-02-29').success, true)
-  assert.equal(AcademicYear.safeParse('2026-28').success, false)
-  assert.equal(AcademicYear.safeParse('2099-00').success, true)
+  assert.equal(AcademicYear.safeParse(undefined).success, false)
+  assert.equal(AcademicYear.safeParse('2099-00').success, false)
+  assert.equal(AcademicYear.safeParse('2026-27').success, false)
+  assert.equal(AcademicYear.safeParse(2023).success, false)
+  assert.equal(AcademicYear.safeParse(y + 1).success, true)
+  assert.equal(AcademicYear.safeParse(y + 2).success, false)
 })
 
 test('shared blueprint contract rejects inverted credit ranges and oversized pathways', () => {

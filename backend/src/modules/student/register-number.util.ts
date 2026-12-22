@@ -10,7 +10,7 @@ export interface RegisterNumberState {
   valid: boolean
   required: boolean
   department_code: string | null
-  academic_year_joined: string | null
+  academic_year_joined: number | null
   expected_prefix: string | null
   format_hint: string
 }
@@ -20,7 +20,7 @@ export function resolveRegisterNumberState(input: {
   currentSemester?: number | null
   registerNumber?: string | null
   departmentCode?: string | null
-  academicYearJoined?: string | null
+  academicYearJoined?: number | string | null
 }): RegisterNumberState {
   if (input.role !== 'student') {
     return {
@@ -35,7 +35,11 @@ export function resolveRegisterNumberState(input: {
   }
   const value = input.registerNumber ?? null
   const departmentCode = input.departmentCode ?? null
-  const academicYearJoined = input.academicYearJoined ?? null
+  const academicYearJoined = typeof input.academicYearJoined === 'number'
+    ? input.academicYearJoined
+    : typeof input.academicYearJoined === 'string' && /^\d{4}$/.test(input.academicYearJoined.trim())
+      ? Number(input.academicYearJoined.trim())
+      : null
   return {
     value,
     valid: isValidRegisterNumber(value, departmentCode, academicYearJoined),
