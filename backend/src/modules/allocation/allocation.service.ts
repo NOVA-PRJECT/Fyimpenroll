@@ -585,7 +585,7 @@ export class AllocationService {
 
       if (rpcErr) {
         // F24: Fail-fast without partial write fallback; preserve consistent database state
-        this.logger.error(`RPC apply_course_allocation failed: ${rpcErr.message}`)
+        this.logger.error('Allocation transaction failed')
         throw new InternalServerErrorException(
           `Failed to commit course allocations atomically: ${rpcErr.message}`,
         )
@@ -632,7 +632,7 @@ export class AllocationService {
         } catch { this.logger.warn('Allocation failure recording unavailable; the lease will allow recovery') }
       }
 
-      this.logger.error(`Allocation run failed: ${err?.message}`, err?.stack)
+      this.logger.error('Allocation run failed')
       if (
         err instanceof BadRequestException ||
         err instanceof ConflictException ||
@@ -737,7 +737,7 @@ export class AllocationService {
       .eq('log_type', 'allocation_run')
 
     if (delErr) {
-      this.logger.error(`Failed to clear allocation run ${runId}: ${delErr.message}`)
+      this.logger.error('Failed to clear allocation run')
       throw new InternalServerErrorException('Failed to clear allocation run record')
     }
 

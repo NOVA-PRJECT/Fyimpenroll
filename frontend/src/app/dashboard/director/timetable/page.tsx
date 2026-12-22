@@ -545,7 +545,7 @@ export default function CampusDirectorTimetablePage() {
     setShowExportModal(false);
 
     if (exportType === 'excel') {
-      const { default: ExcelJS } = await import('exceljs');
+      const { default: ExcelJS } = await import('exceljs/dist/exceljs.min.js');
       const wb = new ExcelJS.Workbook();
       wb.creator = 'FYIMP Academic Portal';
 

@@ -9,7 +9,7 @@ export const secureStorage = {
     try {
       return await SecureStore.getItemAsync(key);
     } catch (error) {
-      console.warn(`[SecureStore] Error reading key "${key}":`, error);
+      console.warn('[SecureStore] Error reading encrypted data');
       throw new Error('Could not read encrypted local data; existing data was preserved');
     }
   },
@@ -26,7 +26,7 @@ export const secureStorage = {
     try {
       await SecureStore.deleteItemAsync(key);
     } catch (error) {
-      console.warn(`[SecureStore] Error removing key "${key}":`, error);
+      console.warn('[SecureStore] Error removing encrypted data');
     }
   },
 };

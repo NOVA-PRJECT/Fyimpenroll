@@ -1,4 +1,3 @@
-import { isIP } from 'node:net'
 import { Injectable, Logger } from '@nestjs/common'
 import { SupabaseService } from '../database/supabase.service'
 import { Optional } from '@nestjs/common'
@@ -54,16 +53,12 @@ export class AuditLoggerService {
   private static readonly UUID_REGEX =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
-  private sanitizeIpAddress(rawIp?: string): { sanitizedIp: string | null; rawAttempted?: string } {
-    if (!rawIp || typeof rawIp !== 'string') {
-      return { sanitizedIp: null }
-    }
-    const trimmed = rawIp.trim()
-    if (!trimmed) return { sanitizedIp: null }
-
-    const candidate = trimmed.startsWith('::ffff:') ? trimmed.slice(7) : trimmed
-    return isIP(candidate) ? { sanitizedIp: candidate } : { sanitizedIp: null, rawAttempted: trimmed.slice(0, 256) }
-  }
+  // Never queue arbitrary payloads, identifiers from failed logins or request headers.
+  private static readonly metrics = new Set([
+    'semester', 'current_semester', 'count', 'error_count', 'student_count',
+    'changed_marks', 'changed_components', 'publishedCount', 'forced', 'isUpdate',
+    'register_number_changed', 'coursesCount', 'revoked', 'duration_ms',
+  ])
 
   async log(entry: AuditLogEntry, options?: { signal: AbortSignal }): Promise<void> {
     try {
@@ -73,14 +68,8 @@ export class AuditLoggerService {
       const isValidResourceId = entry.resourceId && AuditLoggerService.UUID_REGEX.test(entry.resourceId)
       const validResourceId = isValidResourceId ? entry.resourceId : null
 
-      const { sanitizedIp, rawAttempted: attemptedIp } = this.sanitizeIpAddress(entry.ipAddress)
-
-      const enrichedMetadata = {
-        ...entry.metadata,
-        ...(isValidUuid ? {} : { attempted_identifier: entry.userId }),
-        ...(entry.resourceId && !isValidResourceId ? { resource_identifier: entry.resourceId } : {}),
-        ...(attemptedIp ? { raw_ip_address: attemptedIp } : {}),
-      }
+      const metrics = Object.fromEntries(Object.entries(entry.metadata ?? {}).filter(([key, value]) =>
+        AuditLoggerService.metrics.has(key) && (typeof value === 'boolean' || Number.isFinite(value))))
 
       const logPayload = {
         id: randomUUID(),
@@ -89,13 +78,13 @@ export class AuditLoggerService {
         event_type: entry.eventType,
         user_id: validUserId,
         user_role: entry.userRole,
-        action: entry.action,
+        action: entry.eventType.replace(/_/g, ' '),
         resource_type: entry.resourceType,
         resource_id: validResourceId,
         status: entry.status,
-        ip_address: sanitizedIp,
-        user_agent: entry.userAgent ?? null,
-        metadata: enrichedMetadata,
+        ip_address: null,
+        user_agent: null,
+        metadata: metrics,
       }
 
       const isSessionEvent = [AuditEvents.USER_LOGIN, AuditEvents.USER_LOGOUT, 'login_failed'].includes(entry.eventType)
@@ -109,9 +98,9 @@ export class AuditLoggerService {
         : this.supabase.admin.from('system_logs').insert(logPayload)
       const { error } = await (options ? withDeadline(query.abortSignal(options.signal), options.signal) : query)
 
-      if (error) this.logger.warn(`Failed to persist audit log in system_logs: ${error.message}`)
+      if (error) this.logger.warn('Failed to persist audit event')
     } catch (err: any) {
-      this.logger.warn(`Exception writing audit log: ${err.message}`)
+      this.logger.warn('Audit event delivery failed')
     }
   }
 }

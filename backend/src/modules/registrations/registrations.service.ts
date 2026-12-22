@@ -146,7 +146,7 @@ export class RegistrationsService {
     const studentDeptName = studentDept?.name || 'your department'
 
     if (settingsRes.error) {
-      this.logger.error(`Failed to query campus settings: ${settingsRes.error.message}`)
+      this.logger.error('Failed to query campus settings')
       throw new InternalServerErrorException('Failed to retrieve campus registration settings')
     }
     if (!settingsRes.data) {
@@ -156,7 +156,7 @@ export class RegistrationsService {
     }
 
     if (blueprintRes.error) {
-      this.logger.error(`Failed to query semester blueprint: ${blueprintRes.error.message}`)
+      this.logger.error('Failed to query semester blueprint')
       throw new InternalServerErrorException('Failed to retrieve semester curriculum blueprint')
     }
     if (!blueprintRes.data) {

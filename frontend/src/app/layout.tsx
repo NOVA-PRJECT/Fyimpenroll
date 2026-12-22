@@ -1,3 +1,4 @@
+import { headers } from 'next/headers'
 import './globals.css'
 import './theme.css'
 import DataProvider from '@/components/DataProvider'
@@ -21,14 +22,16 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: '#082042' }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const nonce = (await headers()).get('x-nonce') ?? undefined
   return (
     <html lang="en" className="scroll-smooth" suppressHydrationWarning>
       <head>
+        <ThemeBootstrap nonce={nonce} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         {/* eslint-disable-next-line @next/next/no-page-custom-font -- App Router root layout loads these fonts on every page. */}
@@ -39,7 +42,6 @@ export default function RootLayout({
       </head>
       <body className="antialiased">
         <PwaProvider><DataProvider>
-        <ThemeBootstrap />
         <ApiRefreshInit />
         {children}
         <LogoutDialog />

@@ -139,10 +139,7 @@ export async function apiFetch<T = any>(
   if (schema) {
     const parsed = schema.safeParse(responseBody);
     if (!parsed.success) {
-      console.error(
-        `[ApiClient] Schema validation error on ${endpoint}:`,
-        parsed.error.format()
-      );
+      console.error('[ApiClient] Response schema validation failed');
       throw new ApiError(
         `Invalid server response format: ${parsed.error.issues[0]?.message || 'schema mismatch'}`,
         response.status,

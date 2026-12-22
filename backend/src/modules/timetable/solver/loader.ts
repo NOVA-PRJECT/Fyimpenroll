@@ -448,7 +448,7 @@ export async function loadGenerationInput(
   const { data: rawSlots, error: slotError } = slotResult;
 
   if (slotError) {
-    console.error('loadGenerationInput time_slots error:', slotError);
+    console.error('loadGenerationInput time_slots error');
     throw new Error(`Database error while reading time slots: ${slotError.message}`);
   }
 

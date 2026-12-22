@@ -1,10 +1,58 @@
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const {openPostgresDatabase,fixture,uid,stageVerifiedDraft}=require('./helpers/final-database.cjs')
+const { lockingSql, markBook } = require('./helpers/assessment-locks.cjs')
 const enabled=!!process.env.FYIMP_TEST_DATABASE_URL
 test('real PostgreSQL concurrent authorization, revision and lifecycle invariants',{skip:!enabled},async t=>{
   const db=await openPostgresDatabase()
   try {
+    await db.exec(lockingSql())
+    await t.test('independent course books can save together while concurrent stale saves conflict',async()=>{
+      const a = await markBook(db, await fixture(db, 151))
+      const b = await markBook(db, await fixture(db, 152))
+      const first = await db.connect(), second = await db.connect()
+      try {
+        await first.query('BEGIN')
+        await a(first)
+        await second.query('BEGIN')
+        await second.query("SET LOCAL lock_timeout = '2s'")
+        await b(second)
+        await second.query('COMMIT')
+        await first.query('COMMIT')
+        const writes = await Promise.allSettled([a(first, 0, 6), a(second, 0, 7)])
+        assert.equal(writes.filter(w => w.status === 'fulfilled').length, 1)
+        assert.equal(writes.find(w => w.status === 'rejected').reason.code, 'P4090')
+      } finally {
+        await first.query('ROLLBACK'); await second.query('ROLLBACK')
+        first.release(); second.release()
+      }
+    })
+    await t.test('promotion, attendance and assignment revocation retain exclusive access',async()=>{
+      const f = await fixture(db, 153)
+      await f.publish()
+      const save = await markBook(db, f)
+      const holder = await db.connect(), writer = await db.connect()
+      try {
+        await holder.query('BEGIN')
+        await save(holder)
+        for (const [sql, args] of [
+          ['SELECT public.promote_campus_students_atomic($1,$2,0)', [f.campus, f.director]],
+          ['DELETE FROM teacher_course_assignments WHERE teacher_id=$1', [f.teacher]],
+          ['SELECT public.atomic_submit_period_attendance($1,$2::date,$3,$4::uuid[],$5::uuid[],$6,0)', [f.entry,f.date,f.teacher,[],f.students,f.course]],
+        ]) {
+          await writer.query('BEGIN')
+          await writer.query("SET LOCAL lock_timeout = '250ms'")
+          await assert.rejects(writer.query(sql, args), e => e.code === '55P03')
+          await writer.query('ROLLBACK')
+        }
+        await holder.query('COMMIT')
+        await writer.query('DELETE FROM teacher_course_assignments WHERE teacher_id=$1', [f.teacher])
+        await assert.rejects(save(holder, 0), e => e.code === 'P4030')
+      } finally {
+        await holder.query('ROLLBACK'); await writer.query('ROLLBACK')
+        holder.release(); writer.release()
+      }
+    })
     await t.test('teacher revocation commits before a waiting attendance submission is authorized',async()=>{
       const f=await fixture(db,101);await f.publish()
       const revoke=await db.connect(),submit=await db.connect()

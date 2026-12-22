@@ -40,6 +40,8 @@ export class RateLimitGuard implements CanActivate {
       limiter = this.rateLimiter.timetableGenerateLimiter
     } else if (rateLimitType === 'registration') {
       limiter = this.rateLimiter.registrationSubmitLimiter
+    } else if (rateLimitType === 'register_number') {
+      limiter = this.rateLimiter.registerNumberLimiter
     } else if (rateLimitType === 'password_change') {
       limiter = this.rateLimiter.passwordChangeLimiter
     } else if (rateLimitType === 'campus_sign_in') {

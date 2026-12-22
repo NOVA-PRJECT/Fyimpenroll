@@ -95,7 +95,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
             }
           }
         } catch (err) {
-          console.warn('[AuthContext] Backend profile fetch failed:', err);
+          console.warn('[AuthContext] Backend profile fetch failed');
         }
         return null;
       }));
@@ -190,7 +190,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
           setIsLoading(false);
         }
       } catch (e) {
-        console.error('[AuthContext] Initialization error:', e);
+        console.error('[AuthContext] Initialization error');
         if (isMounted) setIsLoading(false);
       }
     }

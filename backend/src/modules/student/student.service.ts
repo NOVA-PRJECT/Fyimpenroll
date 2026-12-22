@@ -335,7 +335,7 @@ export class StudentService {
     })
   }
 
-  async updateRegisterNumber(rawValue: string, user: AuthUser, ipAddress?: string) {
+  async updateRegisterNumber(rawValue: string, user: AuthUser) {
     const { data: student, error: fetchError } = await this.supabase.admin
       .from('students')
       .select('id, register_number, current_semester, academic_year_joined, campus_id, department_id, departments(code, name)')
@@ -350,27 +350,20 @@ export class StudentService {
       throw new BadRequestException(registerNumberErrorMessage(departmentCode, student.academic_year_joined))
     }
 
-    const { data: conflict } = await this.supabase.admin
-      .from('students')
-      .select('id')
-      .ilike('register_number', normalized)
-      .neq('id', user.userId)
-      .maybeSingle()
-    if (conflict) {
-      throw new ConflictException('That register number is already assigned to another student.')
-    }
-
-    const previous = student.register_number
-    const { error: updateError } = await this.supabase.admin
+    const { data: updated, error: updateError } = await this.supabase.admin
       .from('students')
       .update({ register_number: normalized })
+      .eq('register_number', student.register_number)
       .eq('id', user.userId)
+      .select('id')
+      .maybeSingle()
     if (updateError) {
       if (updateError.code === '23505') {
         throw new ConflictException('That register number is already assigned to another student.')
       }
       throw new InternalServerErrorException('Could not update register number.')
     }
+    if (!updated) throw new ConflictException('Student record changed. Reload and try again.')
 
     await this.cache?.invalidate(['people', 'enrollment', 'assignments', 'timetable'])
     await this.auditLogger?.log({
@@ -381,12 +374,7 @@ export class StudentService {
       resourceType: 'student',
       resourceId: user.userId,
       status: 'success',
-      metadata: {
-        previous_register_number: previous,
-        register_number: normalized,
-        current_semester: student.current_semester,
-        ip_address: ipAddress ?? 'unknown',
-      },
+      metadata: { current_semester: student.current_semester },
     })
 
     const state = resolveRegisterNumberState({

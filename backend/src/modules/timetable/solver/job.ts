@@ -385,7 +385,7 @@ export async function runGenerationJob(
     await redis.set(redisKey, JSON.stringify(finalPayload), { ex: 3600 }).catch(() => {});
   } catch (err: any) {
     if (abortSignal?.aborted) return
-    console.error('Timetable generation job failed:', err);
+    console.error('Timetable generation job failed');
 
     const friendlyError = formatSolverErrorMessage(err.message || String(err));
 
@@ -398,6 +398,6 @@ export async function runGenerationJob(
       await redis.set(redisKey, JSON.stringify({ status: 'failed', progress: 0,
         stepMessage: `Generation failed: ${friendlyError}`, errorMessage: friendlyError, stats: currentStats, jobId,
       }), { ex: 3600 }).catch(() => {});
-    } catch (dbErr) { console.error('Warning: Failed to confirm DB job failure status:', dbErr); }
+    } catch (dbErr) { console.error('Warning: Failed to confirm DB job failure status'); }
   }
 }

@@ -36,9 +36,7 @@ function applySecurityPatches() {
     const dir = path.join(root, relative)
     if (!fs.existsSync(path.join(dir, 'package.json'))) continue // A backend-only installation omits mobile tooling.
     const version = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version
-    // node-forge 1.4.2 contains the upstream fixes; keep the RSA exploit regression.
-    if (name === 'node-forge' && version === '1.4.2') continue
-    const expected = name === 'braces' ? '3.0.3' : '1.4.0'
+    const expected = name === 'braces' ? '3.0.3' : '1.4.5'
     if (version !== expected) throw new Error(`Review ${name}@${version} before retiring or updating its security patch`)
     if (name === 'braces') {
       const guardFile = path.join(dir, 'lib/fyimp-depth-guard.js')
@@ -51,9 +49,6 @@ function applySecurityPatches() {
         ['expand.js', 'const expand = (ast, options = {}) => {'],
         ['stringify.js', 'module.exports = (ast, options = {}) => {'],
       ]) replace(path.join(dir, 'lib', filename), opening, opening + "\n  require('./fyimp-depth-guard')(ast);")
-    } else {
-      replace(path.join(dir, 'lib/rsa.js'), '            obj.value.length !== 2) {',
-        "            obj.value.length !== 2 ||\n            obj.value[0].value.length !== (('parameters' in capture) ? 2 : 1) ||\n            (('parameters' in capture) && capture.parameters !== '')) {")
     }
   }
 }

@@ -11,9 +11,11 @@ export class RateLimiterService {
   public readonly adminCrudLimiter: Ratelimit
   public readonly timetableGenerateLimiter: Ratelimit
   public readonly registrationSubmitLimiter: Ratelimit
+  public readonly registerNumberLimiter: Ratelimit
   public readonly passwordChangeLimiter: Ratelimit
   public readonly emailRecoveryLimiter: Ratelimit
   public readonly campusSignInLimiter: Ratelimit
+  private lastWarning = 0
   private readonly isConfigured: boolean
   private readonly redis: Redis | null = null
   private readonly localWindows = new Map<Ratelimit, Map<string, { count: number; reset: number }>>()
@@ -21,13 +23,22 @@ export class RateLimiterService {
   private localLimit(limiter: Ratelimit, identifier: string) {
     const now = Date.now()
     const [limit, duration] = limiter === this.loginLimiter ? [10, 900000]
-      : limiter === this.emailLoginLimiter || limiter === this.passwordChangeLimiter || limiter === this.emailRecoveryLimiter ? [5, 900000]
+      : limiter === this.emailLoginLimiter || limiter === this.passwordChangeLimiter || limiter === this.emailRecoveryLimiter || limiter === this.registerNumberLimiter ? [5, 900000]
       : limiter === this.adminCrudLimiter ? [30, 10000]
       : limiter === this.timetableGenerateLimiter ? [3, 60000] : [5, 60000]
     let windows = this.localWindows.get(limiter)
     if (!windows) { windows = new Map(); this.localWindows.set(limiter, windows) }
-    for (const [key, entry] of windows) if (entry.reset <= now) windows.delete(key)
+    // Each map has one fixed TTL and insertion order is expiry order. Bound cleanup per call.
+    let swept = 0
+    for (const [key, value] of windows) {
+      if (value.reset > now || swept++ >= 32) break
+      windows.delete(key)
+    }
     let entry = windows.get(identifier)
+    if (entry && entry.reset <= now) {
+      windows.delete(identifier)
+      entry = undefined
+    }
     if (!entry) {
       // Fail closed at capacity instead of evicting an attacker's active counters.
       if (windows.size >= 10000) return { success: false, remaining: 0, reset: now + duration }
@@ -44,7 +55,8 @@ export class RateLimiterService {
 
     if (url && token && !url.includes('dummy')) {
       this.isConfigured = true
-      this.redis = new Redis({ url, token })
+      if (new URL(url).protocol !== 'https:') throw new Error('Redis REST requires HTTPS')
+      this.redis = new Redis({ url, token, retry: false, signal: () => AbortSignal.timeout(1500) })
     } else {
       this.isConfigured = false
       this.redis = null
@@ -91,6 +103,12 @@ export class RateLimiterService {
       prefix: 'ratelimit:registration_submit',
     })
 
+    this.registerNumberLimiter = new Ratelimit({
+      redis: redisClient,
+      limiter: Ratelimit.slidingWindow(5, '15 m'),
+      prefix: 'ratelimit:register_number',
+    })
+
     this.passwordChangeLimiter = new Ratelimit({
       redis: redisClient,
       limiter: Ratelimit.slidingWindow(5, '15 m'),
@@ -121,9 +139,15 @@ export class RateLimiterService {
     if (!this.isConfigured || !this.redis) return local
 
     try {
-      return await limiter.limit(identifier)
+      const result = await limiter.limit(identifier)
+      // The SDK may resolve a timeout as a successful result.
+      if (result.reason === 'timeout') throw new Error('Redis timeout')
+      return result
     } catch (err: any) {
-      this.logger.warn('Shared rate limiter unavailable; applying per-process limit.')
+      if (Date.now() - this.lastWarning >= 60000) {
+        this.lastWarning = Date.now()
+        this.logger.warn('Shared rate limiter unavailable, applying per-process limit.')
+      }
       return local
     }
   }
@@ -139,7 +163,7 @@ export class RateLimiterService {
         this.emailLoginLimiter.resetUsedTokens(email.toLowerCase()),
       ])
     } catch (err: any) {
-      this.logger.warn(`Failed to reset login rate limits: ${err.message}`)
+      this.logger.warn('Failed to reset shared login rate limits')
     }
   }
 }

@@ -89,7 +89,7 @@ export class ProfilePhotoService {
       .from(PROFILE_PHOTO_BUCKET)
       .createSignedUrl(objectPath!, PROFILE_PHOTO_SIGNED_URL_TTL_SECONDS)
     if (error || !data?.signedUrl) {
-      this.logger.warn(`Failed to generate signed URL for ${objectPath}: ${error?.message || 'missing url'}`)
+      this.logger.warn('Failed to generate signed URL')
       return null
     }
     return data.signedUrl
@@ -110,7 +110,7 @@ export class ProfilePhotoService {
       result.set(entry.userId, null)
       if (!entry.objectPath) continue
       if (!isValidProfilePhotoPathForUser(entry.userId, entry.objectPath)) {
-        this.logger.warn(`Skipping invalid profile photo path for student ${entry.userId}`)
+        this.logger.warn('Skipping invalid profile photo path')
         continue
       }
       pathToUserId.set(entry.objectPath, entry.userId)
@@ -130,7 +130,7 @@ export class ProfilePhotoService {
         PROFILE_PHOTO_SIGNED_URL_TTL_SECONDS,
       )
       if (error || !Array.isArray(data)) {
-        this.logger.warn(`Batch signed URL generation failed: ${error?.message || 'invalid response'}`)
+        this.logger.warn('Batch signed URL generation failed')
         return result
       }
       for (const item of data) {
@@ -143,7 +143,7 @@ export class ProfilePhotoService {
       }
       return result
     } catch (err) {
-      this.logger.warn(`Batch signed URL generation threw: ${err instanceof Error ? err.message : String(err)}`)
+      this.logger.warn('Batch signed URL generation threw')
       return result
     }
   }
@@ -235,7 +235,7 @@ export class ProfilePhotoService {
         })
 
       if (uploadError) {
-        this.logger.error(`Storage upload failed for student ${user.userId}: ${uploadError.message}`)
+        this.logger.error('Storage upload failed')
         throw new ServiceUnavailableException('Failed to upload profile photo. Please retry.')
       }
 
@@ -267,7 +267,7 @@ export class ProfilePhotoService {
           },
         ])
         if (dbError) {
-          this.logger.error(`DB update failed after photo upload for ${user.userId}: ${dbError.message}`)
+          this.logger.error('DB update failed after photo upload')
           throw new InternalServerErrorException('Could not save profile photo record. Please retry.')
         }
         throw new ConflictException('Your profile photo was updated concurrently. Please reload and retry.')
@@ -357,7 +357,7 @@ export class ProfilePhotoService {
         .maybeSingle()
 
       if (dbError) {
-        this.logger.error(`Failed to clear profile_photo_path for ${user.userId}: ${dbError.message}`)
+        this.logger.error('Failed to clear profile_photo_path')
         throw new InternalServerErrorException('Could not remove profile photo. Please retry.')
       }
       if (!clearedRow) {

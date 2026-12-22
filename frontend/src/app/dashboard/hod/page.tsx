@@ -149,28 +149,28 @@ export default function HodDashboard() {
   const [copied, setCopied] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
 
-  // ── Excel Export State & Function ──
-  const [exportingExcel, setExportingExcel] = useState(false)
+  // ── Registration exports ──
+  const [exportingRegistrations, setExportingRegistrations] = useState(false)
 
-  async function handleExportExcel(sem?: number | 'all') {
+  async function exportRegistrations(sem: number | 'all', format: 'csv' | 'xlsx' = 'xlsx') {
     const targetSem = sem ?? (activeTab === 'students' ? studentSemester : defaulterSemester)
     const setExportError = activeTab === 'students' ? setStudentError : setDefaulterError
     setExportError('')
-    setExportingExcel(true)
+    setExportingRegistrations(true)
     try {
-      const params = new URLSearchParams({ format: 'xlsx' })
+      const params = new URLSearchParams({ format })
       if (targetSem !== 'all') params.set('semester', String(targetSem))
       if (deptData?.academic_year) params.set('academic_year', deptData.academic_year)
       const response = await fetch(`/api/export/registrations?${params}`)
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))
-        throw new Error(data.message || 'Failed to export Excel file')
+        throw new Error(data.message || 'Failed to export registrations')
       }
-      await downloadBlob(await response.blob(), `Registrations_${targetSem}.xlsx`)
+      await downloadBlob(await response.blob(), `Registrations_${targetSem}.${format}`)
     } catch (error) {
-      setExportError(error instanceof Error ? error.message : 'Failed to export Excel file')
+      setExportError(error instanceof Error ? error.message : 'Failed to export registrations')
     } finally {
-      setExportingExcel(false)
+      setExportingRegistrations(false)
     }
   }
 
@@ -821,11 +821,19 @@ export default function HodDashboard() {
                 disabled={loadingStudents || showAddModal || !!editStudent || !!deleteStudent} />
               <button
                 className={styles.exportBtn}
-                onClick={() => handleExportExcel(studentSemester)}
-                disabled={exportingExcel}
+                onClick={() => exportRegistrations(studentSemester)}
+                disabled={exportingRegistrations}
                 title="Download Excel sheet with student details and all selected papers"
               >
-                {exportingExcel ? <LoadingIndicator message="Exporting…" /> : 'Export Excel (Students & Papers)'}
+                {exportingRegistrations ? <LoadingIndicator message="Exporting…" /> : 'Export Excel (Students & Papers)'}
+              </button>
+              <button
+                className={styles.exportBtn}
+                onClick={() => exportRegistrations(studentSemester, 'csv')}
+                disabled={exportingRegistrations}
+                title="Download registrations as CSV for large classes"
+              >
+                Export CSV
               </button>
             </div>
 
@@ -1006,11 +1014,19 @@ export default function HodDashboard() {
               </select>
               <button
                 className={styles.exportBtn}
-                onClick={() => handleExportExcel(defaulterSemester)}
-                disabled={exportingExcel}
+                onClick={() => exportRegistrations(defaulterSemester)}
+                disabled={exportingRegistrations}
                 title="Download Excel sheet with student details and all selected papers"
               >
-                {exportingExcel ? <LoadingIndicator message="Exporting…" /> : 'Export Excel'}
+                {exportingRegistrations ? <LoadingIndicator message="Exporting…" /> : 'Export Excel'}
+              </button>
+              <button
+                className={styles.exportBtn}
+                onClick={() => exportRegistrations(defaulterSemester, 'csv')}
+                disabled={exportingRegistrations}
+                title="Download registrations as CSV for large classes"
+              >
+                Export CSV
               </button>
               <button
                 className={styles.exportBtn}

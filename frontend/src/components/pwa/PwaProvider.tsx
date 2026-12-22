@@ -84,7 +84,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
       if (result.waiting) setWaitingWorker(result.waiting)
       result.addEventListener('updatefound', onUpdateFound)
       if (result.installing) onUpdateFound()
-    }).catch((error: unknown) => console.warn('Unable to enable offline fallback:', error))
+    }).catch((error: unknown) => console.warn('Unable to enable offline fallback'))
     return () => {
       active = false
       registration?.removeEventListener('updatefound', onUpdateFound)

@@ -348,7 +348,7 @@ export class HodService {
       .single()
 
     if (error) {
-      this.serverLogger.error(`Failed to create course: ${JSON.stringify(error)}`, 'HodService')
+      this.serverLogger.error('Failed to create course', 'HodService')
       if (error.code === '23505') {
         throw new ConflictException('Course code already exists')
       }
@@ -434,7 +434,7 @@ export class HodService {
     })
 
     if (error) {
-      this.serverLogger.error(`Failed to update course: ${JSON.stringify(error)}`, 'HodService')
+      this.serverLogger.error('Failed to update course', 'HodService')
       if (error.code === 'P4090') {
         let references: string[] = []
         try { references = JSON.parse(error.details || '[]') } catch { /* Provider detail may be omitted. */ }
@@ -486,8 +486,8 @@ export class HodService {
       .eq('department_id', user.department_id)
 
     if (error) {
-      this.serverLogger.error(`Failed to delete course ${courseId}: ${error.message}`, 'HodService')
-      throw new BadRequestException(`Failed to delete course: ${error.message}`)
+      this.serverLogger.error('Failed to delete course', 'HodService')
+      throw new BadRequestException('Failed to delete course')
     }
 
     await this.auditLogger.log({
@@ -598,7 +598,7 @@ export class HodService {
       eventType: AuditEvents.STUDENT_CREATED,
       userId: user.userId,
       userRole: user.role,
-      action: `added student: ${full_name} (${email})`,
+      action: 'added student',
       resourceType: 'student',
       resourceId: studentId,
       status: 'success',
@@ -618,30 +618,14 @@ export class HodService {
       current_semester,
     }
 
-    if (register_number) {
-      const cleanReg = register_number.trim()
-      // Check if register number is already used by another student (case-insensitive).
-      const { data: existingStudent } = await this.supabase.admin
-        .from('students')
-        .select('id, full_name')
-        .ilike('register_number', cleanReg)
-        .neq('id', id)
-        .maybeSingle()
-
-      if (existingStudent) {
-        throw new BadRequestException(
-          `Register number "${cleanReg}" is already assigned to student "${existingStudent.full_name}".`,
-        )
-      }
-
-      updates.register_number = cleanReg
-    }
+    // The authorized transaction enforces institution-wide uniqueness.
+    if (register_number) updates.register_number = register_number.trim()
 
     const { error } = await termOperation(this.supabase.admin, user, 'update_student', { ...updates, id, department_id: user.department_id, expected_semester: body.expected_semester, p_actor_id: user.userId })
 
     if (error) {
       if (error.code === '23505') {
-        throw new BadRequestException('A student with this Register Number already exists.')
+        throw new BadRequestException('This register number is already in use.')
       }
       throw new InternalServerErrorException('Failed to update student')
     }
@@ -650,11 +634,11 @@ export class HodService {
       eventType: 'student_updated',
       userId: user.userId,
       userRole: user.role,
-      action: `updated student record: ${full_name}`,
+      action: 'updated student record',
       resourceType: 'student',
       resourceId: id,
       status: 'success',
-      metadata: { updates },
+      metadata: { current_semester, register_number_changed: !!register_number },
     })
 
     return { success: true, message: 'Student updated successfully' }
@@ -692,15 +676,15 @@ export class HodService {
       .eq('department_id', user.department_id)
 
     if (deleteError) {
-      this.serverLogger.error(`Failed to delete student ${studentId}: ${deleteError.message}`, 'HodService')
-      throw new BadRequestException(`Failed to delete student: ${deleteError.message}`)
+      this.serverLogger.error('Failed to delete student', 'HodService')
+      throw new BadRequestException('Failed to delete student')
     }
 
     // 4. Only after verified database deletion, remove user from Supabase Auth
     const { error: authDeleteError } = await this.supabase.admin.auth.admin.deleteUser(studentId)
     if (authDeleteError) {
       this.serverLogger.warn(
-        `Student database record was removed, but Supabase Auth deletion returned warning: ${authDeleteError.message}`,
+        'Account cleanup pending',
         'HodService',
       )
     }
@@ -712,7 +696,7 @@ export class HodService {
         { bucketId: PROFILE_PHOTO_BUCKET, objectPath: photoPath, studentId, reason: 'hod_student_removed' },
       ])
       if (enqueued > 0) {
-        this.serverLogger.error(`Queued durable Storage cleanup for removed student ${studentId}: ${photoPath}`, 'HodService')
+        this.serverLogger.error('Queued durable photo cleanup', 'HodService')
       }
     }
 
@@ -720,7 +704,7 @@ export class HodService {
       eventType: 'student_deleted',
       userId: user.userId,
       userRole: user.role,
-      action: `deleted student: ${student.full_name} (${studentId})`,
+      action: 'deleted student',
       resourceType: 'student',
       resourceId: studentId,
       status: 'success',
@@ -910,7 +894,7 @@ export class HodService {
       eventType: 'teacher_created',
       userId: user.userId,
       userRole: user.role,
-      action: `Created department teacher: ${full_name} (${email})`,
+      action: 'created department teacher',
       resourceType: 'faculty',
       resourceId: teacherId,
       status: 'success',
@@ -980,13 +964,13 @@ export class HodService {
 
     if (authDeleteError) {
       this.serverLogger.warn(
-        `Faculty deleted but Auth account deletion failed for teacher ${teacherId}: ${authDeleteError.message}`,
+        'Account cleanup pending',
       )
       await this.auditLogger.log({
         eventType: 'teacher_deleted_partial_warning',
         userId: user.userId,
         userRole: user.role,
-        action: `Deleted department teacher faculty profile for ${teacher.full_name} (${teacherId}), but Auth deletion failed: ${authDeleteError.message}`,
+        action: 'teacher auth cleanup pending',
         resourceType: 'faculty',
         resourceId: teacherId,
         status: 'failure',
@@ -1002,7 +986,7 @@ export class HodService {
       eventType: 'teacher_deleted',
       userId: user.userId,
       userRole: user.role,
-      action: `Deleted department teacher: ${teacher.full_name} (${teacherId})`,
+      action: 'deleted department teacher',
       resourceType: 'faculty',
       resourceId: teacherId,
       status: 'success',

@@ -76,7 +76,6 @@ export class AuthService {
         resourceType: 'user',
         status: 'failure',
         ipAddress: ip,
-        metadata: { email },
       })
       throw new UnauthorizedException('Invalid email or password. Please try again.')
     }
@@ -462,7 +461,6 @@ export class AuthService {
     if (resolvedUser?.userId) this.invalidateUserRefreshes(resolvedUser.userId)
     const timings = { authentication: 0, revocation: 0, audit: 0 }
     let revoked = false
-    let revocationError = 'Provider revocation could not be confirmed'
     let stageStart = performance.now()
     try {
       const client = this.supabase.createLogoutClient(providerSignal)
@@ -481,7 +479,6 @@ export class AuthService {
       if (jwt) {
         const { error } = await withDeadline(client.auth.admin.signOut(jwt, 'global'), providerSignal)
         revoked = !error
-        if (error) revocationError = error.message
       }
       timings.revocation = performance.now() - stageStart
     } catch {
@@ -498,7 +495,7 @@ export class AuthService {
           eventType: AuditEvents.USER_LOGOUT, userId: resolvedUser.userId, userRole: resolvedUser.role,
           action: 'user logged out', resourceType: 'user', resourceId: resolvedUser.userId,
           status: revoked ? 'success' : 'failure', ipAddress: ip,
-          metadata: revoked ? undefined : { error: revocationError },
+          metadata: { revoked },
         }, { signal: auditSignal }), auditSignal)
       } catch { this.serverLogger.warn('Logout audit delivery exceeded its deadline') }
     }

@@ -68,7 +68,7 @@ export class StorageCleanupService {
         deleted += items.length
       } else {
         this.logger.error(
-          `Immediate Storage cleanup failed for bucket=${bucketId} paths=[${paths.join(', ')}]: ${lastError}`,
+          'Immediate storage cleanup failed',
         )
         failed.push(...items.map(item => ({ ...item, reason: `${item.reason}: ${lastError}`.slice(0, 200) })))
       }
@@ -83,7 +83,7 @@ export class StorageCleanupService {
     try {
       const { data: objects, error } = await this.supabase.storage.from(bucketId).list(userId, { limit: 100 })
       if (error) {
-        this.logger.error(`Failed to list Storage folder ${bucketId}/${userId}: ${error.message}`)
+        this.logger.error('Failed to list storage folder')
         throw new Error(error.message)
       }
       if (!objects || objects.length === 0) return { deleted: 0, enqueued: 0 }
@@ -117,7 +117,7 @@ export class StorageCleanupService {
       .from('storage_cleanup_tasks')
       .upsert(rows, { onConflict: 'bucket_id,object_path' })
     if (error) {
-      this.logger.error(`Failed to enqueue storage_cleanup_tasks: ${error.message}`)
+      this.logger.error('Failed to enqueue storage_cleanup_tasks')
       return 0
     }
     return rows.length
@@ -144,7 +144,7 @@ export class StorageCleanupService {
           p_error: failure,
         })
         if (ackError) {
-          this.logger.warn(`Storage cleanup acknowledgement failed; lease will retry: ${ackError.message}`)
+          this.logger.warn('Storage cleanup acknowledgement failed; lease will retry')
         }
       }),
     )

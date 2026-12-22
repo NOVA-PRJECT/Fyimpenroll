@@ -1,5 +1,9 @@
 const { z } = require('zod')
 
+// Browser CSP prohibits runtime code generation. Disable the feature probe before
+// constructing any shared schemas, without changing server-side validation.
+if (typeof document !== 'undefined') z.config({ jitless: true })
+
 const Uuid = z.string().uuid()
 const Revision = z.number().int().min(0).max(2147483647)
 const CalendarDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {

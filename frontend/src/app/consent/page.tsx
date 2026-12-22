@@ -69,7 +69,7 @@ export default function ConsentPage() {
           }
         }
       } catch (err) {
-        console.error('Failed to verify consent status:', err)
+        console.error('Failed to verify consent status')
       } finally {
         setChecking(false)
       }

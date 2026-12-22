@@ -1,5 +1,22 @@
 # Update the live Fyimpenroll deployment
 
+## Security and performance release checks
+
+- Set the web host's `BACKEND_URL` and `NEXT_PUBLIC_SUPABASE_URL` to HTTPS origins. The proxy runs from `frontend/src/proxy.ts`. Use Node hosting for dynamic pages and never cache an HTML document independently of its nonce header. Keep `FYIMP_LOOPBACK_TEST` unset in any deployed environment. CI uses the flag and a loopback mock only for its disposable build. Never promote this build artifact.
+- Use HTTPS for all three mobile service origins. For emulator development only, set `EXPO_PUBLIC_ALLOW_LOCAL_HTTP=true` and use localhost, a loopback address or the Android emulator host `10.0.2.2`. Release configuration always rejects insecure URLs.
+- Set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` through the host's secrets UI. Use the same dedicated instance across replicas. The readiness label indicates configuration only. Verify shared enforcement across two staging replicas, then simulate a disconnect in staging and check the fallback warning and local limits. Restore connectivity and confirm shared limits resume. Each replica keeps its own bounded counters during an outage.
+- New application audit events retain internal actor and target IDs, event type, role, time, result and selected counts or flags. Free-form updates, contact information, IP addresses, register numbers and user agents are omitted. Existing records, pending messages, backups, infrastructure logs and separate consent records remain under the existing retention policy.
+- Registration reports accept up to 20,000 source rows. Spreadsheet output allows 450,000 cells including headers and 24 MiB of uncompressed field values. Large Excel reports use a background thread while the HTTP request remains open. CSV is available in the HOD view. Test two simultaneous exports and a solver run on staging before increasing limits. Restrict report ranges if the host has limited memory.
+- Require the production checks and security checks on protected branches. Enable code scanning for the repository and configure GitHub rules to block high and critical CodeQL alerts. npm checks fail on high or critical advisories. The Python scan fails on any known advisory or incomplete resolution. Investigate scanner failures. Review Dependabot PRs with the full test suite before merging.
+
+### Optional assessment concurrency rollout
+
+The default database bootstrap retains the existing exclusive global lock. The PostgreSQL CI job exercises the proposed change on its disposable database and benchmarks both modes. Never point that job at application data. Review job results for independent courses, stale edits, teacher revocation, attendance and promotion. Review the lock benchmark artifact for the two assessment workloads and wait samples. Five iterations per mode are a smoke test, not a capacity forecast.
+
+After those checks pass, pause mark writes, confirm the schema is ready, and have the database owner apply `supabase/changes/assessment_locking.sql` once in staging. Verify two concurrent classes and a competing edit in one class. Verify an assignment removal prevents the next save. Repeat the approved procedure for production only after staging acceptance. All existing lifecycle writers must retain the exclusive global lock. To revert, pause writes and run `supabase/changes/assessment_locking_rollback.sql` as owner. Both scripts leave marks and revisions intact.
+
+
+
 Deploy updates to the existing Render Free backend and Vercel portal from **`main`**. The manual timetable fallback is part of the application on this branch. The worker runs inside the API.
 
 ## 1. Find the release on main

@@ -12,7 +12,7 @@ function loadTypeScript(filename) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText
   vm.runInNewContext(source, {
-    exports, URL, AbortSignal, process,
+    exports, URL, AbortSignal, process, Headers, Buffer, crypto,
     fetch: (...args) => globalThis.fetch(...args),
     require: name => name.startsWith('.')
       ? loadTypeScript(path.resolve(path.dirname(filename), name + '.ts'))
@@ -21,7 +21,7 @@ function loadTypeScript(filename) {
   return exports
 }
 
-const { middleware } = loadTypeScript(path.join(__dirname, '../middleware.ts'))
+const { proxy: middleware } = loadTypeScript(path.join(__dirname, '../src/proxy.ts'))
 const { sessionRedirect } = loadTypeScript(path.join(__dirname, '../src/core/security/session-response.ts'))
 const { validateProfilePhotoFile, fetchProfilePhotoStatus, removeProfilePhoto } = loadTypeScript(path.join(__dirname, '../src/core/profile-photo.ts'))
 

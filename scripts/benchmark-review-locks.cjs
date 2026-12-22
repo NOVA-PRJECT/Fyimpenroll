@@ -2,6 +2,7 @@ const fs=require('node:fs')
 const assert=require('node:assert/strict')
 const {performance}=require('node:perf_hooks')
 const {openPostgresDatabase,fixture,uid,stageVerifiedDraft}=require('../tests/helpers/final-database.cjs')
+const { lockingSql, markBook } = require('../tests/helpers/assessment-locks.cjs')
 async function main(){
   const db=await openPostgresDatabase()
   try{
@@ -23,6 +24,17 @@ async function main(){
         await operation();durations.push(performance.now()-begin)
       }
       workloads[name]={iterations:durations.length,p50:percentile(durations,.5),p95:percentile(durations,.95),max:Math.max(...durations)}
+    }
+    const bookA = await markBook(db, await fixture(db, 611))
+    const bookB = await markBook(db, await fixture(db, 612))
+    await Promise.all([bookA(db), bookB(db)])
+    let revision = 0
+    for (const mode of ['global', 'course']) {
+      if (mode === 'course') await db.exec(lockingSql())
+      await measure(mode + 'ConcurrentAssessmentMs', async i => async () => {
+        await Promise.all([bookA(db, revision, i + 1), bookB(db, revision, i + 1)])
+        revision++
+      })
     }
     await measure('sharedCourseSeatCompetitionMs',async iteration=>{
       const a=await fixture(db,300+iteration*2,{pending:true}),b=await fixture(db,301+iteration*2,{pending:true})

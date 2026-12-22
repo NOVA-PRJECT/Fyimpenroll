@@ -96,13 +96,15 @@ test('students can edit register number anytime with validation, uniqueness, aud
               error: null,
             }),
           }),
-          ilike: (_col, val) => ({
-            neq: () => ({ maybeSingle: async () => ({ data: val === 'PE25TAKN001' ? { id: 'stu-2' } : null, error: null }) }),
-          }),
         }),
-        update: payload => ({
-          eq: async () => { stored = payload.register_number; return { error: null } },
-        }),
+        update: payload => {
+          const q = { eq: () => q, select: () => q, maybeSingle: async () => {
+            if (payload.register_number === 'PE25TAKN001') return { error: { code: '23505' } }
+            stored = payload.register_number
+            return { data: { id: 'stu-1' }, error: null }
+          } }
+          return q
+        },
       }),
     },
   }
@@ -116,7 +118,8 @@ test('students can edit register number anytime with validation, uniqueness, aud
   const second = await svc.updateRegisterNumber('es25icsr025', user, '127.0.0.1')
   assert.equal(second.register_number.value, 'ES25ICSR025')
   assert.equal(logs.length, 2)
-  assert.equal(logs[1].metadata.previous_register_number, 'ZZ25ICSR024')
+  assert.deepEqual(logs[1].metadata, { current_semester: 1 })
+  assert.doesNotMatch(JSON.stringify(logs), /ICSR|127\.0\.0\.1/)
   assert.deepEqual(invalidated.slice(0, 4), ['people', 'enrollment', 'assignments', 'timetable'])
 })
 

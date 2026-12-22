@@ -13,56 +13,29 @@ export async function fetchAllPaginated<T>(
 ): Promise<T[]> {
   if (!fetchPageOrQuery) return []
 
-  // If passed a page factory function (from, to) => Promise<{ data, error }>
-  if (typeof fetchPageOrQuery === 'function') {
-    const allResults: T[] = []
-    let from = 0
-    while (from < maxRecords) {
-      const to = from + pageSize - 1
-      const res = await fetchPageOrQuery(from, to)
-      if (res?.error) {
-        throw new Error(`Failed to fetch paginated records: ${res.error.message}`)
-      }
-      const data = res?.data || []
-      allResults.push(...data)
-      if ((res.count != null && allResults.length >= res.count) || (knownMaximum != null && allResults.length >= knownMaximum)) break
-      if (data.length === 0) {
-        break
-      }
-      from += data.length
-    }
-    if (from >= maxRecords) throw new Error('Record safety limit exceeded; export was not truncated silently')
-    return allResults
+  const factory = typeof fetchPageOrQuery === 'function'
+  const ranged = factory || typeof fetchPageOrQuery.range === 'function'
+  const rows: T[] = []
+  if (!Number.isSafeInteger(pageSize) || pageSize < 1 || !Number.isSafeInteger(maxRecords) || maxRecords < 0) {
+    throw new RangeError('Invalid pagination limits')
   }
+  while (true) {
+    // An exact fit needs a one-row probe unless the provider supplied a count.
+    const from = rows.length
+    const to = Math.min(from + pageSize - 1, maxRecords)
+    const res = await (factory ? fetchPageOrQuery(from, to)
+      : ranged ? fetchPageOrQuery.range(from, to) : fetchPageOrQuery)
+    if (res?.error) throw new Error(`Failed to fetch paginated records: ${res.error.message}`)
+    const data: T[] = res?.data ?? []
+    if (from + data.length > maxRecords || res?.count > maxRecords) throw new RecordLimitError()
+    for (const record of data) rows.push(record)
+    if (!ranged || !data.length || (res?.count != null && rows.length >= res.count) ||
+        (knownMaximum != null && rows.length >= knownMaximum)) return rows
+  }
+}
 
-  // If passed a Supabase query builder without range method (e.g. simplified test mock)
-  if (typeof fetchPageOrQuery.range !== 'function') {
-    const res = await fetchPageOrQuery
-    if (res?.error) {
-      throw new Error(`Failed to fetch records: ${res.error.message}`)
-    }
-    return (res?.data || []) as T[]
-  }
-
-  // Supabase query builder with .range()
-  const allResults: T[] = []
-  let from = 0
-  while (from < maxRecords) {
-    const to = from + pageSize - 1
-    const res = await fetchPageOrQuery.range(from, to)
-    if (res?.error) {
-      throw new Error(`Failed to fetch paginated records: ${res.error.message}`)
-    }
-    const data = res?.data || []
-    allResults.push(...data)
-    if ((res.count != null && allResults.length >= res.count) || (knownMaximum != null && allResults.length >= knownMaximum)) break
-    if (data.length === 0) {
-      break
-    }
-    from += data.length
-  }
-  if (from >= maxRecords) throw new Error('Record safety limit exceeded; export was not truncated silently')
-  return allResults
+export class RecordLimitError extends Error {
+  constructor() { super('Record safety limit exceeded. Select a narrower term, class or date range.') }
 }
 
 /** Run bounded-concurrency async work while preserving deterministic input order. */

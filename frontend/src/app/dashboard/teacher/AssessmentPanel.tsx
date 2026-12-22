@@ -89,7 +89,7 @@ type Sheet = Interpretation & {
 }
 
 async function download(code: string, { columns, results }: Sheet) {
-  const { default: ExcelJS } = await import('exceljs')
+  const { default: ExcelJS } = await import('exceljs/dist/exceljs.min.js')
   const workbook = new ExcelJS.Workbook()
   const sheet = workbook.addWorksheet('Internal marks', {
     views: [{ state: 'frozen', xSplit: 3, ySplit: 1 }],

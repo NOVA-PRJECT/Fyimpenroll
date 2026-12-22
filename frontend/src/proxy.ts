@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { DASHBOARD_ROLE_MAP, ROLE_DASHBOARD_MAP } from './src/core/security/routeConfig'
-import { Role, ROLES } from './src/core/constants/roles'
+import { DASHBOARD_ROLE_MAP, ROLE_DASHBOARD_MAP } from './core/security/routeConfig'
+import { Role, ROLES } from './core/constants/roles'
 
 type ProfileCheck =
   | { kind: 'authorized'; role: Role; consentAccepted: boolean; profilePhotoRequired: boolean; registerNumberRequired: boolean; mustChangePassword?: boolean }
@@ -118,7 +118,7 @@ function attachAuthCookies(response: NextResponse, token: string, refreshToken?:
   return response
 }
 
-export async function middleware(request: NextRequest) {
+async function route(request: NextRequest, next: () => NextResponse) {
   const pathname = request.nextUrl.pathname
   const isLoginRoute = pathname.startsWith('/login')
   const isDashboardRoute = pathname === '/dashboard' || pathname.startsWith('/dashboard/')
@@ -130,16 +130,16 @@ export async function middleware(request: NextRequest) {
 
   // Public branding, installation and offline assets are independent of sessions.
   // Never send login HTML in response to a worker, manifest or image request.
-  if (pathname === '/knrunilogo.png' || pathname === '/sw.js' || pathname === '/manifest.webmanifest' || pathname === '/offline.html' || pathname === '/install' || pathname.startsWith('/pwa/')) return NextResponse.next()
+  if (pathname === '/knrunilogo.png' || pathname === '/sw.js' || pathname === '/manifest.webmanifest' || pathname === '/offline.html' || pathname === '/install' || pathname.startsWith('/pwa/')) return next()
 
   // Legal documents must remain readable before signing in and after logout.
-  if (pathname === '/terms-of-use' || pathname === '/privacy-policy') return NextResponse.next()
+  if (pathname === '/terms-of-use' || pathname === '/privacy-policy') return next()
 
   // Browser API refreshes are coordinated in one place after an explicit guard
   // rejection. Refreshing here as well races cookie rotation during polling,
   // and can even rotate credentials before forwarding /api/auth/refresh itself.
   if (isApiRoute) {
-    return NextResponse.next()
+    return next()
   }
 
   const isPasswordResetRoute = pathname.startsWith('/reset-password')
@@ -147,11 +147,11 @@ export async function middleware(request: NextRequest) {
   const isStudentChangePasswordRoute = pathname === '/dashboard/student/change-password'
 
   if (request.cookies.get('session_ended')?.value) {
-    return clearAuthCookies(isLoginRoute || isHomeRoute || isPasswordResetRoute ? NextResponse.next() : NextResponse.redirect(new URL('/login', request.url)))
+    return clearAuthCookies(isLoginRoute || isHomeRoute || isPasswordResetRoute ? next() : NextResponse.redirect(new URL('/login', request.url)))
   }
 
   const needsRole = isDashboardRoute || isConsentRoute || isProfilePhotoRoute || isLoginRoute || isHomeRoute
-  if (!needsRole && !isPasswordResetRoute && !isSharedChangePasswordRoute) return NextResponse.next()
+  if (!needsRole && !isPasswordResetRoute && !isSharedChangePasswordRoute) return next()
 
   let token = request.cookies.get('auth_token')?.value
   let profile: ProfileCheck = token ? await resolveRoleFromBackend(token) : { kind: 'unauthorized' }
@@ -173,11 +173,17 @@ export async function middleware(request: NextRequest) {
   // Handle unavailable backend
   if (profile.kind === 'unavailable') {
     if (isDashboardRoute || isConsentRoute || isProfilePhotoRoute || isSharedChangePasswordRoute) {
-      const response = NextResponse.rewrite(new URL('/service-unavailable', request.url), { status: 503 })
+      // A rewrite may adopt the destination page's 200 status. Preserve the outage status and cookies.
+      const response = new NextResponse(
+        '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
+        '<title>Portal temporarily unavailable</title><main style="font:1rem system-ui;max-width:32rem;margin:15vh auto;padding:1rem">' +
+        '<h1>The portal is temporarily unavailable</h1><p>We could not verify your session.</p><a href="">Try again</a></main></html>',
+        { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Retry-After': '15' } },
+      )
       if (refreshedTokens) attachAuthCookies(response, refreshedTokens.token, refreshedTokens.refreshToken)
       return response
     }
-    return NextResponse.next()
+    return next()
   }
 
   // Handle unauthorized (no valid session and refresh failed)
@@ -186,7 +192,7 @@ export async function middleware(request: NextRequest) {
       const response = NextResponse.redirect(new URL('/login', request.url))
       return clearAuthCookies(response)
     }
-    return clearAuthCookies(NextResponse.next())
+    return clearAuthCookies(next())
   }
 
   // Handle restricted session (must_change_password: true) (F07, R32)
@@ -207,7 +213,7 @@ export async function middleware(request: NextRequest) {
       return response
     }
 
-    const response = NextResponse.next()
+    const response = next()
     if (refreshedTokens) attachAuthCookies(response, refreshedTokens.token, refreshedTokens.refreshToken)
     return response
   }
@@ -246,7 +252,7 @@ export async function middleware(request: NextRequest) {
     if (!matchedRoute) {
       // An unknown URL is a routing miss, not an invalid session. Let Next
       // render its not-found page and retain any credentials rotated above.
-      const response = NextResponse.next()
+      const response = next()
       if (refreshedTokens) attachAuthCookies(response, refreshedTokens.token, refreshedTokens.refreshToken)
       return response
     }
@@ -259,8 +265,35 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  const response = NextResponse.next()
+  const response = next()
   if (refreshedTokens) attachAuthCookies(response, refreshedTokens.token, refreshedTokens.refreshToken)
+  return response
+}
+
+// Use the same per-response nonce for framework scripts and the theme bootstrap.
+export async function proxy(request: NextRequest) {
+  const path = request.nextUrl.pathname
+  if (path.startsWith('/api/') || path === '/api') return NextResponse.next()
+  const nonce = Buffer.from(crypto.randomUUID()).toString('base64')
+  const dev = process.env.NODE_ENV === 'development'
+  const csp = [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}'${dev ? " 'unsafe-eval'" : ''}`,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com",
+    "img-src 'self' data: blob: https://*.supabase.co",
+    `connect-src 'self' https://*.supabase.co${dev ? ' http://localhost:4000 http://127.0.0.1:4000' : ''}`,
+    "worker-src 'self'", "manifest-src 'self'", "object-src 'none'",
+    "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
+  ].join('; ')
+  const headers = new Headers(request.headers)
+  headers.set('x-nonce', nonce)
+  headers.set('Content-Security-Policy', csp)
+  const response = await route(request, () => NextResponse.next({ request: { headers } }))
+  response.headers.set('Content-Security-Policy', csp)
+  if (!path.startsWith('/pwa/') && path !== '/manifest.webmanifest' && path !== '/knrunilogo.png') {
+    response.headers.set('Cache-Control', 'private, no-store')
+  }
   return response
 }
 

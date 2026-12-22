@@ -55,8 +55,8 @@ export class TimetableService implements OnModuleInit, OnModuleDestroy {
   private async recoverExpiredWorkers() {
     try {
       const { error } = await this.supabase.admin.rpc('recover_expired_timetable_workers')
-      if (error) this.serverLogger.warn(`Timetable worker recovery unavailable: ${error.message}`)
-    } catch (error) { this.serverLogger.warn(`Timetable worker recovery unavailable: ${(error as Error).message}`) }
+      if (error) this.serverLogger.warn('Timetable worker recovery unavailable')
+    } catch (error) { this.serverLogger.warn('Timetable worker recovery unavailable') }
   }
 
   private readonly fileConstraintStore = new FileConstraintStoreService()
@@ -361,7 +361,7 @@ export class TimetableService implements OnModuleInit, OnModuleDestroy {
 
     const { data: rawConflicts, error: conflictErr } = await conflictQuery
     if (conflictErr) {
-      this.serverLogger.warn(`[Timetable getEntries conflictQuery error]: ${conflictErr.message}`)
+      this.serverLogger.warn('[Timetable getEntries conflictQuery error]')
     }
 
     let formattedConflicts = (rawConflicts || []).map((c: any) => ({

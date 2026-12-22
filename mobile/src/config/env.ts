@@ -18,15 +18,14 @@ if (!supabaseAnonKey) {
   throw new Error('Missing required environment variable: EXPO_PUBLIC_SUPABASE_ANON_KEY');
 }
 if (!portalUrl) throw new Error('Missing required environment variable: EXPO_PUBLIC_PORTAL_URL');
-const parsedPortalUrl = new URL(portalUrl);
-if (!['https:', 'http:'].includes(parsedPortalUrl.protocol) || parsedPortalUrl.username || parsedPortalUrl.password) {
-  throw new Error('EXPO_PUBLIC_PORTAL_URL must be a public HTTP(S) portal URL');
+const { serviceUrl } = require('./service-url.cjs') as {
+  serviceUrl(key: string, value: string, allowLocalHttp: boolean): string
 }
+const local = __DEV__ && process.env.EXPO_PUBLIC_ALLOW_LOCAL_HTTP === 'true'
 
 export const ENV = {
-  API_BASE_URL: apiBaseUrl,
-  SUPABASE_URL: supabaseUrl,
+  API_BASE_URL: serviceUrl('EXPO_PUBLIC_API_BASE_URL', apiBaseUrl, local),
+  SUPABASE_URL: serviceUrl('EXPO_PUBLIC_SUPABASE_URL', supabaseUrl, local),
   SUPABASE_ANON_KEY: supabaseAnonKey,
-  PORTAL_URL: portalUrl.replace(/\/+$/, ''),
-};
-
+  PORTAL_URL: serviceUrl('EXPO_PUBLIC_PORTAL_URL', portalUrl, local),
+}

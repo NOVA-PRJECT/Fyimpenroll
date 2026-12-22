@@ -37,7 +37,7 @@ export default function Home() {
         }
       } catch (err: unknown) {
         if ((err instanceof Error ? err.name : '') !== 'AbortError') {
-          console.error('Session check failed:', err)
+          console.error('Session check failed')
         }
       } finally {
         clearTimeout(timeoutId)

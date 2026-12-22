@@ -1,10 +1,11 @@
 import { compareByRegisterNumber } from '@fyimp/contracts'
 import { Injectable, ForbiddenException, NotFoundException, BadRequestException } from '@nestjs/common'
-import * as ExcelJS from 'exceljs'
+import { renderWorkbook } from './workbook'
+import { setImmediate as yieldToRequests } from 'node:timers/promises'
 import * as Papa from 'papaparse'
 import { SupabaseService } from '../../core/database/supabase.service'
 import { AuthUser } from '../../core/auth/types'
-import { fetchAllPaginated, fetchByIdChunks, mapWithConcurrency } from '../../core/database/pagination.util'
+import { RecordLimitError, fetchAllPaginated, fetchByIdChunks, mapWithConcurrency } from '../../core/database/pagination.util'
 import { CreditLedgerService } from './credit-ledger.service'
 import { registrationCompletion, registrationSlots } from './enrollment-reporting'
 
@@ -20,7 +21,13 @@ type Query = { semester?: number; academic_year?: string; campus_id?: string; de
 @Injectable()
 export class ExportService {
   constructor(private readonly supabase: SupabaseService, private readonly creditLedgerService: CreditLedgerService) {}
-  private all(query: any): Promise<any[]> { return fetchAllPaginated<any>(query.order('id'), 1000, 20000) }
+  private async all(query: any): Promise<any[]> {
+    try { return await fetchAllPaginated<any>(query.order('id'), 1000, 20000) }
+    catch (error) {
+      if (error instanceof RecordLimitError) throw new BadRequestException(error.message)
+      throw error
+    }
+  }
   private assertRole(user: AuthUser, roles: string[]) {
     if (!roles.includes(user.role)) throw new ForbiddenException('Role not authorized for this export')
     if (['hod','campus_director','teaching_staff','student'].includes(user.role) && !user.campus_id) throw new ForbiddenException('Campus affiliation required')
@@ -78,16 +85,14 @@ export class ExportService {
         tasks.push({ d, slice: courseIds.slice(offset, offset + 8) })
       }
     }
-    const pages = await mapWithConcurrency(tasks, 4, async ({ d, slice }) => {
-      const predicates = slice.flatMap(id => Array.from({length:8}, (_, i) => 'slot_' + (i+1) + '_course_id.eq.' + id))
-      return this.all(buildQuery().eq('students.campus_id', d.campus_id).eq('academic_year', d.academic_year)
-        .eq('semester', d.semester).eq('term_version', d.term_version).or(predicates.join(',')))
-    })
     const rows = new Map<string,any>()
-    for (const page of pages) {
+    await mapWithConcurrency(tasks, 4, async ({ d, slice }) => {
+      const predicates = slice.flatMap(id => Array.from({length:8}, (_, i) => 'slot_' + (i+1) + '_course_id.eq.' + id))
+      const page = await this.all(buildQuery().eq('students.campus_id', d.campus_id).eq('academic_year', d.academic_year)
+        .eq('semester', d.semester).eq('term_version', d.term_version).or(predicates.join(',')))
       for (const row of page) rows.set(row.id || [row.student_id,row.academic_year,row.semester].join('|'),row)
       if (rows.size>20000) throw new BadRequestException('Export exceeds the row limit. Select a narrower term or class.')
-    }
+    })
     const keys = new Set(deliveries.map(d=>[d.course_id,d.campus_id,d.academic_year,d.semester,d.term_version].join('|')))
     return [...rows.values()].map(r => {
       const scoped = {...r}
@@ -228,11 +233,32 @@ export class ExportService {
   }
   private async renderOutput(rows:Record<string,any>[],prefix:string,format?:'csv'|'xlsx'|'json',metadata?:Record<string,any>) {
     if(!format||format==='json') return {data:rows,count:rows.length,metadata}
-    const safe=rows.map(row=>Object.fromEntries(Object.entries(row).map(([key,value])=>[key,sanitizeSpreadsheetValue(value)])))
-    if(format==='csv') return {buffer:Buffer.from(Papa.unparse(safe),'utf8'),filename:`${prefix}.csv`,contentType:'text/csv; charset=utf-8'}
-    const workbook=new ExcelJS.Workbook(),sheet=workbook.addWorksheet(prefix.slice(0,31))
-    if(rows.length){sheet.addRow(Object.keys(rows[0]));for(const row of safe)sheet.addRow(Object.values(row))}
-    sheet.getRow(1).font={bold:true};sheet.views=[{state:'frozen',ySplit:1}];sheet.columns?.forEach(c=>{c.width=24})
-    return {buffer:Buffer.from(await workbook.xlsx.writeBuffer()),filename:`${prefix}.xlsx`,contentType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}
+    if (format !== 'csv' && format !== 'xlsx') throw new BadRequestException('Unknown export format.')
+    const columns = Object.keys(rows[0] ?? {})
+    if (rows.length > 20000 || (rows.length + 1) * columns.length > 450000) {
+      throw new BadRequestException('Report too large. Select a narrower term, class or date range.')
+    }
+    // Only normalized primitive values reach either spreadsheet writer.
+    let bytes = 0
+    const batch = (from: number) => rows.slice(from, from + 250).map(row => columns.map(key => {
+      const value = sanitizeSpreadsheetValue(row[key])
+      bytes += typeof value === 'string' ? Buffer.byteLength(value) : 8
+      if (bytes > 24 * 1024 * 1024 || (format === 'xlsx' && typeof value === 'string' && value.length > 32767)) {
+        throw new BadRequestException('Report text is too large. Reduce the range or use CSV for long fields.')
+      }
+      return value
+    }))
+    if (format === 'csv') {
+      const chunks: Buffer[] = []
+      for (let from = 0; from < rows.length; from += 250) {
+        const values = batch(from)
+        if (!from) values.unshift(columns)
+        chunks.push(Buffer.from((from ? '\r\n' : '') + Papa.unparse(values)))
+        await yieldToRequests()
+      }
+      return {buffer:Buffer.concat(chunks),filename:`${prefix}.csv`,contentType:'text/csv; charset=utf-8'}
+    }
+    const buffer = await renderWorkbook(prefix.slice(0, 31), columns, rows.length, batch)
+    return {buffer,filename:`${prefix}.xlsx`,contentType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}
   }
 }

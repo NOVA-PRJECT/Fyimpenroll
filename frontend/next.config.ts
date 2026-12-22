@@ -1,16 +1,18 @@
 import type { NextConfig } from "next";
 import path from 'node:path'
 
-const isDev = process.env.NODE_ENV === 'development'
-
-const scriptSrc = isDev
-  ? "'self' 'unsafe-eval' 'unsafe-inline'"
-  : "'self' 'unsafe-inline'"
-
 const backendUrl = process.env.BACKEND_URL || 'http://127.0.0.1:4000'
-const connectSrc = isDev
-  ? `'self' ${backendUrl} http://localhost:4000 http://127.0.0.1:4000 https://*.supabase.co`
-  : `'self' ${backendUrl} https://*.supabase.co`
+if (process.env.NODE_ENV === 'production') {
+  for (const value of [backendUrl, process.env.NEXT_PUBLIC_SUPABASE_URL]) {
+    if (!value) throw new Error('Missing production service URL')
+    const url = new URL(value)
+    const localTest = process.env.FYIMP_LOOPBACK_TEST === '1' &&
+      url.protocol === 'http:' && url.hostname === '127.0.0.1' && value === backendUrl
+    if ((url.protocol !== 'https:' && !localTest) || url.username || url.password) {
+      throw new Error('Production services require HTTPS URLs without credentials')
+    }
+  }
+}
 
 const nextConfig: NextConfig = {
   turbopack: { root: path.resolve(__dirname, '..') },
@@ -66,10 +68,6 @@ const nextConfig: NextConfig = {
           {
             key: 'X-Frame-Options',
             value: 'DENY',
-          },
-          {
-            key: 'Content-Security-Policy',
-            value: `default-src 'self'; script-src ${scriptSrc}; worker-src 'self'; manifest-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src ${connectSrc}; img-src 'self' data: blob: https://*.supabase.co; frame-ancestors 'none';`,
           },
           {
             key: 'Referrer-Policy',

@@ -36,7 +36,7 @@ export const SemesterProvider: React.FC<{ children: React.ReactNode }> = ({
   const setActiveSemester = (sem: number) => {
     setActiveSemesterState(sem);
     AsyncStorage.setItem(STORAGE_KEYS.ACTIVE_SEMESTER, sem.toString()).catch(
-      (err) => console.warn('[SemesterContext] Error saving semester:', err)
+      (err) => console.warn('[SemesterContext] Error saving semester')
     );
   };
 

@@ -655,7 +655,7 @@ export default function TeacherDashboard() {
       })
       setShowPdfModal(false)
     } catch (err) {
-      console.error('Failed to generate PDF:', err)
+      console.error('Failed to generate PDF')
       setGlobalError('Failed to generate PDF. Please try again.')
     } finally {
       setGeneratingPdf(false)

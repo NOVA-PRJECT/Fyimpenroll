@@ -54,7 +54,7 @@ export async function downloadBlob(blob: Blob, filename: string, mimeType?: stri
       if (err instanceof Error && err.name === 'AbortError') {
         return
       }
-      console.warn('[downloadBlob] showSaveFilePicker failed or was not allowed, attempting data URL fallback:', err)
+      console.warn('[downloadBlob] showSaveFilePicker failed or was not allowed, attempting data URL fallback')
     }
   }
 
@@ -92,7 +92,7 @@ export async function downloadBlob(blob: Blob, filename: string, mimeType?: stri
     }, 1000)
     return
   } catch (dataUrlErr) {
-    console.warn('[downloadBlob] Data URL download failed, falling back to object URL:', dataUrlErr)
+    console.warn('[downloadBlob] Data URL download failed, falling back to object URL')
   }
 
   // ── Tier 3: Standard Object URL with Clean Anchor ──

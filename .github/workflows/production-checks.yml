@@ -89,10 +89,17 @@ jobs:
       - run: python -c "from ortools.sat.python import cp_model"
       - run: npm run build
         env:
+          BACKEND_URL: http://127.0.0.1:4376
+          FYIMP_LOOPBACK_TEST: '1'
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: build-only-placeholder
           OPENBLAS_NUM_THREADS: '1'
           OMP_NUM_THREADS: '1'
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/check-web-routing.cjs --browser
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: build-only-placeholder
       - run: npm run test:regression
       - run: npm run typecheck --workspace=mobile
       - run: npm run build --workspace=mobile

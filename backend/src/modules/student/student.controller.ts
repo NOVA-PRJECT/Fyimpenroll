@@ -49,20 +49,18 @@ export class StudentController {
   }
 
   @Post('register-number')
-  @RateLimit('password_change')
+  @RateLimit('register_number')
   @UseGuards(RateLimitGuard)
   @HttpCode(HttpStatus.OK)
   async updateRegisterNumber(
     @Body() body: unknown,
     @CurrentUser() user: AuthUser,
-    @Req() req: Request,
   ) {
     const parsed = UpdateRegisterNumberSchema.safeParse(body)
     if (!parsed.success) {
       throw new BadRequestException(parsed.error.issues[0].message)
     }
-    const ip = req.ip || req.socket?.remoteAddress || 'unknown'
-    return this.studentService.updateRegisterNumber(parsed.data.register_number, user, ip)
+    return this.studentService.updateRegisterNumber(parsed.data.register_number, user)
   }
 
   @Get('profile-photo')

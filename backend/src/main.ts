@@ -28,7 +28,7 @@ async function bootstrap() {
     req.requestId = requestId
     res.setHeader('X-Request-ID', requestId)
     res.on('finish', () => {
-      if (res.statusCode >= 500) logger.error(`${requestId} ${req.method} ${req.path} ${res.statusCode}`)
+      if (res.statusCode >= 500) logger.error(`${requestId} ${req.method} ${req.route?.path || 'unmatched'} ${res.statusCode}`)
     })
     next()
   })

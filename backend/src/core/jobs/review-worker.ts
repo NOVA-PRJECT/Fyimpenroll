@@ -44,7 +44,7 @@ export class ReviewWorker implements OnModuleDestroy {
       let idleDelayMs = MIN_IDLE_POLL_MS
       while (!this.stopped) {
         let didWork = false
-        try { didWork = await work() } catch (error) { this.logger.error(error instanceof Error ? error.message : String(error)) }
+        try { didWork = await work() } catch (error) { this.logger.error('Worker operation failed') }
         if (this.stopped) break
         if (didWork) {
           idleDelayMs = MIN_IDLE_POLL_MS
@@ -74,7 +74,7 @@ export class ReviewWorker implements OnModuleDestroy {
       const { error: acknowledgement } = await this.supabase.admin.rpc('finish_auth_cleanup', {
         p_id: task.id, p_fence: task.fence, p_error: failure,
       })
-      if (acknowledgement) this.logger.warn(`Cleanup acknowledgement failed; lease will retry: ${acknowledgement.message}`)
+      if (acknowledgement) this.logger.warn('Cleanup acknowledgement failed; lease will retry')
     }))
     const storageProcessed = storageCleanup ? (await storageCleanup.processPendingTasks()) || 0 : 0
     return authTasks.length > 0 || storageProcessed > 0
@@ -110,7 +110,7 @@ export class ReviewWorker implements OnModuleDestroy {
     finally { clearInterval(heartbeat); this.controller = undefined }
     if (this.stopped) return false // The next process reconciles committed work or reclaims the expired lease.
     const { error: finishError } = await this.supabase.admin.rpc('finish_review_job', { p_id: job.id, p_fence: job.fence, p_error: failure })
-    if (finishError) this.logger.warn(`Worker completion acknowledgement failed: ${finishError.message}`)
+    if (finishError) this.logger.warn('Worker completion acknowledgement failed')
     return true
   }
 }
