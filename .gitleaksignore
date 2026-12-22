@@ -1,0 +1,19 @@
+# Reviewed historical Gitleaks findings (all future commits remain strictly scanned).
+# Synthetic test fixtures (fake test passwords, token hash, idempotency key):
+0b1dcb383a00d9b9609285c1cda638afe5b76a81:tests/password-recovery.test.cjs:generic-api-key:30
+0b1dcb383a00d9b9609285c1cda638afe5b76a81:tests/password-recovery.test.cjs:generic-api-key:222
+0b1dcb383a00d9b9609285c1cda638afe5b76a81:tests/password-recovery.test.cjs:generic-api-key:353
+0b1dcb383a00d9b9609285c1cda638afe5b76a81:tests/password-recovery.test.cjs:generic-api-key:405
+0b1dcb383a00d9b9609285c1cda638afe5b76a81:tests/password-recovery.test.cjs:generic-api-key:413
+0b1dcb383a00d9b9609285c1cda638afe5b76a81:tests/password-recovery.test.cjs:generic-api-key:418
+5d05294e811b22dd9145ab0c8e6fab284e34e499:tests/review-http.test.cjs:generic-api-key:59
+52408ab18e5da58183070692e461fc92e150907a:backend/test/campus-promotion-lifecycle.test.js:generic-api-key:424
+
+# SHA-256 file checksums:
+66382adfcdb3fd14f82972f5e9019df5472afa69:testing/mangat-replica-2026-10-18/cleanup/CHECKSUMS.json:generic-api-key:21
+66382adfcdb3fd14f82972f5e9019df5472afa69:testing/mangat-replica-2026-10-18/cleanup/CHECKSUMS.json:generic-api-key:22
+
+# Removed historical Supabase public anon JWTs (verified role=anon, not service_role, absent from current files):
+a116670ae66ca05dc747cef8a20984c69c04de1b:frontend/src/core/supabase/client.ts:jwt:7
+a0829fffee8af098f5d6c6201efb2cd7b803aaaa:mobile/.env.example:jwt:7
+a0829fffee8af098f5d6c6201efb2cd7b803aaaa:mobile/src/config/env.ts:jwt:14
