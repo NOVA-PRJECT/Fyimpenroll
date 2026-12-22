@@ -172,7 +172,7 @@ export function detectParallelGroups(
 
 export async function loadGenerationInput(
   supabase: SupabaseClient,
-  academicYear: string,
+  academicYear: number,
   semester: number,
   campusId?: string,
   onProgress?: (progress: number, stepMessage: string, stats?: Record<string, any>) => Promise<void> | void

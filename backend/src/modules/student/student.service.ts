@@ -202,7 +202,7 @@ export class StudentService {
       full_name: student.full_name ?? '',
       register_number: (student as any).register_number ?? '',
       current_semester: student.current_semester ?? 1,
-      academic_year_joined: student.academic_year_joined ?? '—',
+      academic_year_joined: student.academic_year_joined ?? null,
       department_name: departmentName,
       department_code: departmentCode,
       campus_name: (student.campuses as any)?.name ?? 'Unknown',

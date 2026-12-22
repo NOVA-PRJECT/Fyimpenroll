@@ -13,7 +13,7 @@ before(async () => {
     CREATE SCHEMA auth; CREATE TABLE auth.users (id uuid PRIMARY KEY);`)
   await db.exec(fs.readFileSync(path.join(__dirname, '../supabase/baseline/schema.sql'), 'utf8'))
   await db.exec(fs.readFileSync(path.join(__dirname, '../supabase/baseline/reference-data.sql'), 'utf8'))
-  for (const filename of fs.readdirSync(path.join(__dirname, '../supabase/migrations')).filter(name => name > '20261020135038\uffff').sort()) {
+  for (const filename of fs.readdirSync(path.join(__dirname, '../supabase/migrations')).filter(name => name > '20261020135038\uffff' && name < '20261222000000').sort()) {
     if (filename.endsWith('_plain_course_prerequisites.sql')) {
       await db.exec(`INSERT INTO public.campuses(id,name,code) VALUES ('00000000-0000-4000-8000-000000900001','Legacy campus','LEGACY');
         INSERT INTO public.departments(id,name,code,campus_id) VALUES ('00000000-0000-4000-8000-000000900002','Legacy dept','LEGACY','00000000-0000-4000-8000-000000900001');

@@ -94,7 +94,7 @@ for (const setup of [true, false]) {
     if (setup) return
 
     const course = { id: 'paper', delivery_id: 'delivery', course_code: 'CS101', title: 'Introduction to Computing',
-      semester: 1, academic_year: '2026-27' }
+      semester: 1, academic_year: 2026 }
     const students = [{ id: 's1', full_name: 'Test Student', department: 'Computing', photoUrl: status.photoUrl }]
     const mock = (path, json) => page.route('**/api/' + path, route => route.fulfill({ json }))
     await mock('faculty/courses', { teacherName: 'Teacher', courses: [course] })

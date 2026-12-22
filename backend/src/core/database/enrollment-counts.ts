@@ -1,5 +1,5 @@
 import { InternalServerErrorException } from '@nestjs/common'
-export interface CountDelivery { key: string; course_id: string; campus_id?: string | null; academic_year: string; semester: number; term_version?: number }
+export interface CountDelivery { key: string; course_id: string; campus_id?: string | null; academic_year: number; semester: number; term_version?: number }
 /** JSON aggregation avoids PostgREST result-row caps and counts each registration only once. */
 export async function enrollmentCounts(db: any, deliveries: CountDelivery[]): Promise<Record<string, number>> {
   const counts: Record<string, number> = {}

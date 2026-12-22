@@ -11,7 +11,7 @@ for (const [theme, width] of [['light', 1280], ['dark', 375], ['light', 360], ['
     }
     const courses = ['Database Management Systems', 'Operating Systems'].map((title, i) => ({
       title, id: 'course' + i, delivery_id: 'term' + i, course_code: 'CS10' + i,
-      semester: 3, academic_year: '2026-27', enrolled_count: i ? 0 : 3,
+      semester: 3, academic_year: 2026, enrolled_count: i ? 0 : 3,
     }))
     const components = ['Internal exam', 'Assignment 1', 'Seminar', 'Viva'].map((name, i) => ({
       id: String(i), name, type: i ? 'Activity' : 'Exam', maximum_marks: i ? 10 : 20, revision: 0,

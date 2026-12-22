@@ -41,11 +41,11 @@ async function main(){
       await db.query('UPDATE public.courses SET seat_limit=1 WHERE id=$1',[a.course])
       const tokens=[uid(890000+iteration*2),uid(890001+iteration*2)],claims=[]
       for(const [i,f] of [a,b].entries()){
-        await db.query("INSERT INTO public.student_registrations(student_id,campus_id,academic_year,semester,pathway_id,total_credits) VALUES($1,$2,'2026-27',1,'path',0)",[f.students[0],f.campus])
-        claims.push((await db.query("SELECT public.claim_allocation_run($1,'2026-27',1::smallint,$2,300,$3) value",[f.campus,f.director,tokens[i]])).rows[0].value)
+        await db.query("INSERT INTO public.student_registrations(student_id,campus_id,academic_year,semester,pathway_id,total_credits) VALUES($1,$2,2026,1,'path',0)",[f.students[0],f.campus])
+        claims.push((await db.query("SELECT public.claim_allocation_run($1,2026,1::smallint,$2,300,$3) value",[f.campus,f.director,tokens[i]])).rows[0].value)
       }
       return async()=>{
-        const results=await Promise.allSettled([a,b].map((f,i)=>db.query("SELECT public.apply_course_allocation($1,$2,'2026-27',1::smallint,$3::jsonb,'[]','{}',$4)",
+        const results=await Promise.allSettled([a,b].map((f,i)=>db.query("SELECT public.apply_course_allocation($1,$2,2026,1::smallint,$3::jsonb,'[]','{}',$4)",
           [claims[i],f.campus,JSON.stringify([{student_id:f.students[0],slot_key:'slot_1',course_id:a.course,metadata:{allocated_by:'fixed'}}]),tokens[i]])))
         assert.equal(results.filter(r=>r.status==='fulfilled').length,1)
       }
@@ -62,7 +62,7 @@ async function main(){
       await db.query('UPDATE public.teacher_course_assignments SET teacher_id=$1 WHERE teacher_id=$2',[a.teacher,b.teacher])
       for(const f of [a,b]) await withOverride(connection=>stageVerifiedDraft(connection,f,a.teacher))
       return async()=>{
-        const results=await Promise.allSettled([a,b].map(f=>withOverride(connection=>connection.query("SELECT public.publish_timetable_cohort($1,'2026-27',1)",[f.campus]))))
+        const results=await Promise.allSettled([a,b].map(f=>withOverride(connection=>connection.query("SELECT public.publish_timetable_cohort($1,2026,1)",[f.campus]))))
         assert.equal(results.filter(r=>r.status==='fulfilled').length,1)
       }
     })

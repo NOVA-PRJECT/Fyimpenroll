@@ -34,7 +34,32 @@ const CopyPracticalSchema = z.object({
 const AttendanceExportSchema = z.object({
   semesterId: z.string().regex(/^(?:[1-9]|10)$/).default('1').transform(Number), departmentId: Uuid.optional(),
 })
-const AcademicYear = z.string().regex(/^\d{4}-\d{2}$/).refine(value => (Number(value.slice(0, 4)) + 1) % 100 === Number(value.slice(5)), 'Academic year must contain consecutive years')
+const currentIstYear = () => {
+  const istYear = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric' }).format(new Date()))
+  return Number.isInteger(istYear) ? istYear : new Date().getUTCFullYear()
+}
+const parseAcademicYearInput = value => {
+  if (typeof value === 'number') return value
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (/^\d{4}$/.test(trimmed)) return Number(trimmed)
+  }
+  return value
+}
+const makeAcademicYearSchema = offset => z.preprocess(
+  parseAcademicYearInput,
+  z.number({ error: 'Academic year must be a 4-digit year (e.g. 2026)' })
+    .int('Academic year must be a whole number year (e.g. 2026)')
+    .min(2024, 'Academic year must be 2024 or later')
+    .superRefine((value, ctx) => {
+      const maxYear = currentIstYear() + offset
+      if (value > maxYear) {
+        ctx.addIssue({ code: 'custom', message: `Academic year cannot exceed ${maxYear}` })
+      }
+    }),
+)
+const AcademicYear = makeAcademicYearSchema(1)
+const JoiningAcademicYear = makeAcademicYearSchema(0)
 const CreditRangeSchema = z.object({ min_credits: z.number().int().min(0).max(100), max_credits: z.number().int().min(0).max(100) })
   .refine(value => value.min_credits <= value.max_credits, 'Minimum credits cannot exceed maximum credits')
 const CohortRequestSchema = z.object({ academicYear: AcademicYear, semester: z.number().int().min(1).max(10) })
@@ -50,8 +75,11 @@ const SlotUpdateSchema = z.object({ slot_key: z.string().regex(/^slot_[1-8]$/), 
 const REGISTER_NUMBER_REGEX = /^[A-Z]{2}\d{2}[A-Z]{4}\d{3}$/
 const normalizeRegisterNumber = value => String(value ?? '').trim().toUpperCase()
 const expectedRegisterYear = academicYearJoined => {
-  const yearMatch = /^(\d{4})-\d{2}$/.exec(String(academicYearJoined ?? '').trim())
-  return yearMatch ? yearMatch[1].slice(2) : null
+  const parsed = parseAcademicYearInput(academicYearJoined)
+  if (typeof parsed === 'number' && Number.isInteger(parsed) && parsed >= 1000 && parsed <= 9999) {
+    return String(parsed).slice(2)
+  }
+  return null
 }
 const matchesDepartmentLetters = twoLetters => /^[A-Z]{2}$/.test(String(twoLetters ?? '').trim().toUpperCase())
 const expectedRegisterPrefix = () => null
@@ -88,7 +116,7 @@ const RegisterNumberSchema = z.preprocess(
 const UpdateRegisterNumberSchema = z.object({ register_number: RegisterNumberSchema }).strict()
 const TeacherProvisioningSchema = z.object({ full_name: z.string().trim().min(1).max(100), email: z.string().email().max(254), password: TemporaryPassword })
 const StudentProvisioningSchema = z.object({ full_name: z.string().trim().min(1).max(100), register_number: z.string().trim().min(1).max(128),
-  email: z.string().email().max(254), password: TemporaryPassword, current_semester: z.coerce.number().int().min(1).max(10), academic_year_joined: AcademicYear })
+  email: z.string().email().max(254), password: TemporaryPassword, current_semester: z.coerce.number().int().min(1).max(10), academic_year_joined: JoiningAcademicYear })
 const FacultyProvisioningSchema = z.object({ full_name: z.string().trim().min(1).max(150), email: z.string().email().max(254), password: Password,
   role: z.enum(['hod','campus_director','teaching_staff','teacher']), campus_id: Uuid, department_id: Uuid.nullable().optional() })
   .refine(value => value.role !== 'teacher' || !!value.department_id, 'A teacher requires a home department')
@@ -101,7 +129,7 @@ const BlueprintUpdateSchema = z.object({ semester: z.coerce.number().int().min(1
 }).refine(value => value.min_credits <= value.max_credits, 'Minimum credits cannot exceed maximum credits')
 module.exports = { Uuid, Revision, CalendarDate, Password, TemporaryPassword, UniqueIds, ChangePasswordSchema, RecoveryTokenHash,
   RecoveryRequestSchema, RecoveryConfirmSchema, RecoveryUpdatePasswordSchema, RecoveryPasswordSchema,
-  SubmitAttendanceSchema, CopyPracticalSchema, AttendanceExportSchema, AcademicYear, CreditRangeSchema,
+  SubmitAttendanceSchema, CopyPracticalSchema, AttendanceExportSchema, currentIstYear, parseAcademicYearInput, AcademicYear, JoiningAcademicYear, CreditRangeSchema,
   CohortRequestSchema, SettingsUpdateSchema, RegistrationSubmitSchema, SlotUpdateSchema,
   REGISTER_NUMBER_REGEX, normalizeRegisterNumber, expectedRegisterYear, matchesDepartmentLetters,
   expectedRegisterPrefix, registerNumberErrorMessage, isValidRegisterNumber, isRegisterNumberRequired,

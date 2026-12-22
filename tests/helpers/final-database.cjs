@@ -32,10 +32,12 @@ const uid = n => '00000000-0000-4000-8000-' + String(9000000 + n).padStart(12, '
 async function fixture(db, n, { count = 1, hours = 1, semester = 1, pending = false } = {}) {
   const f = Object.fromEntries(['campus','dept','director','hod','teacher','course','entry','entry2','run','job','admin'].map((key,i) => [key,uid(n*20000+i)]))
   f.students = Array.from({ length: count }, (_,i) => uid(n*20000+100+i)); f.semester=semester
+  const isIntYear = (await db.query("SELECT atttypid='integer'::regtype AS ok FROM pg_attribute WHERE attrelid='public.campus_settings'::regclass AND attname='academic_year'")).rows[0].ok
+  const yr = isIntYear ? '2026' : "'2026-27'"
   f.date = (await db.query("SELECT ((now() AT TIME ZONE 'Asia/Kolkata')::date-((extract(dow FROM now() AT TIME ZONE 'Asia/Kolkata')::int+6)%7))::text d")).rows[0].d
   await db.exec(`BEGIN;
     INSERT INTO public.campuses(id,name,code) VALUES('${f.campus}','Review ${n}','RV${n}');
-    UPDATE public.campus_settings SET academic_year='2026-27',min_credits=0,max_credits=40,deadline=now()-interval '1 day',term_started_at=now()-interval '30 days' WHERE campus_id='${f.campus}';
+    UPDATE public.campus_settings SET academic_year=${yr},min_credits=0,max_credits=40,deadline=now()-interval '1 day',term_started_at=now()-interval '30 days' WHERE campus_id='${f.campus}';
     INSERT INTO public.departments(id,name,code,campus_id) VALUES('${f.dept}','Review dept ${n}','RD${n}','${f.campus}');
     INSERT INTO auth.users(id) VALUES('${f.director}'),('${f.hod}'),('${f.teacher}'),('${f.admin}'),${f.students.map(id=>`('${id}')`).join(',')};
     INSERT INTO public.admins(id,full_name,email) VALUES('${f.admin}','Administrator','admin${n}@test.invalid');
@@ -44,21 +46,21 @@ async function fixture(db, n, { count = 1, hours = 1, semester = 1, pending = fa
       ('${f.hod}','HOD','hod${n}@test.invalid','hod','${f.campus}','${f.dept}'),
       ('${f.teacher}','Teacher','teacher${n}@test.invalid','teacher','${f.campus}','${f.dept}');
     INSERT INTO public.students(id,full_name,register_number,current_semester,academic_year_joined,department_id,campus_id)
-      VALUES ${f.students.map((id,i)=>`('${id}','Student ${i}','REVIEW${n}_${i}',${semester},'2026-27','${f.dept}','${f.campus}')`).join(',')};
+      VALUES ${f.students.map((id,i)=>`('${id}','Student ${i}','REVIEW${n}_${i}',${semester},${yr},'${f.dept}','${f.campus}')`).join(',')};
     INSERT INTO public.courses(id,course_code,title,department_id,semester,credits,category,theory_hours_per_week,practical_hours_per_week)
       VALUES('${f.course}','KU${String(semester).padStart(2,'0')}DSC${n}','Review course','${f.dept}',${semester},4,'DSC',${hours},0);
     INSERT INTO public.teacher_course_assignments(teacher_id,course_id,campus_id,academic_year,semester)
-      VALUES('${f.teacher}','${f.course}','${f.campus}','2026-27',${semester});
-    ${pending ? '' : `INSERT INTO public.system_logs(id,log_type,campus_id,academic_year,semester,status,user_id,metadata) VALUES('${f.run}','allocation_run','${f.campus}','2026-27',${semester},'completed','${f.director}','{}');
+      VALUES('${f.teacher}','${f.course}','${f.campus}',${yr},${semester});
+    ${pending ? '' : `INSERT INTO public.system_logs(id,log_type,campus_id,academic_year,semester,status,user_id,metadata) VALUES('${f.run}','allocation_run','${f.campus}',${yr},${semester},'completed','${f.director}','{}');
     INSERT INTO public.student_registrations(student_id,campus_id,academic_year,semester,pathway_id,slot_1_course_id,total_credits)
-      VALUES ${f.students.map(id=>`('${id}','${f.campus}','2026-27',${semester},'path','${f.course}',4)`).join(',')};`}
+      VALUES ${f.students.map(id=>`('${id}','${f.campus}',${yr},${semester},'path','${f.course}',4)`).join(',')};`}
     COMMIT;`)
   f.publish = async (practical = false) => {
     await db.query(`INSERT INTO public.timetable_entries(id,campus_id,academic_year,semester,course_id,department_id,time_slot_id,teacher_id,status,session_type,is_lab_block)
-      SELECT $1,$2,'2026-27',$3,$4,$5,id,$6,'draft',$7,$8 FROM public.time_slots WHERE day_of_week=1 AND period_number=1`,
+      SELECT $1,$2,${yr},$3,$4,$5,id,$6,'draft',$7,$8 FROM public.time_slots WHERE day_of_week=1 AND period_number=1`,
       [f.entry,f.campus,semester,f.course,f.dept,f.teacher,practical?'practical':'theory',practical])
     if (practical) await db.query(`INSERT INTO public.timetable_entries(id,campus_id,academic_year,semester,course_id,department_id,time_slot_id,teacher_id,status,session_type,is_lab_block)
-      SELECT $1,$2,'2026-27',$3,$4,$5,id,$6,'draft','practical',true FROM public.time_slots WHERE day_of_week=1 AND period_number=2`,[f.entry2,f.campus,semester,f.course,f.dept,f.teacher])
+      SELECT $1,$2,${yr},$3,$4,$5,id,$6,'draft','practical',true FROM public.time_slots WHERE day_of_week=1 AND period_number=2`,[f.entry2,f.campus,semester,f.course,f.dept,f.teacher])
     await db.query("UPDATE public.timetable_entries SET status='published' WHERE campus_id=$1",[f.campus])
   }
   f.submit = (absent=[],revision=0,roster=f.students) => db.query('SELECT public.atomic_submit_period_attendance($1,$2::date,$3,$4::uuid[],$5::uuid[],$6,$7) value',[f.entry,f.date,f.teacher,absent,roster,f.course,revision])
@@ -82,11 +84,11 @@ async function openPostgresDatabase() {
 }
 async function stageVerifiedDraft(db,f,teacher=f.teacher) {
   const token=require('node:crypto').randomUUID()
-  const claim=(await db.query('SELECT public.claim_timetable_generation_job($1,$2,$3::smallint,$4,600,$5) value',[f.campus,'2026-27',f.semester,f.director,token])).rows[0].value
+  const claim=(await db.query('SELECT public.claim_timetable_generation_job($1,$2,$3::smallint,$4,600,$5) value',[f.campus,2026,f.semester,f.director,token])).rows[0].value
   await db.query("SELECT public.update_timetable_worker($1,$2,'running',10,NULL)",[claim.job_id,token])
   const slot=(await db.query('SELECT id FROM public.time_slots WHERE day_of_week=1 AND period_number=1')).rows[0].id
-  await db.query('SELECT public.atomic_replace_timetable_draft($1,$2,$3,$4::jsonb,$5,$6)',[f.campus,'2026-27',f.semester,
-    JSON.stringify([{campus_id:f.campus,academic_year:'2026-27',semester:f.semester,course_id:f.course,department_id:f.dept,time_slot_id:slot,teacher_id:teacher,session_type:'theory',is_lab_block:false}]),claim.job_id,token])
+  await db.query('SELECT public.atomic_replace_timetable_draft($1,$2,$3,$4::jsonb,$5,$6)',[f.campus,2026,f.semester,
+    JSON.stringify([{campus_id:f.campus,academic_year:2026,semester:f.semester,course_id:f.course,department_id:f.dept,time_slot_id:slot,teacher_id:teacher,session_type:'theory',is_lab_block:false}]),claim.job_id,token])
   f.entry=(await db.query('SELECT id FROM public.current_timetable_entries WHERE campus_id=$1 AND course_id=$2',[f.campus,f.course])).rows[0].id
   return claim
 }

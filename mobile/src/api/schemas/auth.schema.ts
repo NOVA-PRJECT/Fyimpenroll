@@ -8,7 +8,7 @@ export const RegisterNumberStateSchema = z.object({
   valid: z.boolean(),
   required: z.boolean(),
   department_code: z.string().nullable(),
-  academic_year_joined: z.string().nullable(),
+  academic_year_joined: z.number().int().nullable(),
   expected_prefix: z.string().nullable(),
   format_hint: z.string(),
 });
@@ -21,7 +21,7 @@ export const ProfileResponseSchema = z.object({
     id: z.string().optional(),
     full_name: z.string().nullable().optional(),
     register_number: z.string().nullable().optional(),
-    academic_year_joined: z.string().nullable().optional(),
+    academic_year_joined: z.number().int().nullable().optional(),
     current_semester: z.number().nullable().optional(),
     department_id: z.string().nullable().optional(),
     campus_id: z.string().nullable().optional(),

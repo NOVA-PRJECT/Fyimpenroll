@@ -16,12 +16,12 @@ const { RateLimitGuard } = require('../backend/dist/core/security/rate-limit.gua
 const { CURRENT_POLICY_VERSION } = require('../backend/dist/modules/consent/consent.constants')
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12,'0')}`
 const accounts = { staff:{id:id(1),role:'teaching_staff',campus_id:id(10)}, missing:{id:id(2),role:'teaching_staff',campus_id:null}, teacher:{id:id(3),role:'teacher',campus_id:id(10)} }
-const tables = { faculty:Object.values(accounts),campus_settings:[{campus_id:id(10),term_version:0,academic_year:'2026-27'}],
+const tables = { faculty:Object.values(accounts),campus_settings:[{campus_id:id(10),term_version:0,academic_year:2026}],
   departments:[{id:id(11),campus_id:id(10)},{id:id(21),campus_id:id(20)}],
-  current_teacher_course_assignments:[{id:id(40),teacher_id:id(3),course_id:id(30),campus_id:id(10),academic_year:'2026-27',semester:1}],
-  current_timetable_entries:[{id:id(50),course_id:id(30),campus_id:id(10),department_id:id(11),academic_year:'2026-27',semester:1,status:'published'},
-    {id:id(51),course_id:id(30),campus_id:id(20),department_id:id(21),academic_year:'2026-27',semester:1,status:'published'},
-    {id:id(52),course_id:id(30),campus_id:id(10),department_id:id(11),academic_year:'2026-27',semester:1,status:'draft'}] }
+  current_teacher_course_assignments:[{id:id(40),teacher_id:id(3),course_id:id(30),campus_id:id(10),academic_year:2026,semester:1}],
+  current_timetable_entries:[{id:id(50),course_id:id(30),campus_id:id(10),department_id:id(11),academic_year:2026,semester:1,status:'published'},
+    {id:id(51),course_id:id(30),campus_id:id(20),department_id:id(21),academic_year:2026,semester:1,status:'published'},
+    {id:id(52),course_id:id(30),campus_id:id(10),department_id:id(11),academic_year:2026,semester:1,status:'draft'}] }
 function query(table) {
   let rows=[...(tables[table]||[])], single=false
   const q={select(){return q},eq(k,v){rows=rows.filter(r=>r[k]===v);return q},in(k,v){rows=rows.filter(r=>v.includes(r[k]));return q},
@@ -60,7 +60,7 @@ test('HTTP reset rejects an ordinary authenticated session without recovery proo
   assert.equal(response.status,400);assert.equal(writes,0)
 })
 test('HTTP timetable staff scoping denies foreign filters, missing affiliations and drafts',async()=>{
-  const request=(token,department)=>fetch(base+`/api/timetable/entries?academicYear=2026-27&semester=1${department?'&departmentId='+department:''}`,{headers:{Authorization:'Bearer '+token}})
+  const request=(token,department)=>fetch(base+`/api/timetable/entries?academicYear=2026&semester=1${department?'&departmentId='+department:''}`,{headers:{Authorization:'Bearer '+token}})
   assert.equal((await request('staff',id(21))).status,403)
   assert.equal((await request('missing')).status,403)
   const own=await request('staff',id(11));assert.equal(own.status,200)

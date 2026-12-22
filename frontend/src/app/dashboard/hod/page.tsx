@@ -54,7 +54,7 @@ interface DeptStudent {
 }
 
 interface DeptData {
-  academic_year: string
+  academic_year: number
   total_students: number
   submitted_count: number
   students: DeptStudent[]
@@ -64,23 +64,17 @@ interface DeptData {
 
 type Tab = 'defaulters' | 'upload' | 'students' | 'blueprint' | 'courses' | 'assignments' | 'period-marking' | 'campus-attendance' | 'manual-allocation'
 
-function getAcademicYearOptions(): string[] {
-  const now = new Date()
-  const currentYear = now.getFullYear()
-  const years: string[] = []
-  // Generate options from currentYear - 5 to currentYear + 2
-  for (let i = currentYear - 5; i <= currentYear + 2; i++) {
-    years.push(`${i}-${String(i + 1).slice(-2)}`)
+function getAcademicYearOptions(): number[] {
+  const currentYear = new Date().getFullYear()
+  const years: number[] = []
+  for (let i = currentYear; i >= 2024; i--) {
+    years.push(i)
   }
   return years
 }
 
 function getDefaultAcademicYear(): string {
-  const now = new Date()
-  const month = now.getMonth() + 1
-  const year = now.getFullYear()
-  if (month >= 6) return `${year}-${String(year + 1).slice(-2)}`
-  return `${year - 1}-${String(year).slice(-2)}`
+  return String(new Date().getFullYear())
 }
 
 export default function HodDashboard() {
@@ -372,7 +366,7 @@ export default function HodDashboard() {
       body: JSON.stringify({
         full_name: addName,
         register_number: addCap,
-        academic_year_joined: addYearJoined,
+        academic_year_joined: Number(addYearJoined),
         current_semester: addSemester,
         email: addEmail,
         password: addPassword,
@@ -663,7 +657,7 @@ export default function HodDashboard() {
                   full_name, register_number, academic_year_joined, current_semester, email
                 </p>
                 <p className={styles.formatHintCode} style={{ marginTop: '0.35rem', color: "var(--portal-subtle,#9ba1ab)" }}>
-                  Example: Ahmed Ali, IT25ICSR024, 2025-26, 1, ahmed@email.com
+                  Example: Ahmed Ali, IT25ICSR024, 2025, 1, ahmed@email.com
                 </p>
               </div>
 

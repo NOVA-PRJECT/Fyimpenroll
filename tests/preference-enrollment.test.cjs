@@ -14,7 +14,7 @@ before(async()=>{
  db=new PGlite({extensions:{'uuid-ossp':uuid_ossp,pgcrypto}})
  await db.exec('CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS; CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY);')
  for(const file of ['supabase/baseline/schema.sql','supabase/baseline/reference-data.sql',
-  ...fs.readdirSync('supabase/migrations').sort().filter(name=>name>'20261020135038\uffff').map(name=>'supabase/migrations/'+name),
+  ...fs.readdirSync('supabase/migrations').sort().filter(name=>name>'20261020135038\uffff' && name<'20261222000000').map(name=>'supabase/migrations/'+name),
   'supabase/changes/semester_lifecycle.sql','supabase/changes/data_read_optimization.sql','supabase/changes/preferences_before_allocation.sql']) await db.exec(fs.readFileSync(file,'utf8'))
 })
 after(async()=>{await db?.close()})

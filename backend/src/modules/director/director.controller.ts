@@ -1,4 +1,4 @@
-﻿import {
+import {
   Body,
   Controller,
   Get,
@@ -42,7 +42,7 @@ export class DirectorController {
       deadline?: string | null
       min_credits?: number
       max_credits?: number
-      academic_year?: string
+      academic_year?: number | string
     },
     @CurrentUser() user: AuthUser,
   ) {

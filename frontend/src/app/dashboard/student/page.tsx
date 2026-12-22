@@ -19,7 +19,7 @@ interface StudentInfo {
   full_name: string
   register_number?: string
   current_semester: number
-  academic_year_joined: string
+  academic_year_joined: number | null
   department_name: string
   department_code?: string
   campus_name: string
@@ -42,7 +42,7 @@ export interface RegistrationWindow {
   deadline: string | null
   isClosingSoon: boolean
   hoursRemaining: number | null
-  academicYear: string | null
+  academicYear: number | null
   minCredits: number
   maxCredits: number
 }

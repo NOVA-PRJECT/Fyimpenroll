@@ -8,10 +8,10 @@ const user = { userId: 'student', campus_id: 'campus', department_id: 'dept', ro
 function fixture() {
   const records = {
     students: [{ id: 'student', campus_id: 'campus', department_id: 'dept', current_semester: 1, full_name: 'Student', departments: { name: 'Department' }, campuses: { name: 'Campus' } }],
-    campus_settings: [{ id: 'settings', campus_id: 'campus', academic_year: '2026-27', deadline: '2100-01-01T00:00:00Z' }],
-    student_registrations: [{ id: 'reg', student_id: 'student', semester: 1, academic_year: '2026-27', slot_1_course_id: 'course', total_credits: 4, selections: [{ course_id: 'stale-course' }], allocation_metadata: { slot_1: { allocated_by: 'hod' } } }],
+    campus_settings: [{ id: 'settings', campus_id: 'campus', academic_year: 2026, deadline: '2100-01-01T00:00:00Z' }],
+    student_registrations: [{ id: 'reg', student_id: 'student', semester: 1, academic_year: 2026, slot_1_course_id: 'course', total_credits: 4, selections: [{ course_id: 'stale-course' }], allocation_metadata: { slot_1: { allocated_by: 'hod' } } }],
     registration_preferences: [],
-    system_logs: [{ id: 'timetable', log_type: 'timetable_job', campus_id: 'campus', academic_year: '2026-27', semester: 1, status: 'completed' }],
+    system_logs: [{ id: 'timetable', log_type: 'timetable_job', campus_id: 'campus', academic_year: 2026, semester: 1, status: 'completed' }],
     courses: [{ id: 'course', course_code: 'TEST101', title: 'Confirmed course', credits: 4, departments: { name: 'Department' } }],
     semester_blueprints: [],
   }
@@ -69,9 +69,9 @@ test('student dashboard never reconstructs confirmed enrolments from a stale sel
 
 test('allocation status reads only the matching campus/cohort allocation log and preserves its API', async () => {
   const db = fixture()
-  db.records.system_logs.push({ id: 'run', log_type: 'allocation_run', campus_id: 'campus', academic_year: '2026-27', semester: 1, status: 'completed', started_at: '2026-10-01', completed_at: '2026-10-02', metadata: { total_students: 2, fully_allocated: 1, partially_allocated: 0, unallocated: 1, summary: { unresolved_core_slots: 1 } } })
+  db.records.system_logs.push({ id: 'run', log_type: 'allocation_run', campus_id: 'campus', academic_year: 2026, semester: 1, status: 'completed', started_at: '2026-10-01', completed_at: '2026-10-02', metadata: { total_students: 2, fully_allocated: 1, partially_allocated: 0, unallocated: 1, summary: { unresolved_core_slots: 1 } } })
   db.records.system_logs.push({ ...db.records.system_logs[1], id: 'other-campus', campus_id: 'elsewhere', started_at: '2026-10-03' })
-  const response = await new AllocationService({ admin: db.admin }, {}, {}).getRunStatus('2026-27', 1, { ...user, role: 'campus_director' })
+  const response = await new AllocationService({ admin: db.admin }, {}, {}).getRunStatus(2026, 1, { ...user, role: 'campus_director' })
   assert.equal(response.run.id, 'run')
   assert.equal(response.run.triggered_at, '2026-10-01')
   assert.equal(response.run.total_students, 2)

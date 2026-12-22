@@ -9,7 +9,7 @@ async function allocate(students, preferences, courses, existing = [], pathwaySl
     campus_settings: [{ campus_id: 'campus', deadline: '2020-01-01' }], timetable_entries: [],
     courses: courses.map(course => ({ semester: 3, department_id: 'dept', category: 'SEC', seat_limit: 1, title: course.id, course_code: course.id, prerequisites: ['Know C.'], ...course })),
     students: students.map(student => ({ department_id: 'dept', current_semester: 3, departments: { code: 'CS' }, ...student })),
-    registration_preferences: preferences.map((preference, i) => ({ id: `pref-${i}`, campus_id: 'campus', semester: 3, academic_year: '2026-27', pathway_id: 'path', ...preference })),
+    registration_preferences: preferences.map((preference, i) => ({ id: `pref-${i}`, campus_id: 'campus', semester: 3, academic_year: 2026, pathway_id: 'path', ...preference })),
     semester_blueprints: [{ id: 'blueprint', department_id: 'dept', semester: 3, pathways: [{ id: 'path', name: 'Path', slots: pathwaySlots }] }],
     departments: [{ id: 'dept', code: 'CS' }], student_registrations: existing,
   }
@@ -46,7 +46,7 @@ async function allocate(students, preferences, courses, existing = [], pathwaySl
     },
   }
   const service = new AllocationService({ admin }, { log: async () => {} }, {})
-  await service.runAllocation({ academicYear: '2026-27', semester: 3 }, { userId: 'director', role: 'campus_director', campus_id: 'campus', term_version: 0 })
+  await service.runAllocation({ academicYear: 2026, semester: 3 }, { userId: 'director', role: 'campus_director', campus_id: 'campus', term_version: 0 })
   assert.equal(queried.includes('course_prerequisite_rules'), false)
   return committed
 }
@@ -63,7 +63,7 @@ test('allocation uses capacity, preference rounds and timestamp despite course g
 test('student ID breaks exact ties and globally filled seats are not allocated again', async () => {
   const result = await allocate([{ id: 'b' }, { id: 'a' }], [
     pref('b', '2026-10-01T09:00:00Z', ['FULL', 'A']), pref('a', '2026-10-01T09:00:00Z', ['FULL', 'A']),
-  ], [{ id: 'FULL' }, { id: 'A' }], [{ student_id: 'other-campus', semester: 3, academic_year: '2026-27', slot_1_course_id: 'FULL' }])
+  ], [{ id: 'FULL' }, { id: 'A' }], [{ student_id: 'other-campus', semester: 3, academic_year: 2026, slot_1_course_id: 'FULL' }])
   assert.deepEqual(result.p_allocations.map(row => [row.student_id, row.course_id]), [['a', 'A']])
   assert.equal(result.p_unallocated[0].student_id, 'b')
 })

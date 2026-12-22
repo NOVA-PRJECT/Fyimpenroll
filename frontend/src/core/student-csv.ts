@@ -23,6 +23,11 @@ export async function readStudentCsv(file: Pick<File, 'name' | 'size' | 'text'>)
       if (errors.length || Object.keys(meta.renamedHeaders ?? {}).length) {
         throw new Error('Check the CSV for duplicate headers, missing fields or incorrectly quoted values.')
       }
+      const rawYear = String(data.academic_year_joined ?? '').trim()
+      const maxYear = new Date().getFullYear()
+      if (!/^\d{4}$/.test(rawYear) || Number(rawYear) < 2024 || Number(rawYear) > maxYear) {
+        throw new Error(`Invalid academic_year_joined "${rawYear}" in row ${rows.length + 1}. Expected a 4-digit year between 2024 and ${maxYear}.`)
+      }
       rows.push(data)
     },
   })

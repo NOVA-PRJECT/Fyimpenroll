@@ -31,7 +31,7 @@ const fileConstraintStore = new FileConstraintStoreService();
 
 export async function runGenerationJob(
   jobId: string,
-  academicYear: string,
+  academicYear: number,
   semester: number,
   _triggeredBy: string,
   supabase: SupabaseClient,

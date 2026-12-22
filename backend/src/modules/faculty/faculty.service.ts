@@ -65,10 +65,10 @@ export class FacultyService {
       .eq('campus_id', user.campus_id)
       .single()
 
-    const academicYear = campusSettings?.academic_year ?? ''
-    const enrolledCounts = await enrollmentCounts(this.supabase.admin, courseList.filter(course => (course.campus_id || user.campus_id) && (course.academic_year || academicYear)).map(course => ({
+    const academicYear: number | null = campusSettings?.academic_year ?? null
+    const enrolledCounts = await enrollmentCounts(this.supabase.admin, courseList.filter(course => (course.campus_id || user.campus_id) && (course.academic_year ?? academicYear) != null).map(course => ({
       key: course.delivery_id || course.id, course_id: course.id, campus_id: course.campus_id || user.campus_id,
-      academic_year: course.academic_year || academicYear, semester: course.semester,
+      academic_year: (course.academic_year ?? academicYear) as number, semester: course.semester,
     })))
 
     const coursesWithCounts = (courseList ?? []).map((course) => ({

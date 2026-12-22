@@ -33,7 +33,7 @@ interface RegisterNumberStatus {
   valid: boolean
   required: boolean
   department_code: string | null
-  academic_year_joined: string | null
+  academic_year_joined: number | null
   expected_prefix: string | null
   format_hint: string
 }

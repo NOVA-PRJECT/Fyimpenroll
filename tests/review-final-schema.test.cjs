@@ -84,7 +84,7 @@ test('audit storage failure rolls attendance marks and revision back together',a
 })
 test('durable queue permits one expensive worker and fences expired delivery and cancellation',async()=>{
   const a=await fixture(db,6),b=await fixture(db,7)
-  const enqueue=f=>db.query("SELECT public.enqueue_review_job('timetable',$1,$2,0,'2026-27',1,'{}') value",[f.campus,f.director])
+  const enqueue=f=>db.query("SELECT public.enqueue_review_job('timetable',$1,$2,0,2026,1,'{}') value",[f.campus,f.director])
   const first=(await enqueue(a)).rows[0].value; assert.equal((await enqueue(a)).rows[0].value.jobId,first.jobId)
   await enqueue(b)
   const claim=async()=>(await db.query('SELECT public.claim_review_job() value')).rows[0].value
@@ -99,9 +99,9 @@ test('durable queue permits one expensive worker and fences expired delivery and
 })
 test('research-only cohorts finalize without fake periods and block later preference edits',async()=>{
   const f=await fixture(db,8,{hours:0,semester:9})
-  await db.query("SELECT public.enqueue_review_job('timetable',$1,$2,0,'2026-27',9,'{}')",[f.campus,f.director])
+  await db.query("SELECT public.enqueue_review_job('timetable',$1,$2,0,2026,9,'{}')",[f.campus,f.director])
   const job=(await db.query('SELECT public.claim_review_job() value')).rows[0].value
-  await db.query("SELECT public.finalize_research_cohort($1,'2026-27',9,$2,0,$3,$4)",[f.campus,f.director,job.id,job.fence])
+  await db.query("SELECT public.finalize_research_cohort($1,2026,9,$2,0,$3,$4)",[f.campus,f.director,job.id,job.fence])
   await assert.rejects(db.query('SELECT public.cancel_review_job($1,$2)',[job.id,f.director]),{ code: 'P4090' })
   const committed = (await db.query('SELECT l.status, q.fence FROM public.system_logs l JOIN public.review_jobs q USING(id) WHERE l.id=$1',[job.id])).rows[0]
   assert.equal(committed.status,'completed')
@@ -111,20 +111,20 @@ test('research-only cohorts finalize without fake periods and block later prefer
   await db.query('SELECT public.finish_review_job($1,$2,$3)',[job.id,job.fence,'Worker stopped after commit'])
   assert.deepEqual((await db.query('SELECT status,error FROM public.review_jobs WHERE id=$1',[job.id])).rows[0],{status:'completed',error:null})
   const mixed=await fixture(db,9,{hours:1,semester:10})
-  await db.query("SELECT public.enqueue_review_job('timetable',$1,$2,0,'2026-27',10,'{}')",[mixed.campus,mixed.director])
+  await db.query("SELECT public.enqueue_review_job('timetable',$1,$2,0,2026,10,'{}')",[mixed.campus,mixed.director])
   const active=(await db.query('SELECT public.claim_review_job() value')).rows[0].value
-  await assert.rejects(db.query("SELECT public.finalize_research_cohort($1,'2026-27',10,$2,0,$3,$4)",[mixed.campus,mixed.director,active.id,active.fence]),/classroom components/)
+  await assert.rejects(db.query("SELECT public.finalize_research_cohort($1,2026,10,$2,0,$3,$4)",[mixed.campus,mixed.director,active.id,active.fence]),/classroom components/)
   await db.query('SELECT public.finish_review_job($1,$2,$3)',[active.id,active.fence,'mixed cohort requires classroom schedule'])
 })
 test('manual revisions ignore unrelated campus edits and detect shared teacher occupancy changes',async()=>{
   const a=await fixture(db,10),b=await fixture(db,11)
-  const vector=async()=>(await db.query("SELECT public.manual_dependency_vector($1,'2026-27',1,0) value",[a.campus])).rows[0].value
+  const vector=async()=>(await db.query("SELECT public.manual_dependency_vector($1,2026,1,0) value",[a.campus])).rows[0].value
   const original=await vector()
   await db.query("UPDATE public.faculty SET full_name='Renamed teacher' WHERE id=$1",[b.teacher])
   assert.deepEqual(await vector(),original)
   await db.query("UPDATE public.campus_settings SET deadline=now()-interval '2 days' WHERE campus_id=$1",[b.campus])
   assert.deepEqual(await vector(),original)
-  await db.query("INSERT INTO public.teacher_course_assignments(teacher_id,course_id,campus_id,academic_year,semester) VALUES($1,$2,$3,'2026-27',1)",[a.teacher,b.course,b.campus])
+  await db.query("INSERT INTO public.teacher_course_assignments(teacher_id,course_id,campus_id,academic_year,semester) VALUES($1,$2,$3,2026,1)",[a.teacher,b.course,b.campus])
   assert.notDeepEqual(await vector(),original)
 })
 test('domain deletion persists a complete manifest and bounded cleanup claims track provider errors',async()=>{
@@ -143,7 +143,7 @@ test('deleting a department preserves same-campus teaching assignments owned by 
   const f = await fixture(db, 33), otherDepartment = uid(900), otherCourse = uid(901)
   await db.query("INSERT INTO public.departments(id,campus_id,name,code) VALUES($1,$2,'Other department','O33')",[otherDepartment,f.campus])
   await db.query("INSERT INTO public.courses(id,course_code,title,department_id,semester,credits,category,theory_hours_per_week,practical_hours_per_week) VALUES($1,'KU01DSC901','Other course',$2,1,4,'DSC',1,0)",[otherCourse,otherDepartment])
-  await db.query("INSERT INTO public.teacher_course_assignments(teacher_id,course_id,campus_id,academic_year,semester) VALUES($1,$2,$3,'2026-27',1)",[f.teacher,otherCourse,f.campus])
+  await db.query("INSERT INTO public.teacher_course_assignments(teacher_id,course_id,campus_id,academic_year,semester) VALUES($1,$2,$3,2026,1)",[f.teacher,otherCourse,f.campus])
   const removeDepartment = () => db.query("SELECT public.review_delete_accounts('department',$1,$2)",[f.dept,f.admin])
   await assert.rejects(removeDepartment(), /outside the deletion scope/)
   assert.equal((await db.query('SELECT teacher_id FROM public.teacher_course_assignments WHERE course_id=$1',[otherCourse])).rows[0].teacher_id, f.teacher)
@@ -156,15 +156,15 @@ test('deleting a department preserves same-campus teaching assignments owned by 
 test('final bootstrap supports preferences, allocation, verified publication, attendance and promotion together',async()=>{
   const f=await fixture(db,13,{pending:true}),student=f.students[0]
   await db.query("UPDATE public.campus_settings SET deadline=now()+interval '1 day' WHERE campus_id=$1",[f.campus])
-  await db.query("SELECT public.submit_student_registration($1,$2,1::smallint,'2026-27','path',$3::jsonb,'{}','{}',4,now())",[student,f.campus,JSON.stringify([{slot:1,is_fixed:true,choices:[{course_id:f.course,rank:1}]}])])
+  await db.query("SELECT public.submit_student_registration($1,$2,1::smallint,2026,'path',$3::jsonb,'{}','{}',4,now())",[student,f.campus,JSON.stringify([{slot:1,is_fixed:true,choices:[{course_id:f.course,rank:1}]}])])
   assert.equal((await db.query('SELECT slot_1_course_id FROM public.current_student_registrations WHERE student_id=$1',[student])).rows[0].slot_1_course_id,null)
   await db.query("UPDATE public.campus_settings SET deadline=now()-interval '1 minute' WHERE campus_id=$1",[f.campus])
-  await db.query("SELECT public.enqueue_review_job('allocation',$1,$2,0,'2026-27',1,'{}')",[f.campus,f.director])
+  await db.query("SELECT public.enqueue_review_job('allocation',$1,$2,0,2026,1,'{}')",[f.campus,f.director])
   const job=(await db.query('SELECT public.claim_review_job() value')).rows[0].value
-  await db.query("SELECT public.apply_course_allocation($1,$2,'2026-27',1::smallint,$3::jsonb,'[]','{}',$4)",[job.id,f.campus,JSON.stringify([{student_id:student,slot_key:'slot_1',course_id:f.course,metadata:{allocated_by:'fixed'}}]),job.fence])
+  await db.query("SELECT public.apply_course_allocation($1,$2,2026,1::smallint,$3::jsonb,'[]','{}',$4)",[job.id,f.campus,JSON.stringify([{student_id:student,slot_key:'slot_1',course_id:f.course,metadata:{allocated_by:'fixed'}}]),job.fence])
   await db.query('SELECT public.finish_review_job($1,$2,NULL)',[job.id,job.fence])
   await stageVerifiedDraft(db,f)
-  await db.query("SELECT public.publish_timetable_cohort($1,'2026-27',1)",[f.campus])
+  await db.query("SELECT public.publish_timetable_cohort($1,2026,1)",[f.campus])
   assert.equal((await f.submit()).rows[0].value.total_students,1)
   await db.query('SELECT public.promote_campus_students_atomic($1,$2,0)',[f.campus,f.director])
   assert.equal((await db.query('SELECT current_semester FROM public.students WHERE id=$1',[student])).rows[0].current_semester,2)
@@ -186,9 +186,9 @@ test('single-transaction owner bundle restores the same ready schema and refuses
 
 test('zero-contact final semester can promote to graduation without classroom periods',async()=>{
   const f=await fixture(db,14,{hours:0,semester:10})
-  await db.query("SELECT public.enqueue_review_job('timetable',$1,$2,0,'2026-27',10,'{}')",[f.campus,f.director])
+  await db.query("SELECT public.enqueue_review_job('timetable',$1,$2,0,2026,10,'{}')",[f.campus,f.director])
   const job=(await db.query('SELECT public.claim_review_job() value')).rows[0].value
-  await db.query("SELECT public.finalize_research_cohort($1,'2026-27',10,$2,0,$3,$4)",[f.campus,f.director,job.id,job.fence])
+  await db.query("SELECT public.finalize_research_cohort($1,2026,10,$2,0,$3,$4)",[f.campus,f.director,job.id,job.fence])
   await db.query('SELECT public.finish_review_job($1,$2,NULL)',[job.id,job.fence])
   await assert.rejects(db.query('UPDATE public.courses SET theory_hours_per_week=1 WHERE id=$1',[f.course]),/finalized research-only/)
   await db.query('SELECT public.promote_campus_students_atomic($1,$2,0)',[f.campus,f.director])
@@ -198,11 +198,11 @@ test('zero-contact final semester can promote to graduation without classroom pe
 })
 test('dependency-based manual context returns fresh save revisions and preserves immutable publication',async()=>{
   const f=await fixture(db,15)
-  await db.query("INSERT INTO public.system_logs(log_type,campus_id,academic_year,semester,status,user_id,metadata) VALUES('timetable_job',$1,'2026-27',1,'failed',$2,'{}')",[f.campus,f.director])
-  const context=async()=>(await db.query("SELECT public.timetable_manual_context($1,'2026-27',1,$2,0) value",[f.campus,f.director])).rows[0].value
+  await db.query("INSERT INTO public.system_logs(log_type,campus_id,academic_year,semester,status,user_id,metadata) VALUES('timetable_job',$1,2026,1,'failed',$2,'{}')",[f.campus,f.director])
+  const context=async()=>(await db.query("SELECT public.timetable_manual_context($1,2026,1,$2,0) value",[f.campus,f.director])).rows[0].value
   const initial=await context()
   const draft={mode:'follow_rules',reason:'',rules:[],entries:[{courseId:f.course,day:1,period:1,sessionType:'theory',isLabBlock:false}],report:{blockingViolations:[],violations:[],remaining:[],unscheduledPeriods:0}}
-  const commit=(revision,publish)=>db.query("SELECT public.commit_manual_timetable($1,'2026-27',1,$2,0,$3,$4::jsonb,$5) value",[f.campus,f.director,revision,JSON.stringify(draft),publish])
+  const commit=(revision,publish)=>db.query("SELECT public.commit_manual_timetable($1,2026,1,$2,0,$3,$4::jsonb,$5) value",[f.campus,f.director,revision,JSON.stringify(draft),publish])
   const saved=(await commit(initial.revision,false)).rows[0].value
   const refreshed=await context()
   assert.equal(saved.revision,refreshed.revision)
@@ -216,12 +216,12 @@ test('deleting auth.users cascades profile tables while preserving historical sc
   const f=await fixture(db,16)
   await db.query("INSERT INTO public.consent_records(user_id,policy_version) VALUES($1,'v1'),($2,'v1'),($3,'v1'),($4,'v1')",[f.admin,f.director,f.teacher,f.students[0]])
   await db.query(`INSERT INTO public.timetable_entries(id,campus_id,academic_year,semester,course_id,department_id,time_slot_id,teacher_id,generated_by,status,session_type,is_lab_block)
-    SELECT $1,$2,'2026-27',1,$3,$4,id,$5,$6,'published','theory',false FROM public.time_slots WHERE day_of_week=1 AND period_number=1`,
+    SELECT $1,$2,2026,1,$3,$4,id,$5,$6,'published','theory',false FROM public.time_slots WHERE day_of_week=1 AND period_number=1`,
     [f.entry,f.campus,f.course,f.dept,f.teacher,f.director])
   await db.query('SELECT public.promote_campus_students_atomic($1,$2,0)',[f.campus,f.director])
 
   await assert.rejects(
-    db.query("INSERT INTO public.teacher_course_assignments(teacher_id,course_id,campus_id,academic_year,semester) VALUES(NULL,$1,$2,'2026-27',1)",[f.course,f.campus]),
+    db.query("INSERT INTO public.teacher_course_assignments(teacher_id,course_id,campus_id,academic_year,semester) VALUES(NULL,$1,$2,2026,1)",[f.course,f.campus]),
     error=>error.code==='23502',
   )
   await assert.rejects(db.query('UPDATE public.timetable_entries SET teacher_id=NULL WHERE id=$1',[f.entry]),/Concluded-term/)
@@ -271,13 +271,13 @@ test('deleting auth.users cascades profile tables while preserving historical sc
 })
 test('clean completed solver drafts can open, save and publish via the manual editor and stay reviewable after normal publication',async()=>{
   const f=await fixture(db,18)
-  const ctx=async()=>(await db.query("SELECT public.timetable_manual_context($1,'2026-27',1,$2,0) value",[f.campus,f.director])).rows[0].value
+  const ctx=async()=>(await db.query("SELECT public.timetable_manual_context($1,2026,1,$2,0) value",[f.campus,f.director])).rows[0].value
   await assert.rejects(ctx(),/Run timetable generation/)
 
-  await db.query("INSERT INTO public.system_logs(id,log_type,campus_id,academic_year,semester,status,user_id,metadata) VALUES($1,'timetable_job',$2,'2026-27',1,'completed',$3,'{}')",
+  await db.query("INSERT INTO public.system_logs(id,log_type,campus_id,academic_year,semester,status,user_id,metadata) VALUES($1,'timetable_job',$2,2026,1,'completed',$3,'{}')",
     [f.job,f.campus,f.director])
   await db.query(`INSERT INTO public.timetable_entries(id,campus_id,academic_year,semester,course_id,department_id,time_slot_id,teacher_id,status,session_type,is_lab_block)
-    SELECT $1,$2,'2026-27',1,$3,$4,id,$5,'draft','theory',false FROM public.time_slots WHERE day_of_week=1 AND period_number=1`,
+    SELECT $1,$2,2026,1,$3,$4,id,$5,'draft','theory',false FROM public.time_slots WHERE day_of_week=1 AND period_number=1`,
     [f.entry,f.campus,f.course,f.dept,f.teacher])
 
   const initial=await ctx()
@@ -285,18 +285,18 @@ test('clean completed solver drafts can open, save and publish via the manual ed
   assert.equal(initial.entries.length,1)
 
   const editedDraft={mode:'follow_rules',reason:'',rules:[],entries:[{courseId:f.course,day:2,period:2,sessionType:'theory',isLabBlock:false}],report:{blockingViolations:[],violations:[],remaining:[],unscheduledPeriods:0}}
-  const saved=(await db.query("SELECT public.commit_manual_timetable($1,'2026-27',1,$2,0,$3,$4::jsonb,false) value",
+  const saved=(await db.query("SELECT public.commit_manual_timetable($1,2026,1,$2,0,$3,$4::jsonb,false) value",
     [f.campus,f.director,initial.revision,JSON.stringify(editedDraft)])).rows[0].value
   assert.equal(saved.success,true)
-  const published=(await db.query("SELECT public.commit_manual_timetable($1,'2026-27',1,$2,0,$3,$4::jsonb,true) value",
+  const published=(await db.query("SELECT public.commit_manual_timetable($1,2026,1,$2,0,$3,$4::jsonb,true) value",
     [f.campus,f.director,saved.revision,JSON.stringify(editedDraft)])).rows[0].value
   assert.equal(published.publishedCount,1)
 
   const f2=await fixture(db,19)
   await f2.publish()
-  await db.query("INSERT INTO public.system_logs(id,log_type,campus_id,academic_year,semester,status,user_id,metadata) VALUES($1,'timetable_job',$2,'2026-27',1,'completed',$3,'{}')",
+  await db.query("INSERT INTO public.system_logs(id,log_type,campus_id,academic_year,semester,status,user_id,metadata) VALUES($1,'timetable_job',$2,2026,1,'completed',$3,'{}')",
     [f2.job,f2.campus,f2.director])
-  const publishedNormal=(await db.query("SELECT public.timetable_manual_context($1,'2026-27',1,$2,0) value",[f2.campus,f2.director])).rows[0].value
+  const publishedNormal=(await db.query("SELECT public.timetable_manual_context($1,2026,1,$2,0) value",[f2.campus,f2.director])).rows[0].value
   assert.equal(publishedNormal.published,true)
   assert.equal(publishedNormal.entries.length,1)
 })

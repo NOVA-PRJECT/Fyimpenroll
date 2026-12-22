@@ -15,7 +15,7 @@ export function sanitizeSpreadsheetValue(value: any): any {
   const text = String(value)
   return /^[=+\-@\t\r\n]/.test(text) ? `'${text}` : text
 }
-type Query = { semester?: number; academic_year?: string; campus_id?: string; department_id?: string;
+type Query = { semester?: number; academic_year?: number; campus_id?: string; department_id?: string;
   course_id?: string; date?: string; start_date?: string; end_date?: string; format?: 'csv'|'xlsx'|'json' }
 
 @Injectable()

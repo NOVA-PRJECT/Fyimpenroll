@@ -4,7 +4,7 @@ import { SupabaseClient } from '@supabase/supabase-js'
 import { AuthUser } from '../auth/types'
 
 export async function enqueueReviewJob(db: SupabaseClient, kind: 'allocation' | 'timetable', user: AuthUser,
-  academicYear: string, semester: number, payload: Record<string, unknown>) {
+  academicYear: number, semester: number, payload: Record<string, unknown>) {
   if (user.role !== 'campus_director' || !user.campus_id) throw new ForbiddenException('Campus director required')
   if (!AcademicYear.safeParse(academicYear).success || !Number.isInteger(semester) || semester < 1 || semester > 10) throw new BadRequestException('Invalid academic year or semester')
   const { data, error } = await db.rpc('enqueue_review_job', { p_kind: kind, p_campus: user.campus_id,

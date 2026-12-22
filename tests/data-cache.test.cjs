@@ -205,7 +205,7 @@ test('faculty counts use one batch for many courses', async () => {
   let counts=0, tableReads=0
   const courses=Array.from({length:60},(_,i)=>({id:String(i),department_id:'dept',semester:1}))
   const db={from(table){tableReads++;let from=0;const q={select(){return q},eq(){return q},in(){return q},order(){return q},range(start){from=start;return q},
-    single(){return Promise.resolve({data:table==='faculty'?{full_name:'Teacher'}:{academic_year:'2026-27'}})},
+    single(){return Promise.resolve({data:table==='faculty'?{full_name:'Teacher'}:{academic_year:2026}})},
     then(resolve){return Promise.resolve({data:from?[]:table==='departments'?[{id:'dept'}]:courses}).then(resolve)}};return q},
     async rpc(name,args){assert.equal(name,'display_enrollment_counts');counts++;return {data:Object.fromEntries(args.p_deliveries.map(d=>[d.key,7]))}}}
   const result=await new FacultyService({admin:db}).getCourses({role:'teaching_staff',userId:'user',campus_id:'campus'})
@@ -215,7 +215,7 @@ test('faculty counts use one batch for many courses', async () => {
 
 test('six teacher periods require one status batch rather than four reads per period', async () => {
   let queries=0,batches=0
-  const entries=Array.from({length:6},(_,i)=>({id:'slot'+i,course_id:'course'+i,campus_id:'host',teacher_id:'teacher',academic_year:'2026-27',semester:1,
+  const entries=Array.from({length:6},(_,i)=>({id:'slot'+i,course_id:'course'+i,campus_id:'host',teacher_id:'teacher',academic_year:2026,semester:1,
     courses:{course_code:'C'+i,title:'Course '+i,semester:1},time_slots:{day_of_week:1,period_number:i+1,start_time:'09:30',end_time:'10:30'}}))
   const db={from(table){let from=0;const q={select(){return q},eq(){return q},or(){return q},order(){return q},range(a){from=a;return q},
     maybeSingle(){queries++;return Promise.resolve({data:{id:'teacher',full_name:'Teacher'}})},
@@ -331,9 +331,9 @@ test('job stream authorizes once, reads Redis progress and closes on completion 
     process.env.UPSTASH_REDIS_REST_URL='https://fixture.invalid';process.env.UPSTASH_REDIS_REST_TOKEN='fixture'
     redisModule.getRedisClient=()=>({async get(key){keys.push(key);return {jobId:'job',status:++redisReads===1?'running':'completed',progress:redisReads===1?40:100}}})
     const user={role:'campus_director',campus_id:'campus',term_version:2}
-    await assert.rejects(service.progress('2026-27',1,'other-job',user,{},response),/outside/)
+    await assert.rejects(service.progress(2026,1,'other-job',user,{},response),/outside/)
     databaseReads=0
-    await service.progress('2026-27',1,'job',user,{},response)
+    await service.progress(2026,1,'job',user,{},response)
     await finished.promise
     assert.equal(databaseReads,1);assert.equal(redisReads,2)
     assert.deepEqual([...new Set(keys)],['fyimp:timetable:progress:campus:2:job'])

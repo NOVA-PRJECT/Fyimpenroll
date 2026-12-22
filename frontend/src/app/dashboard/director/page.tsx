@@ -93,7 +93,7 @@ export default function DirectorDashboard() {
 
   // Allocation state
   const [allocationSemester, setAllocationSemester] = useState<number>(1)
-  const [allocationAcademicYear, setAllocationAcademicYear] = useState<string>(getAcademicYear)
+  const [allocationAcademicYear, setAllocationAcademicYear] = useState<number>(getAcademicYear)
   const [allocationRun, setAllocationRun] = useState<{ id?: string; triggered_at: string; completed_at?: string; fully_allocated?: number; partially_allocated?: number; unallocated?: number; error_message?: string; status?: string; total_students?: number; allocated_count?: number; unresolved_count?: number; error?: string; result?: Record<string, unknown> } | null>(null)
   const [triggeringRun, setTriggeringRun] = useState(false)
   const [showRerunConfirm, setShowRerunConfirm] = useState(false)
@@ -143,12 +143,8 @@ export default function DirectorDashboard() {
   useEffect(() => { void loadSettingsData() }, [loadSettingsData, dataRevision])
 
   // Academic year helper
-  function getAcademicYear(): string {
-    const now = new Date()
-    const month = now.getMonth() + 1
-    const year = now.getFullYear()
-    if (month >= 6) return `${year}-${String(year + 1).slice(2)}`
-    return `${year - 1}-${String(year).slice(2)}`
+  function getAcademicYear(): number {
+    return new Date().getFullYear()
   }
 
 
@@ -742,19 +738,16 @@ export default function DirectorDashboard() {
                   <select id="allocationAcademicYear" className={styles.input}
                     value={allocationAcademicYear}
                     onChange={(e) => {
-                      setAllocationAcademicYear(e.target.value)
+                      setAllocationAcademicYear(Number(e.target.value))
                       setAllocationRun(null)
                       setAllocationError('')
                     }}
                   >
                     {(() => {
-                      const now = new Date()
-                      const month = now.getMonth() + 1
-                      const baseYear = month >= 6 ? now.getFullYear() : now.getFullYear() - 1
-                      return [baseYear - 1, baseYear, baseYear + 1].map((y) => {
-                        const label = `${y}-${String(y + 1).slice(2)}`
-                        return <option key={label} value={label}>{label}</option>
-                      })
+                      const maxYear = new Date().getFullYear() + 1
+                      return Array.from({ length: maxYear - 2024 + 1 }, (_, i) => maxYear - i).map((y) => (
+                        <option key={y} value={y}>{y}</option>
+                      ))
                     })()}
                   </select>
                 </div>

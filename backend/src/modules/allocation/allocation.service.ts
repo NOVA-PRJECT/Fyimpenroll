@@ -1,4 +1,4 @@
-import { compareByRegisterNumber } from '@fyimp/contracts'
+import { AcademicYear, compareByRegisterNumber } from '@fyimp/contracts'
 import { enqueueReviewJob } from '../../core/jobs/review-queue'
 import { enrollmentCounts } from '../../core/database/enrollment-counts'
 import { termOperation } from '../../core/database/term-operation'
@@ -67,12 +67,12 @@ export class AllocationService {
     return { success: true }
   }
 
-  queueAllocation(body: { academicYear: string; semester: number }, user: AuthUser) {
+  queueAllocation(body: { academicYear: number; semester: number }, user: AuthUser) {
     return enqueueReviewJob(this.supabase.admin, 'allocation', user, body.academicYear, body.semester, {})
   }
 
   async runAllocation(
-    body: { academicYear: string; semester: number },
+    body: { academicYear: number; semester: number },
     user: AuthUser,
     execution?: { runId: string; fencingToken: string },
   ) {
@@ -81,22 +81,11 @@ export class AllocationService {
       throw new BadRequestException('Campus ID is required to run course allocation')
     }
 
-    // Validate academicYear format: must be YYYY-YY (e.g. 2026-27)
-    if (!body.academicYear || !/^\d{4}-\d{2}$/.test(body.academicYear)) {
-      throw new BadRequestException(
-        'Invalid academic year format. Expected format: YYYY-YY (e.g. 2026-27)',
-      )
+    const parsedYear = AcademicYear.safeParse(body.academicYear)
+    if (!parsedYear.success) {
+      throw new BadRequestException(parsedYear.error.issues[0].message)
     }
-
-    // Validate that the two parts are consecutive years (e.g. 2026-27, not 2026-99)
-    const [startYearStr, shortEndStr] = body.academicYear.split('-')
-    const startYear = parseInt(startYearStr, 10)
-    const expectedShortEnd = String(startYear + 1).slice(2)
-    if (shortEndStr !== expectedShortEnd) {
-      throw new BadRequestException(
-        `Invalid academic year: ${body.academicYear}. The year must be consecutive (e.g. 2026-27)`,
-      )
-    }
+    body = { ...body, academicYear: parsedYear.data }
 
     // Validate semester range (supporting all 10 semesters)
     const sem = Number(body.semester)
@@ -649,7 +638,7 @@ export class AllocationService {
   }
 
   // ──────────────── Status Polling ────────────────
-  async getRunStatus(academicYear: string, semester: number, user: AuthUser) {
+  async getRunStatus(academicYear: number, semester: number, user: AuthUser) {
     const campusId = user.campus_id
     if (!campusId) {
       throw new BadRequestException('Campus ID missing')
@@ -765,14 +754,14 @@ export class AllocationService {
     if (isNaN(sem)) throw new BadRequestException('Invalid semester')
 
     const campusId = user.campus_id
-    let academicYear = ''
+    let academicYear: number | null = null
     if (campusId) {
       const { data: settings } = await this.supabase.admin
         .from('campus_settings')
         .select('academic_year')
         .eq('campus_id', campusId)
         .maybeSingle()
-      academicYear = settings?.academic_year || ''
+      academicYear = settings?.academic_year ?? null
     }
 
     // Find students in HOD's department

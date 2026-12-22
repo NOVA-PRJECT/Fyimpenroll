@@ -28,7 +28,9 @@ test('API rejects old and partial schemas, and upgrade invalidates outstanding l
   const second = '20261220010000_assessment_book.sql'
   const release = read('supabase/changes/assessment_release.sql')
   const registerMig = read('supabase/migrations/20261221000000_rename_cap_to_register_number.sql')
-  const db = await openFinalDatabase({omitFeatures:[first,second,'assessment_release.sql','20261221000000_rename_cap_to_register_number.sql']})
+  const indexMig = '20261222053636_assessment_foreign_key_indexes.sql'
+  const yearMig = '20261222162000_academic_year_integer.sql'
+  const db = await openFinalDatabase({omitFeatures:[first,second,'assessment_release.sql','20261221000000_rename_cap_to_register_number.sql',indexMig,yearMig]})
   t.after(() => db.close())
   const health = new HealthController({admin:{rpc:async name=>{
     assert.equal(name,'production_readiness')
@@ -50,6 +52,9 @@ test('API rejects old and partial schemas, and upgrade invalidates outstanding l
   await db.exec(release)
   assert.equal(await health.checkDatabase(),false)
   await db.exec(registerMig)
+  assert.equal(await health.checkDatabase(),false)
+  await db.exec(read('supabase/migrations/' + indexMig))
+  await db.exec(read('supabase/migrations/' + yearMig))
   await db.exec('set role service_role')
   assert.equal(await health.checkDatabase(),true)
   const stale = {action:'batch',components:[{...component,revision:0,deleted:false}],

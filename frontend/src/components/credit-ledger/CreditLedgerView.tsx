@@ -53,7 +53,7 @@ interface CreditLedgerData {
     fullName: string
     registerNumber: string
     currentSemester: number
-    academicYearJoined: string
+    academicYearJoined: number | null
     departmentName: string
     departmentCode: string
     campusName: string
@@ -79,7 +79,7 @@ interface CreditLedgerData {
     normalizedCategory: string
     departmentName: string
     semester: number
-    academicYear?: string
+    academicYear?: number
     creditSource?: string
   }>
 }

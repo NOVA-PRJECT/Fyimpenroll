@@ -21,8 +21,8 @@ test('teacher saves marks, describes selections and downloads the verified sheet
   })
   await page.route('**/api/faculty/courses', route => route.fulfill({ json: {
     teacherName: 'Teacher', courses: [{ id: 'paper', delivery_id: 'delivery', course_code: 'CS101',
-      title: 'Computing', semester: 1, academic_year: '2026-27' },
-      { id: 'other', delivery_id: 'other', course_code: 'CS102', title: 'Databases', semester: 1, academic_year: '2026-27' }],
+      title: 'Computing', semester: 1, academic_year: 2026 },
+      { id: 'other', delivery_id: 'other', course_code: 'CS102', title: 'Databases', semester: 1, academic_year: 2026 }],
   } }))
   await page.route('**/api/attendance/period/teacher-schedule*', route => route.fulfill({ json: {} }))
   await page.goto('/dashboard/teacher')
@@ -117,7 +117,7 @@ test('component retries and saves leave mark drafts independent', async ({ page 
   const writes = []
   await page.route('**/api/faculty/courses', route => route.fulfill({ json: {
     teacherName: 'Teacher', courses: [{ id: 'paper', delivery_id: 'delivery', course_code: 'CS101',
-      title: 'Computing', semester: 1, academic_year: '2026-27' }],
+      title: 'Computing', semester: 1, academic_year: 2026 }],
   } }))
   await page.route('**/api/attendance/period/teacher-schedule*', route => route.fulfill({ json: {} }))
   await page.route('**/api/assessments/paper/delivery', route => {
@@ -161,7 +161,7 @@ test('focus entry, whole numbers, tab-scoped drafts and mark book cache', async 
   await page.setViewportSize({ width: 360, height: 720 })
   const loads = []
   const courses = ['Computing', 'Networks'].map((title, i) => ({
-    title, id: 'paper' + i, delivery_id: 'delivery' + i, course_code: 'CS10' + i, semester: 1, academic_year: '2026-27',
+    title, id: 'paper' + i, delivery_id: 'delivery' + i, course_code: 'CS10' + i, semester: 1, academic_year: 2026,
   }))
   await page.route('**/api/faculty/courses', route => route.fulfill({ json: { teacherName: 'Teacher', courses } }))
   await page.route('**/api/attendance/period/teacher-schedule*', route => route.fulfill({ json: {} }))
@@ -225,7 +225,7 @@ test('focus entry, whole numbers, tab-scoped drafts and mark book cache', async 
 
 test('assessment drafts stay with the teacher and tab, and disabled AI leaves mark entry available', async ({ context, page }) => {
   let teacherId = 'first', aiEnabled = true
-  const courses = [{ title:'Computing', id:'paper', delivery_id:'delivery', course_code:'CS100', semester:1, academic_year:'2026-27' }]
+  const courses = [{ title:'Computing', id:'paper', delivery_id:'delivery', course_code:'CS100', semester:1, academic_year:2026 }]
   await context.route('**/api/faculty/courses', route => route.fulfill({ json:{ teacherName:'Teacher', courses } }))
   await context.route('**/api/attendance/period/teacher-schedule*', route => route.fulfill({ json:{} }))
   await context.route('**/api/assessments/**', route => route.fulfill({ json:{
@@ -257,7 +257,7 @@ test('assessment drafts stay with the teacher and tab, and disabled AI leaves ma
 test('conducted maximum is local to the teacher and column, only converted scores are saved', async ({ page }, info) => {
   test.setTimeout(60000)
   await page.setViewportSize({ width: 375, height: 812 })
-  const courses = [{ title: 'Computing', id: 'paper', delivery_id: 'term', course_code: 'IT101', semester: 3, academic_year: '2026-27' }]
+  const courses = [{ title: 'Computing', id: 'paper', delivery_id: 'term', course_code: 'IT101', semester: 3, academic_year: 2026 }]
   const components = ['Exam', 'Viva'].map(name => ({ id: name, name, type: name, maximum_marks: 10, revision: 0 }))
   const students = ['Asha', 'Ben'].map(full_name => ({ id: full_name, full_name, department: 'IT', register_number: full_name }))
   const writes = []

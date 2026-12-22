@@ -1,4 +1,4 @@
-import { compareByRegisterNumber } from '@fyimp/contracts'
+import { JoiningAcademicYear, compareByRegisterNumber, currentIstYear } from '@fyimp/contracts'
 import { teacherProvisioning } from '../../core/auth/teacher-provisioning'
 import { termOperation } from '../../core/database/term-operation'
 import {
@@ -547,7 +547,7 @@ export class HodService {
       email: string
       password?: string
       current_semester: number
-      academic_year_joined: string
+      academic_year_joined: number
     },
     user: AuthUser,
   ) {
@@ -733,7 +733,15 @@ export class HodService {
       const fullName = row.full_name || row['Full Name'] || row.name
       const email = row.email || row['Email']
       const semester = Number(row.current_semester || row['Current Semester'] || row.semester || 1)
-      const academicYear = String(row.academic_year_joined || row['Academic Year Joined'] || '2026-27')
+      const rawYear = row.academic_year_joined ?? row['Academic Year Joined']
+      const parsedYear = rawYear === undefined || rawYear === null || String(rawYear).trim() === ''
+        ? { success: true as const, data: currentIstYear() }
+        : JoiningAcademicYear.safeParse(rawYear)
+      if (!parsedYear.success) {
+        results.push({ row: i + 1, email: email || '', status: 'error', issues: [parsedYear.error.issues[0].message] })
+        continue
+      }
+      const academicYear = parsedYear.data
       const regNumber = String(
         row.register_number ||
         row['Register Number'] ||

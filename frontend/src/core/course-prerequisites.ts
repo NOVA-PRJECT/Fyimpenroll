@@ -1,6 +1,6 @@
 export interface PrerequisiteContext {
   studentId: string
-  academicYear: string
+  academicYear: number
   semester: number
 }
 

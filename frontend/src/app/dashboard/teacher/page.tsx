@@ -29,7 +29,7 @@ import UniversityLogo from '@/components/UniversityLogo';
 interface Course {
   delivery_id: string
   campus_id: string
-  academic_year: string
+  academic_year: number
   id: string
   course_code: string
   title: string

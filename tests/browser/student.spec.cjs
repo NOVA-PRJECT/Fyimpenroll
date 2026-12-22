@@ -11,9 +11,9 @@ for (const [width, theme] of [[320, 'light'], [390, 'dark'], [768, 'light'], [14
       credits: 4, category: 'DSC', departmentName: 'Computer Science and Information Technology', status: 'Confirmed', isConfirmed: true }
     await mock('student/dashboard-summary', {
       studentInfo: { id: 's1', full_name: 'Anita Thomas', department_name: 'Computer Science',
-        campus_name: 'University Campus', current_semester: 3, academic_year_joined: '2025-26' },
+        campus_name: 'University Campus', current_semester: 3, academic_year_joined: 2025 },
       hasSubmission: true, hasRegistration: true, allocationCompleted: true, enrolledCourses: [course], totalRegisteredCredits: 4,
-      registrationWindow: { isOpen: true, deadline: '2099-01-10T13:00:00Z', academicYear: '2026-27', minCredits: 16, maxCredits: 24 },
+      registrationWindow: { isOpen: true, deadline: '2099-01-10T13:00:00Z', academicYear: 2026, minCredits: 16, maxCredits: 24 },
     })
     await mock('timetable/entries*', { entries: [{ ...course, day: 1, period: 1, courseName: course.title }] })
     await mock('attendance/campus/status/s1', { campus: { name: 'University Campus', radius_meters: 150,
