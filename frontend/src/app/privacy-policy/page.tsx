@@ -1,8 +1,30 @@
+import type { Metadata } from 'next'
 import PortalHeader from '@/components/portal/PortalHeader'
 import PortalFooter from '@/components/portal/PortalFooter'
 import DocumentIndex from '@/components/portal/DocumentIndex'
 import styles from '@/components/portal/document-layout.module.css'
 import { CloudCheck, Info, LockKeyhole, Mail, MapPinOff, ShieldCheck } from 'lucide-react'
+import { OG_IMAGE, SITE_NAME } from '@/core/constants/site'
+
+export const metadata: Metadata = {
+  title: 'Privacy Policy',
+  description: 'How the FYIMP Portal at Kannur University, Mangattuparamba collects, protects, and retains student and faculty data.',
+  alternates: { canonical: '/privacy-policy' },
+  openGraph: {
+    type: 'website',
+    siteName: SITE_NAME,
+    url: '/privacy-policy',
+    title: `Privacy Policy · ${SITE_NAME}`,
+    description: 'How the FYIMP Portal at Kannur University, Mangattuparamba collects, protects, and retains student and faculty data.',
+    images: [OG_IMAGE],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: `Privacy Policy · ${SITE_NAME}`,
+    description: 'How the FYIMP Portal at Kannur University, Mangattuparamba collects, protects, and retains student and faculty data.',
+    images: [OG_IMAGE.url],
+  },
+}
 
 const SECTIONS = [
   { id: 'section-1', title: 'Scope of Document' },

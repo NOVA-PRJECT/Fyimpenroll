@@ -128,9 +128,19 @@ async function route(request: NextRequest, next: () => NextResponse) {
   const isHomeRoute = pathname === '/'
   const isApiRoute = pathname.startsWith('/api')
 
-  // Public branding, installation and offline assets are independent of sessions.
-  // Never send login HTML in response to a worker, manifest or image request.
-  if (pathname === '/knrunilogo.png' || pathname === '/sw.js' || pathname === '/manifest.webmanifest' || pathname === '/offline.html' || pathname === '/install' || pathname.startsWith('/pwa/')) return next()
+  // Public branding, installation, crawler metadata and offline assets are independent of sessions.
+  // Never send login HTML in response to a worker, manifest, sitemap, robots or image request.
+  if (
+    pathname === '/knrunilogo.png' ||
+    pathname === '/og-image.png' ||
+    pathname === '/robots.txt' ||
+    pathname === '/sitemap.xml' ||
+    pathname === '/sw.js' ||
+    pathname === '/manifest.webmanifest' ||
+    pathname === '/offline.html' ||
+    pathname === '/install' ||
+    pathname.startsWith('/pwa/')
+  ) return next()
 
   // Legal documents must remain readable before signing in and after logout.
   if (pathname === '/terms-of-use' || pathname === '/privacy-policy') return next()
@@ -291,7 +301,11 @@ export async function proxy(request: NextRequest) {
   headers.set('Content-Security-Policy', csp)
   const response = await route(request, () => NextResponse.next({ request: { headers } }))
   response.headers.set('Content-Security-Policy', csp)
-  if (!path.startsWith('/pwa/') && path !== '/manifest.webmanifest' && path !== '/knrunilogo.png') {
+  if (path === '/og-image.png') {
+    response.headers.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800')
+  } else if (path === '/robots.txt' || path === '/sitemap.xml') {
+    response.headers.set('Cache-Control', 'public, max-age=3600')
+  } else if (!path.startsWith('/pwa/') && path !== '/manifest.webmanifest' && path !== '/knrunilogo.png') {
     response.headers.set('Cache-Control', 'private, no-store')
   }
   return response

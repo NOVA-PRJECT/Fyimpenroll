@@ -1,8 +1,30 @@
+import type { Metadata } from 'next'
 import PortalHeader from '@/components/portal/PortalHeader'
 import PortalFooter from '@/components/portal/PortalFooter'
 import DocumentIndex from '@/components/portal/DocumentIndex'
 import styles from '@/components/portal/document-layout.module.css'
 import { Ban, IdCard, KeyRound, Mail, ShieldCheck } from 'lucide-react'
+import { OG_IMAGE, SITE_NAME } from '@/core/constants/site'
+
+export const metadata: Metadata = {
+  title: 'Terms of Use',
+  description: 'Usage guidelines, eligibility, and academic data terms for the FYIMP Portal at Kannur University, Mangattuparamba.',
+  alternates: { canonical: '/terms-of-use' },
+  openGraph: {
+    type: 'website',
+    siteName: SITE_NAME,
+    url: '/terms-of-use',
+    title: `Terms of Use · ${SITE_NAME}`,
+    description: 'Usage guidelines, eligibility, and academic data terms for the FYIMP Portal at Kannur University, Mangattuparamba.',
+    images: [OG_IMAGE],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: `Terms of Use · ${SITE_NAME}`,
+    description: 'Usage guidelines, eligibility, and academic data terms for the FYIMP Portal at Kannur University, Mangattuparamba.',
+    images: [OG_IMAGE.url],
+  },
+}
 
 const SECTIONS = [
   { id: 'acceptance-of-terms', title: '1. Acceptance of these terms' },

@@ -9,6 +9,12 @@
 - Registration reports accept up to 20,000 source rows. Spreadsheet output allows 450,000 cells including headers and 24 MiB of uncompressed field values. Large Excel reports use a background thread while the HTTP request remains open. CSV is available in the HOD view. Test two simultaneous exports and a solver run on staging before increasing limits. Restrict report ranges if the host has limited memory.
 - Require the production checks and security checks on protected branches. Enable code scanning for the repository and configure GitHub rules to block high and critical CodeQL alerts. npm checks fail on high or critical advisories. The Python scan fails on any known advisory or incomplete resolution. Investigate scanner failures. Review Dependabot PRs with the full test suite before merging.
 
+### Deployment checks and monitoring
+
+- Before pushing to main, verify that Render shows **After CI Checks Pass**. The Blueprint requests this setting after sync. An existing service can still use its earlier setting. Verify Vercel production promotion is gated on successful checks where supported, or use a preview and promote manually after the checks pass.
+- Keep the existing 10-minute cron. Use the Render backend's HTTPS `/api/health/ready` endpoint for monitoring and alert on timeouts or non-200 responses. The basic `/api/health` endpoint only checks that the API responds. Check the cron execution history and confirm a fresh worker heartbeat after deployment. If readiness fails, check the service logs, `RUN_REVIEW_WORKER=true`, and database connectivity. Do not post credentials or student records in alerts.
+- After registration and again after assessments, compare results from the read-only `supabase/index_usage_review.sql` on the same database. Check for statistics resets, index rebuilds and infrequent maintenance or foreign key lookups before removing any index.
+
 ### Optional assessment concurrency rollout
 
 The default database bootstrap retains the existing exclusive global lock. The PostgreSQL CI job exercises the proposed change on its disposable database and benchmarks both modes. Never point that job at application data. Review job results for independent courses, stale edits, teacher revocation, attendance and promotion. Review the lock benchmark artifact for the two assessment workloads and wait samples. Five iterations per mode are a smoke test, not a capacity forecast.

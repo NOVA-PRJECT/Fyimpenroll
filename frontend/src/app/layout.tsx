@@ -8,12 +8,33 @@ import ThemeBootstrap from '@/components/ThemeBootstrap'
 import LogoutDialog from '@/components/LogoutDialog'
 import type { Metadata, Viewport } from 'next'
 import { PwaProvider } from '@/components/pwa/PwaProvider'
+import { OG_IMAGE, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from '@/core/constants/site'
 
 export const metadata: Metadata = {
-  title: 'FYIMP COURSE REGISTRATION KUC',
-  description: 'Academic Excellence Digitally Preserved.',
-  applicationName: 'FYIMP Portal',
-  appleWebApp: { capable: true, title: 'FYIMP Portal', statusBarStyle: 'default' },
+  metadataBase: SITE_URL,
+  title: {
+    default: SITE_TITLE,
+    template: `%s · ${SITE_NAME}`,
+  },
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  alternates: { canonical: '/' },
+  openGraph: {
+    type: 'website',
+    locale: 'en_IN',
+    url: '/',
+    siteName: SITE_NAME,
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    images: [OG_IMAGE],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    images: [OG_IMAGE.url],
+  },
+  appleWebApp: { capable: true, title: SITE_NAME, statusBarStyle: 'default' },
   icons: {
     icon: [{ url: '/pwa/icon-192.png', sizes: '192x192', type: 'image/png' }],
     apple: [{ url: '/pwa/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],

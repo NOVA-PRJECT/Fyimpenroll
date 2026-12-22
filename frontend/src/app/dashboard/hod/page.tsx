@@ -27,7 +27,7 @@ const ManualAllocationTab = dynamic(() => import('./ManualAllocationTab'), { loa
 import { useState, useEffect, useEffectEvent, useRef } from 'react'
 import UniversityLogo from '@/components/UniversityLogo'
 import { useRouter } from 'next/navigation'
-import Papa from 'papaparse'
+import { readStudentCsv } from '@/core/student-csv'
 import styles from './hod-dashboard.module.css'
 import { useBfcacheGuard } from '@/core/hooks/useBfcacheGuard'
 import { Eye, EyeOff, LogOut, Menu, ChevronDown } from 'lucide-react'
@@ -103,7 +103,7 @@ export default function HodDashboard() {
 
 
   // ── Upload Tab State ──
-  const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [selectedFile, setSelectedFile] = useState<Awaited<ReturnType<typeof readStudentCsv>> | null>(null)
   const [batchPassword, setBatchPassword] = useState('')
   const [showBatchPassword, setShowBatchPassword] = useState(true)
   const [uploading, setUploading] = useState(false)
@@ -279,41 +279,21 @@ export default function HodDashboard() {
   useEffect(() => { if (tabRestored) loadTab() }, [activeTab, defaulterSemester, studentSemester, tabRestored, dataRevision])
 
   // ── Upload Tab Functions ──
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
+  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.currentTarget.files?.[0]
     if (!file) return
-    if (!file.name.endsWith('.csv')) {
-      setUploadError('Please upload a CSV file only')
-      setSelectedFile(null)
-      if (fileInputRef.current) fileInputRef.current.value = ''
-      return
-    }
-
-    Papa.parse(file, {
-      header: true,
-      preview: 1,
-      complete: (results) => {
-        const headers = results.meta.fields || []
-        const requiredHeaders = ['full_name', 'register_number', 'academic_year_joined', 'current_semester', 'email']
-        const missing = requiredHeaders.filter(h => !headers.includes(h))
-
-        if (missing.length > 0) {
-          setUploadError(`Invalid CSV headers. Missing required columns: ${missing.join(', ')}`)
-          setSelectedFile(null)
-          if (fileInputRef.current) fileInputRef.current.value = ''
-        } else {
-          setSelectedFile(file)
-          setUploadError('')
-        }
-      },
-      error: () => {
-        setUploadError('Failed to read CSV file')
-        setSelectedFile(null)
-        if (fileInputRef.current) fileInputRef.current.value = ''
-      }
-    })
+    setSelectedFile(null)
+    setUploadError('')
     setUploadResult(null)
     setUploadSuccess('')
+    try {
+      const batch = await readStudentCsv(file)
+      if (fileInputRef.current?.files?.[0] === file) setSelectedFile(batch)
+    } catch (error) {
+      if (fileInputRef.current?.files?.[0] !== file) return
+      setUploadError(error instanceof Error ? error.message : 'Failed to parse CSV.')
+      fileInputRef.current.value = ''
+    }
   }
 
   async function handleUpload() {
@@ -327,54 +307,34 @@ export default function HodDashboard() {
     setUploadSuccess('')
     setUploadResult(null)
 
-    Papa.parse(selectedFile, {
-      header: true,
-      skipEmptyLines: true,
-      complete: async (results) => {
-        const rows = results.data
-        if (!rows || rows.length === 0) {
-          setUploadError('CSV file is empty')
-          setUploading(false)
-          return
-        }
-        if (rows.length > 100) {
-          setUploadError('Maximum 100 students per upload. Please split larger files.')
-          setUploading(false)
-          return
-        }
-        try {
-          const response = await fetch('/api/hod/bulk-students', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ rows, batch_default_password: batchPassword }),
-          })
-          const result = await response.json().catch(() => null)
-          if (!response.ok) {
-            setUploadError(apiErrorMessage(result, 'Upload failed. Please try again.', response.status))
-            setUploading(false)
-            return
-          }
-          const summary = bulkUploadResult(result)
-          setUploadResult(summary)
-          if (summary.error_count > 0) {
-            setUploadError(`Upload finished: ${summary.inserted_count} created, ${summary.error_count} failed. See the row errors below.`)
-          } else {
-            setUploadSuccess(`Upload complete — ${summary.inserted_count} students created.`)
-            setTimeout(() => setUploadSuccess(''), 1000)
-          }
-          setSelectedFile(null)
-          setBatchPassword('')
-          if (fileInputRef.current) fileInputRef.current.value = ''
-        } catch (error) {
-          setUploadError(error instanceof TypeError ? 'The upload could not be confirmed. Check your connection and refresh the student list before retrying.' : error instanceof Error ? error.message : 'Upload results could not be confirmed. Refresh the student list before retrying.')
-        }
+    const { rows } = selectedFile
+    try {
+      const response = await fetch('/api/hod/bulk-students', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rows, batch_default_password: batchPassword }),
+      })
+      const result = await response.json().catch(() => null)
+      if (!response.ok) {
+        setUploadError(apiErrorMessage(result, 'Upload failed. Please try again.', response.status))
         setUploading(false)
-      },
-      error: () => {
-        setUploadError('Failed to parse CSV.')
-        setUploading(false)
+        return
       }
-    })
+      const summary = bulkUploadResult(result)
+      setUploadResult(summary)
+      if (summary.error_count > 0) {
+        setUploadError(`Upload finished: ${summary.inserted_count} created, ${summary.error_count} failed. See the row errors below.`)
+      } else {
+        setUploadSuccess(`Upload complete — ${summary.inserted_count} students created.`)
+        setTimeout(() => setUploadSuccess(''), 1000)
+      }
+      setSelectedFile(null)
+      setBatchPassword('')
+      if (fileInputRef.current) fileInputRef.current.value = ''
+    } catch (error) {
+      setUploadError(error instanceof TypeError ? 'The upload could not be confirmed. Check your connection and refresh the student list before retrying.' : error instanceof Error ? error.message : 'Upload results could not be confirmed. Refresh the student list before retrying.')
+    }
+    setUploading(false)
   }
 
   // ── Students Tab Functions ──
@@ -739,6 +699,7 @@ export default function HodDashboard() {
                   ref={fileInputRef}
                   type="file"
                   accept=".csv"
+                  disabled={uploading}
                   className={styles.dropzoneInput}
                   onChange={handleFileChange}
                 />
@@ -752,7 +713,7 @@ export default function HodDashboard() {
                   <>
                     <div className={styles.dropzoneIcon}><UiFolderOpen size="1em" aria-hidden="true" className="inline-block shrink-0 align-[-0.125em]" /></div>
                     <p className={styles.dropzoneText}>Tap to select CSV file</p>
-                    <p className={styles.dropzoneSubtext}>Only .csv files accepted</p>
+                    <p className={styles.dropzoneSubtext}>CSV only · Up to 100 students and 256 KB</p>
                   </>
                 )}
               </div>

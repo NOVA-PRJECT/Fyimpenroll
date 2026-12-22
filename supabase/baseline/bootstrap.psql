@@ -21,4 +21,6 @@
 \ir ../migrations/20261220010000_assessment_book.sql
 \ir ../changes/assessment_release.sql
 \ir ../migrations/20261221000000_rename_cap_to_register_number.sql
+\ir ../migrations/20261222053636_assessment_foreign_key_indexes.sql
+\ir ../migrations/20261222053819_retire_redundant_consent_user_index.sql
 SELECT public.production_readiness();

@@ -86,7 +86,7 @@ jobs:
       - run: pip install -r requirements.txt
       - run: npm install --global npm@11.17.0
       - run: npm ci
-      - run: python -c "from ortools.sat.python import cp_model"
+      - run: python tests/solver_smoke.py
       - run: npm run build
         env:
           BACKEND_URL: http://127.0.0.1:4376
