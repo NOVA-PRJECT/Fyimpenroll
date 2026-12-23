@@ -1,4 +1,5 @@
 import { readContext } from '../cache/read-context'
+import { formatSafeError } from '../logging/safe-error'
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common'
 import { SupabaseService } from '../database/supabase.service'
 import { StorageCleanupService } from '../database/storage-cleanup.service'
@@ -8,7 +9,7 @@ import { runGenerationJob } from '../../modules/timetable/solver/job'
 import { getRedisClient } from '../../modules/timetable/solver/redisClient'
 
 const MIN_IDLE_POLL_MS = 5000
-const MAX_IDLE_POLL_MS = 30000
+const MAX_IDLE_POLL_MS = 120000
 
 @Injectable()
 export class ReviewWorker implements OnModuleDestroy {
@@ -40,11 +41,11 @@ export class ReviewWorker implements OnModuleDestroy {
     })
   }
   private async poll() {
-    const loop = async (work: () => Promise<boolean>) => {
+    const loop = async (name: 'expensiveWork' | 'cleanupAccounts', work: () => Promise<boolean>) => {
       let idleDelayMs = MIN_IDLE_POLL_MS
       while (!this.stopped) {
         let didWork = false
-        try { didWork = await work() } catch (error) { this.logger.error('Worker operation failed') }
+        try { didWork = await work() } catch (error) { this.logger.error(`Worker operation failed (${name}): ${formatSafeError(error)}`) }
         if (this.stopped) break
         if (didWork) {
           idleDelayMs = MIN_IDLE_POLL_MS
@@ -54,13 +55,13 @@ export class ReviewWorker implements OnModuleDestroy {
         }
       }
     }
-    await Promise.all([loop(() => this.expensiveWork()), loop(() => this.cleanupAccounts())])
+    await Promise.all([loop('expensiveWork', () => this.expensiveWork()), loop('cleanupAccounts', () => this.cleanupAccounts())])
   }
   async cleanupAccounts(): Promise<boolean> {
     const hasStorage = typeof (this.supabase as any)?.storage?.from === 'function'
     const storageCleanup = hasStorage ? new StorageCleanupService(this.supabase) : null
     const { data: tasks, error } = await this.supabase.admin.rpc('claim_auth_cleanup')
-    if (error) throw new Error(`Cleanup claim failed: ${error.message}`)
+    if (error) throw Object.assign(new Error(`Cleanup claim failed: ${error.message}`), { code: error.code })
     const authTasks = tasks || []
     await Promise.all(authTasks.map(async task => {
       let failure: string | null = null
@@ -74,14 +75,14 @@ export class ReviewWorker implements OnModuleDestroy {
       const { error: acknowledgement } = await this.supabase.admin.rpc('finish_auth_cleanup', {
         p_id: task.id, p_fence: task.fence, p_error: failure,
       })
-      if (acknowledgement) this.logger.warn('Cleanup acknowledgement failed; lease will retry')
+      if (acknowledgement) this.logger.warn(`Cleanup acknowledgement failed; lease will retry: ${formatSafeError(acknowledgement)}`)
     }))
     const storageProcessed = storageCleanup ? (await storageCleanup.processPendingTasks()) || 0 : 0
     return authTasks.length > 0 || storageProcessed > 0
   }
   async expensiveWork(): Promise<boolean> {
     const { data: job, error } = await this.supabase.admin.rpc('claim_review_job')
-    if (error) throw new Error(`Worker claim failed: ${error.message}`)
+    if (error) throw Object.assign(new Error(`Worker claim failed: ${error.message}`), { code: error.code })
     if (!job || this.stopped) return false
     const controller = this.controller = new AbortController()
     let renewing = false
@@ -90,8 +91,14 @@ export class ReviewWorker implements OnModuleDestroy {
       renewing = true
       try {
         const { data, error } = await this.supabase.admin.rpc('renew_review_job', { p_id: job.id, p_fence: job.fence })
-        if (error || data !== true) controller.abort()
-      } catch { controller.abort() } finally { renewing = false }
+        if (error || data !== true) {
+          this.logger.warn(`Worker lease renewal aborted (${error ? formatSafeError(error) : 'claim lost'})`)
+          controller.abort()
+        }
+      } catch (error) {
+        this.logger.warn(`Worker lease renewal failed: ${formatSafeError(error)}`)
+        controller.abort()
+      } finally { renewing = false }
     }, 15000)
     let failure: string | null = null
     try {
@@ -110,7 +117,7 @@ export class ReviewWorker implements OnModuleDestroy {
     finally { clearInterval(heartbeat); this.controller = undefined }
     if (this.stopped) return false // The next process reconciles committed work or reclaims the expired lease.
     const { error: finishError } = await this.supabase.admin.rpc('finish_review_job', { p_id: job.id, p_fence: job.fence, p_error: failure })
-    if (finishError) this.logger.warn('Worker completion acknowledgement failed')
+    if (finishError) this.logger.warn(`Worker completion acknowledgement failed: ${formatSafeError(finishError)}`)
     return true
   }
 }

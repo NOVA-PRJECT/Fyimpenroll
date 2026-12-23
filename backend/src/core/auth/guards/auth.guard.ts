@@ -13,6 +13,7 @@ import { assertAuthProviderAvailable, authProviderCall } from '../provider-error
 import { currentConsentStatus } from '../consent-status'
 import { resolveProfilePhotoState, type ProfilePhotoState } from '../../../modules/student/profile-photo-eligibility'
 import { resolveRegisterNumberState, type RegisterNumberState } from '../../../modules/student/register-number.util'
+import { disabledPastRegistrationState, isPastRegistrationsEnabled, resolvePastRegistrationState } from '../../../modules/past-registrations/past-registration-state'
 import { assertAllowedMutatingOrigin } from '../../security/origin'
 
 @Injectable()
@@ -183,7 +184,7 @@ export class AuthGuard implements CanActivate {
       // Backfill app_metadata so the next request takes the fast path (fire-and-forget)
       if (role) {
         this.supabaseService.admin.auth.admin
-          .updateUserById(user.id, { app_metadata: { role } })
+          .updateUserById(user.id, { app_metadata: { ...(user.app_metadata || {}), role } })
           .catch(() => { /* non-critical, do not block the request */ })
       }
     }
@@ -247,6 +248,12 @@ export class AuthGuard implements CanActivate {
     const isAllowedPhotoOnboardingPath = ALLOWED_PHOTO_ONBOARDING_PATHS.has(normalizedPath)
     const ALLOWED_REGISTER_NUMBER_PATHS = new Set(['/api/student/register-number'])
     const isAllowedRegisterNumberPath = ALLOWED_REGISTER_NUMBER_PATHS.has(normalizedPath)
+    const ALLOWED_PAST_REGISTRATION_PATHS = new Set([
+      '/api/past-registrations/status',
+      '/api/past-registrations/blueprint',
+      '/api/past-registrations/submit',
+    ])
+    const isAllowedPastRegistrationPath = ALLOWED_PAST_REGISTRATION_PATHS.has(normalizedPath)
 
     if (authUser.must_change_password && !isAllowedRestrictedPath) {
       throw new ForbiddenException({
@@ -311,6 +318,41 @@ export class AuthGuard implements CanActivate {
         register_number_required: true,
         format_hint: authUser.register_number.format_hint,
       })
+    }
+
+    if (authUser.role === 'student' && isPastRegistrationsEnabled()) {
+      const priorGatesClear = !authUser.must_change_password &&
+        (authUser.consent?.accepted ?? true) &&
+        !authUser.profile_photo?.required &&
+        !authUser.register_number?.required
+      if (priorGatesClear && (!isAllowedRestrictedPath || normalizedPath === '/api/auth/session')) {
+        authUser.past_registration = await resolvePastRegistrationState(this.supabaseService.admin, {
+          role: 'student',
+          userId: user.id,
+          departmentId: authUser.department_id,
+          currentSemester: authUser.current_semester,
+          enabled: true,
+        })
+        if (
+          authUser.past_registration.required &&
+          !isAllowedRestrictedPath &&
+          !isAllowedPhotoOnboardingPath &&
+          !isAllowedRegisterNumberPath &&
+          !isAllowedPastRegistrationPath
+        ) {
+          throw new ForbiddenException({
+            statusCode: 403,
+            error: 'Forbidden',
+            message: 'Please record your previous semester registrations before continuing.',
+            past_registration_required: true,
+            missing_semesters: authUser.past_registration.missing_semesters,
+          })
+        }
+      } else {
+        authUser.past_registration = disabledPastRegistrationState()
+      }
+    } else {
+      authUser.past_registration = disabledPastRegistrationState()
     }
 
     request._authGuardMs = performance.now() - authStarted

@@ -1,5 +1,6 @@
-﻿import { Injectable, Logger } from '@nestjs/common'
+import { Injectable, Logger } from '@nestjs/common'
 import { SupabaseService } from '../database/supabase.service'
+import { formatSafeError } from './safe-error'
 
 @Injectable()
 export class ServerLoggerService {
@@ -12,7 +13,7 @@ export class ServerLoggerService {
     error: unknown,
     context?: { userId?: string; method?: string; body?: unknown; [key: string]: unknown },
   ): Promise<void> {
-    const errorMessage = error instanceof TypeError ? 'Type error' : 'Server operation failed'
+    const errorMessage = formatSafeError(error)
     const safeRoute = route.split(/[?#]/)[0].replace(/\b[0-9a-f-]{36}\b/gi, ':id')
     this.logger.error(`[${safeRoute}] ${errorMessage}`)
 
@@ -27,7 +28,7 @@ export class ServerLoggerService {
         metadata: /^(GET|POST|PUT|PATCH|DELETE)$/.test(context?.method ?? '') ? { method: context?.method } : {},
       })
 
-      if (dbError) this.logger.warn('Failed to persist server error')
+      if (dbError) this.logger.warn(`Failed to persist server error: ${formatSafeError(dbError)}`)
     } catch {
       // Fire-and-forget: do not let logging failure crash the request
     }

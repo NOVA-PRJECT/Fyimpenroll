@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { Ratelimit } from '@upstash/ratelimit'
 import { Redis } from '@upstash/redis'
+import { formatSafeError } from '../logging/safe-error'
 
 @Injectable()
 export class RateLimiterService {
@@ -146,7 +147,7 @@ export class RateLimiterService {
     } catch (err: any) {
       if (Date.now() - this.lastWarning >= 60000) {
         this.lastWarning = Date.now()
-        this.logger.warn('Shared rate limiter unavailable, applying per-process limit.')
+        this.logger.warn(`Shared rate limiter unavailable, applying per-process limit: ${formatSafeError(err)}`)
       }
       return local
     }
@@ -163,7 +164,7 @@ export class RateLimiterService {
         this.emailLoginLimiter.resetUsedTokens(email.toLowerCase()),
       ])
     } catch (err: any) {
-      this.logger.warn('Failed to reset shared login rate limits')
+      this.logger.warn(`Failed to reset shared login rate limits: ${formatSafeError(err)}`)
     }
   }
 }

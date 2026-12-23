@@ -1,3 +1,4 @@
+import { formatSafeError } from '../../core/logging/safe-error'
 import { enqueueReviewJob } from '../../core/jobs/review-queue'
 import { termOperation } from '../../core/database/term-operation'
 import type { Request, Response } from 'express'
@@ -47,16 +48,17 @@ export class TimetableService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   async onModuleInit() {
+    if (process.env.RUN_REVIEW_WORKER !== 'true') return
     await this.recoverExpiredWorkers()
-    this.recoveryTimer = setInterval(() => { void this.recoverExpiredWorkers() }, 60000)
+    this.recoveryTimer = setInterval(() => { void this.recoverExpiredWorkers() }, 30 * 60 * 1000)
     this.recoveryTimer.unref()
   }
   onModuleDestroy() { if (this.recoveryTimer) clearInterval(this.recoveryTimer) }
   private async recoverExpiredWorkers() {
     try {
       const { error } = await this.supabase.admin.rpc('recover_expired_timetable_workers')
-      if (error) this.serverLogger.warn('Timetable worker recovery unavailable')
-    } catch (error) { this.serverLogger.warn('Timetable worker recovery unavailable') }
+      if (error) this.serverLogger.warn(`Timetable worker recovery unavailable: ${formatSafeError(error)}`)
+    } catch (error) { this.serverLogger.warn(`Timetable worker recovery unavailable: ${formatSafeError(error)}`) }
   }
 
   private readonly fileConstraintStore = new FileConstraintStoreService()

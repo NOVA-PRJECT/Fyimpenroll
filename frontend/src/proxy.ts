@@ -3,7 +3,7 @@ import { DASHBOARD_ROLE_MAP, ROLE_DASHBOARD_MAP } from './core/security/routeCon
 import { Role, ROLES } from './core/constants/roles'
 
 type ProfileCheck =
-  | { kind: 'authorized'; role: Role; consentAccepted: boolean; profilePhotoRequired: boolean; registerNumberRequired: boolean; mustChangePassword?: boolean }
+  | { kind: 'authorized'; role: Role; consentAccepted: boolean; profilePhotoRequired: boolean; registerNumberRequired: boolean; pastRegistrationRequired: boolean; mustChangePassword?: boolean }
   | { kind: 'restricted'; role: Role; mustChangePassword: true }
   | { kind: 'unauthorized' }
   | { kind: 'unavailable' }
@@ -54,6 +54,7 @@ async function resolveRoleFromBackend(token: string): Promise<ProfileCheck> {
       consentAccepted: payload.consent.accepted,
       profilePhotoRequired: Boolean(payload?.profile_photo?.required),
       registerNumberRequired: Boolean(payload?.register_number?.required),
+      pastRegistrationRequired: Boolean(payload?.past_registration?.required),
       mustChangePassword: false,
     }
   } catch {
@@ -125,6 +126,7 @@ async function route(request: NextRequest, next: () => NextResponse) {
   const isConsentRoute = pathname.startsWith('/consent')
   const isProfilePhotoRoute = pathname === '/profile-photo' || pathname.startsWith('/profile-photo/')
   const isRegisterNumberRoute = pathname === '/dashboard/student/register-number' || pathname.startsWith('/dashboard/student/register-number/')
+  const isPastRegistrationRoute = pathname === '/dashboard/student/past-registrations' || pathname.startsWith('/dashboard/student/past-registrations/')
   const isHomeRoute = pathname === '/'
   const isApiRoute = pathname.startsWith('/api')
 
@@ -228,7 +230,7 @@ async function route(request: NextRequest, next: () => NextResponse) {
     return response
   }
 
-  // User is authorized — enforce gate priority: consent -> profile_photo -> register_number -> role dashboard
+  // User is authorized — enforce gate priority: consent -> profile_photo -> register_number -> past_registration -> role dashboard
   const role = profile.role
   const canonicalDestination = !profile.consentAccepted
     ? '/consent'
@@ -236,7 +238,9 @@ async function route(request: NextRequest, next: () => NextResponse) {
       ? '/profile-photo'
       : profile.registerNumberRequired
         ? '/dashboard/student/register-number'
-        : ROLE_DASHBOARD_MAP[role] || '/login'
+        : profile.pastRegistrationRequired
+          ? '/dashboard/student/past-registrations'
+          : ROLE_DASHBOARD_MAP[role] || '/login'
 
   if (
     isLoginRoute ||
@@ -246,7 +250,10 @@ async function route(request: NextRequest, next: () => NextResponse) {
     (profile.consentAccepted && profile.profilePhotoRequired && (isDashboardRoute && !isStudentChangePasswordRoute)) ||
     (profile.consentAccepted && !profile.profilePhotoRequired && isProfilePhotoRoute) ||
     (profile.consentAccepted && !profile.profilePhotoRequired && profile.registerNumberRequired && isDashboardRoute && !isStudentChangePasswordRoute && !isRegisterNumberRoute) ||
-    (isRegisterNumberRoute && role !== 'student')
+    (profile.consentAccepted && !profile.profilePhotoRequired && !profile.registerNumberRequired && profile.pastRegistrationRequired && isDashboardRoute && !isStudentChangePasswordRoute && !isRegisterNumberRoute && !isPastRegistrationRoute) ||
+    (profile.consentAccepted && !profile.profilePhotoRequired && !profile.registerNumberRequired && !profile.pastRegistrationRequired && isPastRegistrationRoute) ||
+    (isRegisterNumberRoute && role !== 'student') ||
+    (isPastRegistrationRoute && role !== 'student')
   ) {
     const response = NextResponse.redirect(new URL(canonicalDestination, request.url))
     if (refreshedTokens) attachAuthCookies(response, refreshedTokens.token, refreshedTokens.refreshToken)

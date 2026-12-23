@@ -7,6 +7,8 @@ import { FileConstraintStoreService } from '../timetable/solver/file-constraint-
 export class HealthController {
   private readonly logger = new Logger(HealthController.name)
   private lastCheck?: { expires: number; result: Record<string, unknown>; ready: boolean }
+  private lastDatabaseCheck?: { expires: number; ok: boolean }
+  private lastWorkerCheck?: { expires: number; ok: boolean }
   private pending?: Promise<{ result: Record<string, unknown>; ready: boolean }>
   private solverAvailable = false
   private lastSolverError?: string
@@ -54,17 +56,30 @@ export class HealthController {
   }
 
   private async checkDatabase(): Promise<boolean> {
+    if (this.lastDatabaseCheck && this.lastDatabaseCheck.expires > Date.now()) {
+      return this.lastDatabaseCheck.ok
+    }
+    let ok = false
     try {
       const { data, error } = await this.supabase.admin.rpc('production_readiness')
-      return !error && data?.ready === true && data?.schema?.version === 1 && data?.schema?.compatible === true &&
+      ok = !error && data?.ready === true && data?.schema?.version === 1 && data?.schema?.compatible === true &&
         data.schema.assessmentVersion === 1 && data.schema.registerNumberVersion === 1 &&
         data.schema.academicYearVersion === 1
-    } catch { return false }
+    } catch { ok = false }
+    // Schema compatibility only changes on migrations; cache passing checks for 10 min and retry failures quickly.
+    this.lastDatabaseCheck = { ok, expires: Date.now() + (ok ? 600000 : 15000) }
+    return ok
   }
 
   private async checkWorker(): Promise<boolean> {
-    try { const { data, error } = await this.supabase.admin.rpc('review_worker_health'); return !error && data === true }
-    catch { return false }
+    if (this.lastWorkerCheck && this.lastWorkerCheck.expires > Date.now()) {
+      return this.lastWorkerCheck.ok
+    }
+    let ok = false
+    try { const { data, error } = await this.supabase.admin.rpc('review_worker_health'); ok = !error && data === true }
+    catch { ok = false }
+    this.lastWorkerCheck = { ok, expires: Date.now() + (ok ? 60000 : 15000) }
+    return ok
   }
 
   private async checkDependencies() {

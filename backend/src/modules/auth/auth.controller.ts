@@ -70,7 +70,18 @@ export class AuthController {
 
     const ip = req.ip || req.socket?.remoteAddress || 'unknown'
     const startedAt = performance.now()
-    const result = await this.authService.login(parsed.data.email, parsed.data.password, ip)
+    let result: Awaited<ReturnType<AuthService['login']>>
+    try {
+      result = await this.authService.login(parsed.data.email, parsed.data.password, ip)
+    } catch (error: any) {
+      if (error?.getStatus?.() === HttpStatus.TOO_MANY_REQUESTS) {
+        const payload = error.getResponse?.()
+        if (payload && typeof payload === 'object' && typeof payload.retryAfterSeconds === 'number') {
+          res.setHeader?.('Retry-After', String(payload.retryAfterSeconds))
+        }
+      }
+      throw error
+    }
     const authenticatedAt = performance.now()
 
     const cookieBase = {
@@ -102,6 +113,7 @@ export class AuthController {
         must_change_password: result.must_change_password, consent: result.consent,
         profile_photo: result.profile_photo,
         register_number: result.register_number,
+        past_registration: result.past_registration,
       }, result.redirectTo)
       : undefined
 
@@ -117,6 +129,7 @@ export class AuthController {
       consent: result.consent,
       profile_photo: result.profile_photo,
       register_number: result.register_number,
+      past_registration: result.past_registration,
     }
   }
 
@@ -134,6 +147,9 @@ export class AuthController {
       register_number: user.register_number ?? {
         value: null, valid: true, required: false, department_code: null,
         academic_year_joined: null, expected_prefix: null, format_hint: '',
+      },
+      past_registration: user.past_registration ?? {
+        enabled: false, required: false, missing_semesters: [], completed_semesters: [],
       },
     }
   }

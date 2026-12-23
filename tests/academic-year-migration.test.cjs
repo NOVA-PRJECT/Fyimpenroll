@@ -56,7 +56,7 @@ test('academic_year integer migration upgrades YYYY-YY data idempotently and rej
   const openPre = async () => {
     const db = new PGlite({ extensions: { 'uuid-ossp': uuid_ossp, pgcrypto } })
     await db.exec('CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS; CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY);')
-    const sources = bootstrapSources().filter(f => path.basename(f) !== '20261222162000_academic_year_integer.sql')
+    const sources = bootstrapSources().filter(f => !['20261222162000_academic_year_integer.sql', '20261223000000_past_registration_backfill.sql'].includes(path.basename(f)))
     for (const file of sources) await db.exec(fs.readFileSync(file, 'utf8'))
     return db
   }

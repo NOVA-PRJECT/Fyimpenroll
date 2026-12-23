@@ -17,10 +17,15 @@ export async function requestRecoveryEmail(
   })
   if (response.status === 429 || response.status >= 500) {
     const payload = await response.json().catch(() => ({}))
+    const serverMessage = Array.isArray(payload?.message) ? payload.message[0] : payload?.message
+    const retryHeader = Number(response.headers?.get?.('Retry-After'))
+    const waitFallback = Number.isFinite(retryHeader) && retryHeader > 0
+      ? `in ${retryHeader < 60 ? `${Math.ceil(retryHeader)} seconds` : `${Math.ceil(retryHeader / 60)} minute${Math.ceil(retryHeader / 60) === 1 ? '' : 's'}`}`
+      : 'a moment'
     throw new Error(
-      payload?.message ||
+      (typeof serverMessage === 'string' && serverMessage.trim()) ||
         (response.status === 429
-          ? 'Too many password reset requests. Please wait a moment and try again.'
+          ? `Too many password reset requests. Please try again ${waitFallback}.`
           : 'Unable to contact authentication service right now. Please try again shortly.'),
     )
   }

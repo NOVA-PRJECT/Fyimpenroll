@@ -2,6 +2,7 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const contracts = require('../contracts/index.cjs')
 const { AuthGuard } = require('../backend/dist/core/auth/guards/auth.guard')
+const { CURRENT_POLICY_VERSION } = require('../backend/dist/modules/consent/consent.constants')
 const { StudentService } = require('../backend/dist/modules/student/student.service')
 const { openFinalDatabase, fixture } = require('./helpers/final-database.cjs')
 
@@ -28,14 +29,14 @@ test('forced register number gate applies only to non-Semester-1 students and le
       admin: {
         auth: {
           getUser: async () => ({
-            data: { user: { id: 'stu-1', email: 'stu@test.invalid', app_metadata: { role: 'student', accepted_policy_version: '2026-12-21' } } },
+            data: { user: { id: 'stu-1', email: 'stu@test.invalid', app_metadata: { role: 'student', accepted_policy_version: CURRENT_POLICY_VERSION } } },
             error: null,
           }),
         },
         from: table => {
           const row = table === 'students' ? studentRow
             : table === 'campus_settings' ? { campus_id: 'c1', term_version: 0, academic_year: 2025 }
-            : table === 'consent_records' ? { policy_version: '2026-12-21' }
+            : table === 'consent_records' ? { policy_version: CURRENT_POLICY_VERSION }
             : null
           const chain = {
             select: () => chain,

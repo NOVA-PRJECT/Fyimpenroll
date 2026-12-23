@@ -4,7 +4,9 @@ export function passwordChangeError(body: unknown, status: number) {
   const data = body && typeof body === 'object' ? body as Record<string, unknown> : {}
   const code = typeof data.code === 'string' ? data.code : ''
   let message: string
-  if (status === 429) message = 'Too many password-change attempts. Wait a few minutes and try again.'
+  if (status === 429) {
+    message = apiErrorMessage(data, 'Too many password-change attempts. Wait a few minutes and try again.', status)
+  }
   else if (status === 503) message = 'The password service is temporarily unavailable. Please try again shortly.'
   else message = apiErrorMessage(data, 'Unable to update your password. Please try again.', status)
   const field = data.field === 'current_password' || data.field === 'new_password' ? data.field

@@ -11,6 +11,7 @@ export function apiErrorMessage(body: unknown, fallback: string, status?: number
   const text = [...fields, ...messages(details?.formErrors), ...messages(data.message), ...messages(data.error)][0]
   if (status === 401) return 'Your session has expired. Sign in again and retry.'
   if (status && status >= 500) return fallback
+  if (status === 429) return text || 'Too many requests. Please wait a moment and try again.'
   return fields.length ? fields.join('; ') : text || (status === 403 ? 'You do not have permission to perform this action.' : fallback)
 }
 

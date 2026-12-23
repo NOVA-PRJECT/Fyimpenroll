@@ -62,7 +62,7 @@ export default function PrivacyPolicyPage() {
                   University Privacy Notice • FYIMP
                 </span>
                 <span className="text-xs text-[color:var(--portal-muted,#64748b)] bg-[color:var(--portal-info-bg,#f8fafc)] px-2 py-0.5 rounded border border-[color:var(--portal-strong-border,#e2e8f0)] font-mono">
-                  Version: 2026-12-21 • Effective: Dec 21, 2026
+                  Version: 2026-12-23 • Effective: Dec 23, 2026
                 </span>
               </div>
               <h1 className="font-serif text-2xl md:text-3xl font-bold text-[color:var(--portal-brand-text,#0f172a)] tracking-tight">
@@ -186,6 +186,9 @@ export default function PrivacyPolicyPage() {
                 Teachers must leave personal details out of labels and instructions because automated screening can miss them.
                 A draft can remain in the browser tab until cleared, signed out or closed.
               </p>
+              <p className="mt-3 text-sm leading-relaxed">
+                <strong>Past semester records.</strong> When collecting missing previous-semester records, students submit the pathway, selected courses, total credits, and any optional note for each earlier semester directly into their historical academic record in the portal.
+              </p>
             </section>
 
             {/* CLAUSE 6.0 */}
@@ -222,6 +225,9 @@ export default function PrivacyPolicyPage() {
                   </div>
                 </div>
               </div>
+              <p className="mt-3 text-xs md:text-sm text-[color:var(--portal-info-text,#475569)] leading-relaxed">
+                Submitted past semester records are stored directly in the portal database as historical registration rows, kept separate from active term class rosters, timetables, attendance, and current exports.
+              </p>
             </section>
 
             {/* CLAUSE 7.0 */}
@@ -230,7 +236,7 @@ export default function PrivacyPolicyPage() {
                 <h2 className="text-base font-semibold text-[color:var(--portal-brand-text,#0f172a)]">7. How long we keep your data</h2>
               </div>
               <p className="text-xs md:text-sm text-[color:var(--portal-info-text,#475569)] leading-relaxed">
-                Signing out does not delete saved marks. Removing a component deletes its saved marks from the active book. A downloaded copy can remain with the teacher. Contact the helpdesk for retention information or to request access, correction or deletion of a record.
+                Signing out does not delete saved marks. Removing a component deletes its saved marks from the active book. A downloaded copy can remain with the teacher. Past semester records stay in your portal registration history until updated or removed by authorized university staff. Contact the helpdesk for retention information or to request access, correction or deletion of a record.
               </p>
             </section>
 

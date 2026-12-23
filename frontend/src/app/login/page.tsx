@@ -71,6 +71,21 @@ function LoginForm() {
         let msg = 'Something went wrong. Please try again.'
         if (response.status === 401) {
           msg = 'Invalid email or password. Please try again.'
+        } else if (response.status === 429) {
+          const serverMessage = Array.isArray(data?.message) ? data.message[0] : data?.message
+          if (typeof serverMessage === 'string' && serverMessage.trim()) {
+            msg = serverMessage
+          } else {
+            const retryHeader = Number(response.headers.get('Retry-After'))
+            const waitText = Number.isFinite(retryHeader) && retryHeader > 0
+              ? (retryHeader < 60 ? `${Math.ceil(retryHeader)} seconds` : `${Math.ceil(retryHeader / 60)} minute${Math.ceil(retryHeader / 60) === 1 ? '' : 's'}`)
+              : 'a few minutes'
+            msg = data?.code === 'LOGIN_EMAIL_RATE_LIMITED'
+              ? `Too many login attempts for this email account. Please try again in ${waitText}.`
+              : data?.code === 'LOGIN_IP_RATE_LIMITED'
+                ? `Too many login attempts from this network or device. Please try again in ${waitText}.`
+                : `Too many login attempts. Please try again in ${waitText}.`
+          }
         } else if (data?.message) {
           msg = Array.isArray(data.message) ? data.message[0] : data.message
         }

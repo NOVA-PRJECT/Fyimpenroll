@@ -25,6 +25,12 @@ export interface AuthUser {
     expected_prefix: string | null
     format_hint: string
   }
+  past_registration?: {
+    enabled: boolean
+    required: boolean
+    missing_semesters: number[]
+    completed_semesters: number[]
+  }
 }
 
 export interface RequestWithUser extends Request {

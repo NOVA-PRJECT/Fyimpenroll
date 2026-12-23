@@ -1,3 +1,9 @@
+import { formatRetryWait, getRetryAfterSeconds } from '../../core/logging/safe-error'
+import {
+  disabledPastRegistrationState,
+  isPastRegistrationsEnabled,
+  resolvePastRegistrationState,
+} from '../past-registrations/past-registration-state'
 import { AccountPasswordService } from '../../core/security/account-password.service'
 import { withDeadline } from '../../core/security/deadline'
 import {
@@ -53,11 +59,29 @@ export class AuthService {
     ])
 
     if (!ipLimit.success) {
-      throw new HttpException('Too many attempts. Please try again later.', HttpStatus.TOO_MANY_REQUESTS)
+      const retryAfterSeconds = getRetryAfterSeconds(ipLimit.reset, Date.now(), 900)
+      throw new HttpException(
+        {
+          code: 'LOGIN_IP_RATE_LIMITED',
+          scope: 'ip',
+          retryAfterSeconds,
+          message: `Too many login attempts from this network or device. Please try again in ${formatRetryWait(retryAfterSeconds)}.`,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      )
     }
 
     if (!emailLimit.success) {
-      throw new HttpException('Too many attempts for this account. Please try again later.', HttpStatus.TOO_MANY_REQUESTS)
+      const retryAfterSeconds = getRetryAfterSeconds(emailLimit.reset, Date.now(), 900)
+      throw new HttpException(
+        {
+          code: 'LOGIN_EMAIL_RATE_LIMITED',
+          scope: 'account',
+          retryAfterSeconds,
+          message: `Too many login attempts for this email account. Please try again in ${formatRetryWait(retryAfterSeconds)}.`,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      )
     }
 
     const authClient = this.supabase.createAuthClient()
@@ -93,16 +117,18 @@ export class AuthService {
       throw new ForbiddenException('Account configuration mismatch: user role not found in portal database.')
     }
 
-    const { role, redirectTo, department_id, campus_id, must_change_password, profile_photo, register_number } = userRoleInfo
+    const { role, redirectTo, department_id, campus_id, must_change_password, current_semester, profile_photo, register_number } = userRoleInfo
     const effectiveMustChange = (role === 'student' || role === 'teacher') ? (must_change_password ?? false) : false
 
     const metadata = {
+      ...(authData.user.app_metadata || {}),
       role,
       department_id: department_id ?? null,
       campus_id: campus_id ?? null,
       must_change_password: effectiveMustChange,
     }
-    const metadataChanged = Object.entries(metadata).some(([key, value]) => authData.user.app_metadata?.[key] !== value)
+    const metadataChanged = ['role', 'department_id', 'campus_id', 'must_change_password']
+      .some(key => authData.user.app_metadata?.[key] !== (metadata as Record<string, unknown>)[key])
     // Keep synchronization failures recoverable; established accounts need no write.
     const [metadataResult] = await Promise.all([
       metadataChanged
@@ -128,6 +154,16 @@ export class AuthService {
     const effectiveRegisterNumber = role === 'student'
       ? (register_number ?? resolveRegisterNumberState({ role: null }))
       : resolveRegisterNumberState({ role })
+    const priorGatesClear = !effectiveMustChange && consent.accepted && !effectiveProfilePhoto.required && !effectiveRegisterNumber.required
+    const past_registration = (role === 'student' && priorGatesClear && isPastRegistrationsEnabled())
+      ? await resolvePastRegistrationState(this.supabase.admin, {
+        role: 'student',
+        userId,
+        departmentId: department_id,
+        currentSemester: current_semester,
+        enabled: true,
+      })
+      : disabledPastRegistrationState()
 
     return {
       token: authData.session.access_token,
@@ -142,10 +178,13 @@ export class AuthService {
         ? '/profile-photo'
         : effectiveRegisterNumber.required
         ? '/dashboard/student/register-number'
+        : past_registration.required
+        ? '/dashboard/student/past-registrations'
         : redirectTo,
       consent,
       profile_photo: effectiveProfilePhoto,
       register_number: effectiveRegisterNumber,
+      past_registration,
       userId,
       department_id,
       campus_id,
@@ -226,12 +265,15 @@ export class AuthService {
           : false
 
         const metadata = {
+          ...(user.app_metadata || {}),
           role,
           department_id: userRoleInfo.department_id ?? null,
           campus_id: userRoleInfo.campus_id ?? null,
           must_change_password: mustChange,
         }
-        if (Object.entries(metadata).some(([key, value]) => user.app_metadata?.[key] !== value)) {
+        const metadataChanged = ['role', 'department_id', 'campus_id', 'must_change_password']
+          .some(key => user.app_metadata?.[key] !== (metadata as Record<string, unknown>)[key])
+        if (metadataChanged) {
           await this.supabase.admin.auth.admin.updateUserById(user.id, { app_metadata: metadata }).catch(() => {})
         }
 
@@ -279,6 +321,7 @@ export class AuthService {
     department_id?: string | null
     campus_id?: string | null
     must_change_password?: boolean
+    current_semester?: number
     profile_photo?: ProfilePhotoState
     register_number?: RegisterNumberState
   }> {
@@ -316,6 +359,7 @@ export class AuthService {
           department_id: data.department_id,
           campus_id: data.campus_id,
           must_change_password: (data.must_change_password !== undefined) ? data.must_change_password : (existingMustChangePassword ?? false),
+          current_semester: (data as any).current_semester,
           profile_photo,
           register_number,
         }
@@ -405,6 +449,7 @@ export class AuthService {
         department_id: s.department_id,
         campus_id: s.campus_id,
         must_change_password: (s.must_change_password !== undefined) ? s.must_change_password : (existingMustChangePassword ?? false),
+        current_semester: (s as any).current_semester,
         profile_photo,
         register_number,
       }
@@ -546,6 +591,7 @@ export class AuthService {
           updatedAt: photoState.eligible ? ((student as any).profile_photo_updated_at ?? null) : null,
         },
         register_number: registerNumberState,
+        past_registration: user.past_registration ?? disabledPastRegistrationState(),
         profile: student,
       }
     }

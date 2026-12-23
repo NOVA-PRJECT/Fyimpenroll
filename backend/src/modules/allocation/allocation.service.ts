@@ -1,3 +1,4 @@
+import { formatSafeError } from '../../core/logging/safe-error'
 import { AcademicYear, compareByRegisterNumber } from '@fyimp/contracts'
 import { enqueueReviewJob } from '../../core/jobs/review-queue'
 import { enrollmentCounts } from '../../core/database/enrollment-counts'
@@ -617,11 +618,11 @@ export class AllocationService {
             p_run_id: runId, p_fencing_token: fencingToken,
             p_error: err?.message ?? 'Allocation execution failed',
           })
-          if (error) this.logger.warn('Could not record allocation failure; the lease will allow recovery')
-        } catch { this.logger.warn('Allocation failure recording unavailable; the lease will allow recovery') }
+          if (error) this.logger.warn(`Could not record allocation failure; the lease will allow recovery: ${formatSafeError(error)}`)
+        } catch (recordErr) { this.logger.warn(`Allocation failure recording unavailable; the lease will allow recovery: ${formatSafeError(recordErr)}`) }
       }
 
-      this.logger.error('Allocation run failed')
+      this.logger.error(`Allocation run failed: ${formatSafeError(err)}`)
       if (
         err instanceof BadRequestException ||
         err instanceof ConflictException ||

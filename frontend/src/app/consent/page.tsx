@@ -30,7 +30,7 @@ export default function ConsentPage() {
   const [error, setError] = useState<string | null>(null)
   const [userRole, setUserRole] = useState<Role | null>(null)
   const [profilePhotoRequired, setProfilePhotoRequired] = useState(false)
-  const [currentVersion, setCurrentVersion] = useState('2026-12-21')
+  const [currentVersion, setCurrentVersion] = useState('2026-12-23')
   const [checking, setChecking] = useState(true)
 
   useEffect(() => {
@@ -195,6 +195,7 @@ export default function ConsentPage() {
                     Course registrations, timetable slot assignments, and credit statements are processed
                     to automate schedule coordination and official credit ledgers.
                     Assigned teachers share internal assessment marks in FYIMP. If enabled, an external AI provider reads teacher instructions and component names. FYIMP compares scores and calculates totals locally.
+                    Students missing previous-semester records also submit those past courses once directly into historical registration storage (kept separate from active classes and current exports).
                   </p>
                 </div>
               </div>

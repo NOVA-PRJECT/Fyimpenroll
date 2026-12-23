@@ -10,7 +10,7 @@ const { currentConsentStatus } = require('../backend/dist/core/auth/consent-stat
 const read = file => require('node:fs').readFileSync(require.resolve('../' + file), 'utf8')
 
 test('assessment policy requires renewed acceptance and matches the public pages', async () => {
-  assert.equal(CURRENT_POLICY_VERSION, '2026-12-21')
+  assert.equal(CURRENT_POLICY_VERSION, '2026-12-23')
   for (const route of ['privacy-policy','terms-of-use','consent']) {
     const page = read('frontend/src/app/' + route + '/page.tsx')
     assert.ok(page.includes(CURRENT_POLICY_VERSION))
@@ -30,7 +30,8 @@ test('API rejects old and partial schemas, and upgrade invalidates outstanding l
   const registerMig = read('supabase/migrations/20261221000000_rename_cap_to_register_number.sql')
   const indexMig = '20261222053636_assessment_foreign_key_indexes.sql'
   const yearMig = '20261222162000_academic_year_integer.sql'
-  const db = await openFinalDatabase({omitFeatures:[first,second,'assessment_release.sql','20261221000000_rename_cap_to_register_number.sql',indexMig,yearMig]})
+  const pastMig = '20261223000000_past_registration_backfill.sql'
+  const db = await openFinalDatabase({omitFeatures:[first,second,'assessment_release.sql','20261221000000_rename_cap_to_register_number.sql',indexMig,yearMig,pastMig]})
   t.after(() => db.close())
   const health = new HealthController({admin:{rpc:async name=>{
     assert.equal(name,'production_readiness')

@@ -1,3 +1,4 @@
+import { formatSafeError } from '../../../core/logging/safe-error';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Redis } from '@upstash/redis';
 import { FileConstraintStoreService } from './file-constraint-store.service';
@@ -398,6 +399,6 @@ export async function runGenerationJob(
       await redis.set(redisKey, JSON.stringify({ status: 'failed', progress: 0,
         stepMessage: `Generation failed: ${friendlyError}`, errorMessage: friendlyError, stats: currentStats, jobId,
       }), { ex: 3600 }).catch(() => {});
-    } catch (dbErr) { console.error('Warning: Failed to confirm DB job failure status'); }
+    } catch (dbErr) { console.error(`Warning: Failed to confirm DB job failure status: ${formatSafeError(dbErr)}`); }
   }
 }
