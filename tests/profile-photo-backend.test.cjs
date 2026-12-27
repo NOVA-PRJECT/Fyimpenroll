@@ -546,3 +546,70 @@ test('PGlite schema enforces versioned photo paths and durable storage_cleanup_t
     await db.close()
   }
 })
+
+test('AuthGuard skips departments join for cached photo-exempt students and re-checks on promotion', async () => {
+  const selects = []
+  let deptFallbacks = 0
+  let currentStudent = {
+    id: 'stu-pes',
+    department_id: 'dept-pes',
+    campus_id: 'camp-1',
+    must_change_password: false,
+    current_semester: 3,
+    full_name: 'PES Student',
+    register_number: 'PE25ICSR001',
+    academic_year_joined: 2025,
+    profile_photo_path: null,
+  }
+  const currentMeta = {
+    role: 'student',
+    department_id: 'dept-pes',
+    accepted_policy_version: CURRENT_POLICY_VERSION,
+    photo_checked_dept: 'dept-pes',
+    photo_checked_sem: 3,
+    photo_eligible: false,
+    past_reg_done_sem: 3,
+    past_reg_done_dept: 'dept-pes',
+  }
+  const supabaseMock = {
+    admin: {
+      auth: {
+        getUser: async () => ({ data: { user: { id: 'stu-pes', email: 'pes@test', app_metadata: { ...currentMeta } } }, error: null }),
+        admin: { updateUserById: async () => ({ error: null }) },
+      },
+      from: table => {
+        const q = {
+          select: cols => {
+            if (table === 'students') selects.push(cols)
+            return q
+          },
+          eq: () => q,
+          maybeSingle: async () => {
+            if (table === 'students') return { data: currentStudent, error: null }
+            if (table === 'departments') {
+              deptFallbacks++
+              return { data: { code: 'PES', name: 'Physical Education & Sports' }, error: null }
+            }
+            if (table === 'campus_settings') return { data: { campus_id: 'camp-1', term_version: 0, academic_year: 2026 }, error: null }
+            return { data: null, error: null }
+          },
+        }
+        return q
+      },
+    },
+  }
+  const guard = new AuthGuard(supabaseMock)
+
+  // 1. Same dept + sem (PES Sem 3) skips departments join entirely
+  assert.equal(await guard.canActivate(makeExecContext('/api/student/dashboard-summary')), true)
+  assert.equal(selects[0].includes('departments('), false)
+  assert.equal(deptFallbacks, 0)
+
+  // 2. Promoted to Sem 4 -> PES becomes photo-eligible and fallback department check blocks access
+  currentStudent = { ...currentStudent, current_semester: 4 }
+  await assert.rejects(
+    guard.canActivate(makeExecContext('/api/student/dashboard-summary')),
+    err => err.getStatus() === 403 && err.getResponse().profile_photo_required === true,
+  )
+  assert.equal(deptFallbacks, 1)
+})

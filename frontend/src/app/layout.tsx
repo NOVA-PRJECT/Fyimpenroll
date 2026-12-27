@@ -48,7 +48,9 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const nonce = (await headers()).get('x-nonce') ?? undefined
+  const requestHeaders = await headers()
+  const nonce = requestHeaders.get('x-nonce') ?? undefined
+  const initialDataScope = requestHeaders.get('x-fyimp-data-scope') || undefined
   return (
     <html lang="en" className="scroll-smooth" suppressHydrationWarning>
       <head>
@@ -62,7 +64,7 @@ export default async function RootLayout({
         />
       </head>
       <body className="antialiased">
-        <PwaProvider><DataProvider>
+        <PwaProvider><DataProvider initialDataScope={initialDataScope}>
         <ApiRefreshInit />
         {children}
         <LogoutDialog />

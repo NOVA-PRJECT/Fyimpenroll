@@ -6,6 +6,8 @@ import { refreshDatasets } from '@/core/data-cache'
 import LoadingState, { LoadingIndicator } from '@/components/LoadingState'
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react'
+import { semestersForParity, type SemesterParity } from '@fyimp/contracts'
+import SemesterFilterButtons from '@/components/SemesterFilterButtons'
 import {
   ReactFlow,
   Background,
@@ -363,14 +365,22 @@ const nodeTypes = {
 
 export default function TeacherAssignmentTab({
   onDirtyChange,
+  semesterParity = 'odd',
 }: {
   onDirtyChange?: (isDirty: boolean) => void
+  semesterParity?: SemesterParity
 } = {}) {
   const dataRevision = useDataRevision(["catalogue","people","assignments"])
   const [loading, setLoading] = useState(true)
   const [faculty, setFaculty] = useState<Teacher[]>([])
   const [courses, setCourses] = useState<Course[]>([])
   const [semesterFilter, setSemesterFilter] = useState<number | 'all'>('all')
+
+  useEffect(() => {
+    if (semesterFilter !== 'all' && !semestersForParity(semesterParity).includes(semesterFilter)) {
+      setSemesterFilter('all')
+    }
+  }, [semesterParity, semesterFilter])
   const [searchQuery, setSearchQuery] = useState('')
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -958,25 +968,13 @@ export default function TeacherAssignmentTab({
             />
           </div>
 
-          <select
+          <SemesterFilterButtons
+            parity={semesterParity}
+            includeAll
             value={semesterFilter}
-            onChange={(e) => setSemesterFilter(e.target.value === 'all' ? 'all' : Number(e.target.value))}
-            style={{
-              padding: '8px 12px',
-              borderRadius: '8px',
-              border: "1px solid var(--portal-strong-border,#cbd5e1)",
-              fontSize: '13px',
-              background: "var(--portal-surface,#fff)",
-              outline: 'none',
-            }}
-          >
-            <option value="all">All Semesters</option>
-            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((s) => (
-              <option key={s} value={s}>
-                Semester {s}
-              </option>
-            ))}
-          </select>
+            label="Filter courses by semester"
+            onChange={setSemesterFilter}
+          />
 
           <button
             onClick={() => void refreshDatasets(['/api/assignments/courses'], fetchData)}

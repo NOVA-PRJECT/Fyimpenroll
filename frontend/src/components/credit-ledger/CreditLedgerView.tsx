@@ -170,8 +170,7 @@ export default function CreditLedgerView({
     unresolvedRequirementNote,
   } = data
 
-  const exportUrl = (fmt: 'csv' | 'xlsx') =>
-    `/api/export/credit-ledger/${studentId || 'me'}?format=${fmt}`
+  const exportExcelUrl = `/api/export/credit-ledger/${studentId || 'me'}?format=xlsx`
   const registeredTotal = data.totalRegisteredCredits ?? totalCredits
   const categoryTotal = categories.reduce((sum, category) => sum + category.registeredCredits, 0)
   const categoryColors = ['#3b82f6', '#14b8a6', '#a78bfa', '#f59e0b', '#38bdf8', '#f472b6']
@@ -198,15 +197,7 @@ export default function CreditLedgerView({
             </p>
             <div style={{ marginTop: '0.5rem', display: 'flex', gap: '0.5rem' }}>
               <a
-                href={exportUrl('csv')}
-                download
-                className={styles.backBtn}
-                style={{ textDecoration: 'none', fontSize: '0.8rem', padding: '0.35rem 0.75rem' }}
-              >
-                Export CSV
-              </a>
-              <a
-                href={exportUrl('xlsx')}
+                href={exportExcelUrl}
                 download
                 className={styles.backBtn}
                 style={{ textDecoration: 'none', fontSize: '0.8rem', padding: '0.35rem 0.75rem' }}

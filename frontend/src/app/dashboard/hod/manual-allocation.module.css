@@ -1,0 +1,590 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.headerCard {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 1.25rem;
+  background: var(--portal-surface, #ffffff);
+  border-radius: 12px;
+  border: 1px solid var(--portal-strong-border, #e2e8f0);
+  min-width: 0;
+}
+
+.headerInfo {
+  min-width: 0;
+  flex: 1 1 15rem;
+}
+
+.title {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--portal-brand-text, #002147);
+  margin: 0;
+}
+
+.subtitle {
+  font-size: 0.82rem;
+  color: var(--portal-muted, #64748b);
+  margin: 0.25rem 0 0 0;
+}
+
+.headerControls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.controlLabel {
+  font-size: 0.82rem;
+  color: var(--portal-info-text, #475569);
+  font-weight: 500;
+}
+
+.refreshBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.85rem;
+  min-height: 2.15rem;
+  border-radius: 8px;
+  border: 1px solid var(--portal-strong-border, #cbd5e1);
+  background: var(--portal-surface, #ffffff);
+  color: var(--portal-info-text, #475569);
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.refreshBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.errorBanner {
+  padding: 0.85rem 1.25rem;
+  border-radius: 8px;
+  background: var(--portal-danger-bg, #fee2e2);
+  border: 1px solid var(--portal-danger-border, #f87171);
+  color: var(--portal-danger-text, #b91c1c);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.successBanner {
+  padding: 0.85rem 1.25rem;
+  border-radius: 8px;
+  background: var(--portal-success-bg, #dcfce7);
+  border: 1px solid var(--portal-success-border, #86efac);
+  color: var(--portal-success-text, #15803d);
+  font-size: 0.85rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.mainGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1.2fr);
+  gap: 1.25rem;
+  min-width: 0;
+  align-items: start;
+}
+
+.panelCard {
+  background: var(--portal-surface, #ffffff);
+  border-radius: 12px;
+  border: 1px solid var(--portal-strong-border, #e2e8f0);
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.panelHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  min-width: 0;
+}
+
+.panelTitle {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--portal-brand-text, #002147);
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.panelHint {
+  font-size: 0.75rem;
+  color: var(--portal-muted, #64748b);
+}
+
+.awaitingBox {
+  padding: 1.75rem 1rem;
+  text-align: center;
+  color: var(--portal-muted, #64748b);
+}
+
+.emptyBox {
+  padding: 2.5rem 1rem;
+  text-align: center;
+  color: var(--portal-muted, #64748b);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.emptyTitle {
+  margin: 0;
+  font-weight: 600;
+  color: var(--portal-brand-text, #0f172a);
+}
+
+.emptyText {
+  font-size: 0.78rem;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.studentCard {
+  background: var(--portal-info-bg, #f8fafc);
+  border-radius: 10px;
+  border: 1px solid var(--portal-strong-border, #e2e8f0);
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.studentHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.studentMeta {
+  min-width: 0;
+  flex: 1 1 10rem;
+}
+
+.studentName {
+  margin: 0;
+  font-weight: 600;
+  font-size: 0.92rem;
+  color: var(--portal-brand-text, #0f172a);
+  overflow-wrap: anywhere;
+}
+
+.studentReg {
+  margin: 0.2rem 0 0 0;
+  font-size: 0.75rem;
+  color: var(--portal-muted, #64748b);
+  font-family: monospace;
+  overflow-wrap: anywhere;
+}
+
+.unresolvedBadge {
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  background: var(--portal-warning-bg, #fef3c7);
+  color: var(--portal-warning-text, #b45309);
+  border: 1px solid var(--portal-warning-border, #fde68a);
+  white-space: nowrap;
+}
+
+.slotList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.slotRow {
+  background: var(--portal-surface, #ffffff);
+  border-radius: 6px;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--portal-strong-border, #e2e8f0);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  min-width: 0;
+}
+
+.slotInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.slotTitle {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--portal-info-text, #1e40af);
+  overflow-wrap: anywhere;
+}
+
+.choicesRow {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.choicesLabel {
+  font-size: 0.7rem;
+  color: var(--portal-muted, #64748b);
+}
+
+.choicesNone {
+  font-size: 0.7rem;
+  color: var(--portal-info-text, #94a3b8);
+}
+
+.choiceChip {
+  font-size: 0.7rem;
+  background: var(--portal-info-bg, #f1f5f9);
+  border: 1px solid var(--portal-strong-border, #e2e8f0);
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+  color: var(--portal-info-text, #475569);
+}
+
+.allocateBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.8rem;
+  min-height: 2.25rem;
+  border-radius: 6px;
+  background: #1e40af;
+  border: none;
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.capacityList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.capacityCard {
+  background: var(--portal-info-bg, #f8fafc);
+  border-radius: 8px;
+  border: 1px solid var(--portal-strong-border, #e2e8f0);
+  padding: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.capacityHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.65rem;
+  min-width: 0;
+}
+
+.capacityInfo {
+  min-width: 0;
+  flex: 1 1 10rem;
+}
+
+.courseCode {
+  font-size: 0.72rem;
+  font-family: monospace;
+  color: var(--portal-info-text, #1e40af);
+}
+
+.courseTitle {
+  margin: 0.1rem 0 0 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--portal-brand-text, #0f172a);
+  overflow-wrap: anywhere;
+}
+
+.seatsBadge {
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.seatsFull {
+  background: var(--portal-danger-bg, #fee2e2);
+  color: var(--portal-danger-text, #dc2626);
+  border: 1px solid var(--portal-danger-border, #fecaca);
+}
+
+.seatsOpen {
+  background: var(--portal-success-bg, #dcfce7);
+  color: var(--portal-success-text, #15803d);
+  border: 1px solid var(--portal-success-border, #bbf7d0);
+}
+
+.capacityMeta {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  font-size: 0.72rem;
+  color: var(--portal-muted, #64748b);
+}
+
+.progressTrack {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--portal-info-bg, #e2e8f0);
+  overflow: hidden;
+}
+
+.progressFill {
+  height: 100%;
+  background: #1e40af;
+}
+
+.progressFillFull {
+  background: #ef4444;
+}
+
+.modalOverlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 1rem;
+}
+
+.modalCard {
+  background: var(--portal-surface, #ffffff);
+  border: 1px solid var(--portal-strong-border, #e2e8f0);
+  border-radius: 12px;
+  padding: 1.35rem;
+  max-width: 520px;
+  width: 100%;
+  max-height: 90dvh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.2);
+  box-sizing: border-box;
+}
+
+.modalTitle {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--portal-brand-text, #002147);
+  margin: 0;
+}
+
+.modalSubtitle {
+  font-size: 0.8rem;
+  color: var(--portal-muted, #64748b);
+  margin: 0.25rem 0 0 0;
+}
+
+.summaryBox {
+  background: var(--portal-info-bg, #f8fafc);
+  padding: 0.85rem;
+  border-radius: 8px;
+  border: 1px solid var(--portal-strong-border, #e2e8f0);
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+}
+
+.summaryRow {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.summaryLabel {
+  color: var(--portal-muted, #64748b);
+}
+
+.fieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.fieldLabel {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--portal-info-text, #475569);
+}
+
+.courseSelect {
+  width: 100%;
+  min-width: 0;
+  padding: 0.65rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid var(--portal-strong-border, #cbd5e1);
+  background: var(--portal-surface, #ffffff);
+  color: var(--portal-brand-text, #0f172a);
+  font-size: 0.85rem;
+  box-sizing: border-box;
+}
+
+.fieldStatus {
+  font-size: 0.8rem;
+  color: var(--portal-muted, #64748b);
+  overflow-wrap: anywhere;
+}
+
+.modalError {
+  padding: 0.65rem 0.85rem;
+  border-radius: 6px;
+  background: var(--portal-danger-bg, #fee2e2);
+  border: 1px solid var(--portal-danger-border, #f87171);
+  color: var(--portal-danger-text, #b91c1c);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.modalActions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-top: 0.25rem;
+}
+
+.cancelBtn {
+  padding: 0.55rem 1rem;
+  min-height: 2.4rem;
+  border-radius: 8px;
+  background: var(--portal-surface, #ffffff);
+  border: 1px solid var(--portal-strong-border, #cbd5e1);
+  color: var(--portal-info-text, #475569);
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.confirmBtn {
+  padding: 0.55rem 1.25rem;
+  min-height: 2.4rem;
+  border-radius: 8px;
+  background: #1e40af;
+  border: none;
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.confirmBtn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.emptyCapacityText {
+  font-size: 0.82rem;
+  color: var(--portal-muted, #64748b);
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .mainGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .headerCard,
+  .panelCard {
+    padding: 0.95rem;
+  }
+
+  .headerControls {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .refreshBtn {
+    width: 100%;
+  }
+
+  .slotRow {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .allocateBtn {
+    width: 100%;
+    min-height: 2.5rem;
+  }
+
+  .modalOverlay {
+    padding: 0.6rem;
+  }
+
+  .modalCard {
+    padding: 1rem;
+  }
+
+  .modalActions {
+    flex-direction: column-reverse;
+  }
+
+  .cancelBtn,
+  .confirmBtn {
+    width: 100%;
+  }
+}

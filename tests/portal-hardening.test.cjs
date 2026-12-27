@@ -61,13 +61,11 @@ test('exact report boundary works even when the provider caps page size', async 
   }
 })
 
-test('Excel worker and CSV retain column order, types and formula protection across batches', async () => {
+test('Excel worker retains column order, types and formula protection across batches and rejects CSV', async () => {
   const exporter = new ExportService(null, null)
   const rows = Array.from({length:2501}, (_, i) => Object.fromEntries(
     Array.from({length:10}, (_, j) => ['Column ' + j, j ? i : '=value'])))
-  const csv = await exporter.renderOutput(rows, 'Results', 'csv')
-  assert.equal(csv.buffer.toString().split('\r\n').length, 2502)
-  assert.match(csv.buffer.toString(), /'=value,2500/)
+  await assert.rejects(exporter.renderOutput(rows, 'Results', 'csv'), /Unknown export format/)
   const ExcelJS = require('exceljs')
   for (const subset of [rows.slice(0,1), rows]) {
     const file = await exporter.renderOutput(subset, 'Results', 'xlsx')

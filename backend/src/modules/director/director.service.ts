@@ -7,6 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common'
 import { SupabaseService } from '../../core/database/supabase.service'
+import { readCampusSemesterParity } from '../../core/database/semester-parity'
 import { AuditLoggerService } from '../../core/logging/audit-logger.service'
 import { AuthUser } from '../../core/auth/types'
 import { termOperation } from '../../core/database/term-operation'
@@ -65,6 +66,9 @@ export class DirectorService {
       .eq('campus_id', faculty.campus_id)
       .maybeSingle()
 
+    const semester_parity = await readCampusSemesterParity(this.supabase, faculty.campus_id)
+    const settingsWithParity = settings ? { ...settings, semester_parity } : null
+
     // Determine operational setup status (F54)
     let setupStatus: 'ready' | 'incomplete_geofence' | 'incomplete_registration_window' | 'uninitialized' = 'ready'
     if (!settings) {
@@ -79,7 +83,7 @@ export class DirectorService {
       directorName: faculty.full_name,
       campusId: faculty.campus_id,
       campusName: campus?.name ?? 'Unknown',
-      settings: settings ?? null,
+      settings: settingsWithParity,
       setup_status: setupStatus,
       is_ready: setupStatus === 'ready',
     }
@@ -91,6 +95,7 @@ export class DirectorService {
       min_credits?: number
       max_credits?: number
       academic_year?: number | string
+      semester_parity?: 'odd' | 'even'
     },
     user: AuthUser,
   ) {
@@ -110,6 +115,7 @@ export class DirectorService {
     if (body.min_credits !== undefined) updatePayload.min_credits = body.min_credits
     if (body.max_credits !== undefined) updatePayload.max_credits = body.max_credits
     if (body.academic_year !== undefined) updatePayload.academic_year = body.academic_year
+    if (body.semester_parity !== undefined) updatePayload.semester_parity = body.semester_parity
 
     if (Object.keys(updatePayload).length === 0) {
       throw new BadRequestException('No settings provided to update')

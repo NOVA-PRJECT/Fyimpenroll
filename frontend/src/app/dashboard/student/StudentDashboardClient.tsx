@@ -747,7 +747,7 @@ export default function StudentDashboardClient({
                    My Enrolled Courses — Semester {studentInfo?.current_semester ?? 1}
                 </h2>
                 <p className={styles.enrolledSubtitle}>
-                  Official papers registered and allocated for your current semester
+                  Courses recorded in your current semester registration
                 </p>
               </div>
               {totalRegisteredCredits > 0 && (
@@ -792,15 +792,9 @@ export default function StudentDashboardClient({
                       </div>
 
                       <div>
-                        {c.isConfirmed ? (
-                          <span className={styles.statusPillConfirmed}>
-                            <UiCheck size="1em" aria-hidden="true" className="inline-block shrink-0 align-[-0.125em]" /> {c.status}
-                          </span>
-                        ) : (
-                          <span className={styles.statusPillPending}>
-                            <UiClock size="1em" aria-hidden="true" className="inline-block shrink-0 align-[-0.125em]" /> {c.status}
-                          </span>
-                        )}
+                        <span className={styles.statusPillConfirmed}>
+                          <UiCheck size="1em" aria-hidden="true" className="inline-block shrink-0 align-[-0.125em]" /> Enrolled
+                        </span>
                       </div>
                     </div>
                   )
@@ -810,14 +804,10 @@ export default function StudentDashboardClient({
               <div className={styles.emptyCoursesCard}>
                 <div className={styles.emptyCoursesIcon}><UiFileText size="1em" aria-hidden="true" className="inline-block shrink-0 align-[-0.125em]" /></div>
                 <h3 className={styles.emptyCoursesTitle}>
-                  {hasSubmission
-                    ? 'Preferences Submitted — Allocation in Progress'
-                    : 'No Courses Registered Yet'}
+                  No Courses Enrolled Yet
                 </h3>
                 <p className={styles.emptyCoursesText}>
-                  {hasSubmission
-                    ? `Your course preferences for Semester ${studentInfo?.current_semester ?? 1} have been received. Official course allocations will appear here once finalized by the administration.`
-                    : `You have not submitted course preferences for Semester ${studentInfo?.current_semester ?? 1}. Please select your academic track and submit your ranked choices.`}
+                  No courses are currently recorded in your registration for Semester {studentInfo?.current_semester ?? 1}.
                 </p>
                 <NavigationLink
                   href="/dashboard/student/register"

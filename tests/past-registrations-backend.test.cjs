@@ -426,3 +426,85 @@ test('past_registration_backfill migration isolates term_version=-1, preserves g
     /Only previous semesters/,
   )
 })
+
+test('AuthGuard caches cleared past registrations per (department_id, current_semester) and invalidates on promotion', async () => {
+  const { CURRENT_POLICY_VERSION } = require('../backend/dist/modules/consent/consent.constants')
+  const studentId = uid(801), deptId = uid(802), campusId = uid(803), nextDeptId = uid(804)
+  let pastRegQueries = 0
+  let updatedMeta = null
+  let currentStudent = {
+    id: studentId,
+    full_name: 'Cached Student',
+    register_number: 'IT25ICSR024',
+    current_semester: 2,
+    academic_year_joined: 2025,
+    must_change_password: false,
+    department_id: deptId,
+    campus_id: campusId,
+    profile_photo_path: null,
+    departments: { code: 'CS', name: 'Computer Science' },
+  }
+  let currentMeta = {
+    role: 'student',
+    department_id: deptId,
+    accepted_policy_version: CURRENT_POLICY_VERSION,
+    past_reg_done_sem: 2,
+    past_reg_done_dept: deptId,
+  }
+  const db = makeMockDb({
+    student: currentStudent,
+    regs: [],
+    blueprints: [
+      { ...sampleBlueprint(1), department_id: deptId },
+      { ...sampleBlueprint(1), department_id: nextDeptId },
+    ],
+  })
+  db.admin.auth.getUser = async () => ({
+    data: { user: { id: studentId, email: 's@example.test', app_metadata: { ...currentMeta } } },
+    error: null,
+  })
+  db.admin.auth.admin = {
+    updateUserById: async (_id, payload) => { updatedMeta = payload.app_metadata; return { error: null } },
+  }
+  const origFrom = db.admin.from.bind(db.admin)
+  db.admin.from = table => {
+    if (table === 'student_registrations' || table === 'semester_blueprints') pastRegQueries++
+    if (table === 'students') {
+      const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: currentStudent, error: null }) }
+      return q
+    }
+    if (table === 'campus_settings') {
+      const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: { campus_id: campusId, term_version: 0, academic_year: 2026 }, error: null }) }
+      return q
+    }
+    return origFrom(table)
+  }
+  const guard = new AuthGuard({ admin: db.admin })
+  const makeCtx = url => ({
+    switchToHttp: () => ({
+      getRequest: () => ({ method: 'GET', url, originalUrl: url, headers: { authorization: 'Bearer tok' }, cookies: {} }),
+    }),
+  })
+
+  // 1. Cache hit skips both student_registrations and semester_blueprints queries
+  assert.equal(await guard.canActivate(makeCtx('/api/student/dashboard-summary')), true)
+  assert.equal(pastRegQueries, 0)
+
+  // 2. Promotion (sem 2 -> sem 3) invalidates cache and re-checks DB, blocking incomplete student without caching
+  currentStudent = { ...currentStudent, current_semester: 3 }
+  await assert.rejects(
+    guard.canActivate(makeCtx('/api/student/dashboard-summary')),
+    err => err.getStatus() === 403 && err.getResponse().past_registration_required === true,
+  )
+  assert.ok(pastRegQueries > 0)
+  assert.notEqual(updatedMeta?.past_reg_done_sem, 3, 'incomplete student must never be cached as done for the new semester')
+
+  // 3. Department transfer also invalidates cache
+  currentStudent = { ...currentStudent, current_semester: 2, department_id: nextDeptId }
+  pastRegQueries = 0
+  await assert.rejects(
+    guard.canActivate(makeCtx('/api/student/dashboard-summary')),
+    err => err.getStatus() === 403 && err.getResponse().past_registration_required === true,
+  )
+  assert.ok(pastRegQueries > 0)
+})

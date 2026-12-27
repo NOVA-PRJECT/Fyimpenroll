@@ -1,6 +1,7 @@
 'use client'
 
-import { currentIstYear } from '@fyimp/contracts';
+import { currentIstYear, semestersForParity, type SemesterParity } from '@fyimp/contracts';
+import SemesterFilterButtons from '@/components/SemesterFilterButtons';
 import { useDataRevision } from '@/core/hooks/useDataRevision'
 import { refreshDatasets, invalidateData } from '@/core/data-cache'
 
@@ -93,6 +94,8 @@ export default function CampusDirectorTimetablePage() {
   const dataRevision = useDataRevision(["catalogue","people","enrollment","assignments","timetable","settings","jobs"])
   const [academicYear, setAcademicYear] = useState<number>(currentIstYear);
   const [semester, setSemester] = useState(1);
+  const [semesterParity, setSemesterParity] = useState<SemesterParity>('odd');
+  const termDefaultsApplied = useRef(false);
   const [registrationClosed, setRegistrationClosed] = useState(false);
   const [settingsReady, setSettingsReady] = useState(false);
   const [settingsError, setSettingsError] = useState<string | null>(null);
@@ -315,6 +318,16 @@ export default function CampusDirectorTimetablePage() {
         if (!res.ok || !data.settings) throw new Error('Campus settings couldn’t be loaded. Please try again.');
         setCurrentDeadline(data.settings.deadline ?? null);
         setRegistrationClosed(!data.settings.deadline || new Date() >= new Date(data.settings.deadline));
+        const savedParity: SemesterParity = data.settings.semester_parity === 'even' ? 'even' : 'odd';
+        setSemesterParity(savedParity);
+        if (!termDefaultsApplied.current) {
+          termDefaultsApplied.current = true;
+          if (typeof data.settings.academic_year === 'number') {
+            setAcademicYear(data.settings.academic_year);
+          }
+          const validSems = semestersForParity(savedParity);
+          setSemester((prev) => (validSems.includes(prev) ? prev : validSems[0]));
+        }
         setSettingsReady(true);
         setSettingsError(null);
       } catch (error) {
@@ -810,20 +823,14 @@ export default function CampusDirectorTimetablePage() {
               </div>
 
               <div className={styles.fieldGroup}>
-                <label className={styles.label} htmlFor="timetable-semester">Semester</label>
-                <select
-                  id="timetable-semester"
-                  className={styles.select}
+                <span className={styles.label}>Semester ({semesterParity === 'even' ? 'Even' : 'Odd'})</span>
+                <SemesterFilterButtons
+                  parity={semesterParity}
                   value={semester}
+                  label="Timetable semester"
                   disabled={publishing || manualEditing}
-                  onChange={(e) => setSemester(Number(e.target.value))}
-                >
-                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((s) => (
-                    <option key={s} value={s}>
-                      Semester {s}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setSemester}
+                />
               </div>
 
               {/* Rules & Constraints Modal Trigger Button */}

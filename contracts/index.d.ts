@@ -2,6 +2,11 @@ export const ROLES: Readonly<{ SUPER_ADMIN: 'superadmin'; CAMPUS_DIRECTOR: 'camp
   TEACHING_STAFF: 'teaching_staff'; TEACHER: 'teacher'; STUDENT: 'student' }>
 export const ROLE_VALUES: readonly ['superadmin', 'campus_director', 'hod', 'teaching_staff', 'teacher', 'student']
 export type Role = typeof ROLE_VALUES[number]
+export const SEMESTER_PARITIES: readonly ['odd', 'even']
+export type SemesterParity = typeof SEMESTER_PARITIES[number]
+export const ODD_SEMESTERS: readonly [1, 3, 5, 7, 9]
+export const EVEN_SEMESTERS: readonly [2, 4, 6, 8, 10]
+export function semestersForParity(parity?: SemesterParity | null): readonly number[]
 export const ENROLLMENT_SLOT_COUNT: 8
 export type DataDomain = 'catalogue' | 'people' | 'settings' | 'enrollment' | 'assignments' | 'timetable' | 'attendance' | 'signin' | 'jobs' | 'logs'
 export const DATA_DOMAINS: readonly DataDomain[]

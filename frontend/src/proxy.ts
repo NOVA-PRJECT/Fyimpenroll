@@ -3,7 +3,7 @@ import { DASHBOARD_ROLE_MAP, ROLE_DASHBOARD_MAP } from './core/security/routeCon
 import { Role, ROLES } from './core/constants/roles'
 
 type ProfileCheck =
-  | { kind: 'authorized'; role: Role; consentAccepted: boolean; profilePhotoRequired: boolean; registerNumberRequired: boolean; pastRegistrationRequired: boolean; mustChangePassword?: boolean }
+  | { kind: 'authorized'; role: Role; dataScope?: string; consentAccepted: boolean; profilePhotoRequired: boolean; registerNumberRequired: boolean; pastRegistrationRequired: boolean; mustChangePassword?: boolean }
   | { kind: 'restricted'; role: Role; mustChangePassword: true }
   | { kind: 'unauthorized' }
   | { kind: 'unavailable' }
@@ -51,6 +51,7 @@ async function resolveRoleFromBackend(token: string): Promise<ProfileCheck> {
     return {
       kind: 'authorized',
       role: payload.role as Role,
+      dataScope: typeof payload?.dataScope === 'string' && payload.dataScope.length > 0 ? payload.dataScope : undefined,
       consentAccepted: payload.consent.accepted,
       profilePhotoRequired: Boolean(payload?.profile_photo?.required),
       registerNumberRequired: Boolean(payload?.register_number?.required),
@@ -119,7 +120,7 @@ function attachAuthCookies(response: NextResponse, token: string, refreshToken?:
   return response
 }
 
-async function route(request: NextRequest, next: () => NextResponse) {
+async function route(request: NextRequest, next: (verifiedDataScope?: string) => NextResponse) {
   const pathname = request.nextUrl.pathname
   const isLoginRoute = pathname.startsWith('/login')
   const isDashboardRoute = pathname === '/dashboard' || pathname.startsWith('/dashboard/')
@@ -282,7 +283,7 @@ async function route(request: NextRequest, next: () => NextResponse) {
     }
   }
 
-  const response = next()
+  const response = next(isDashboardRoute || isSharedChangePasswordRoute ? profile.dataScope : undefined)
   if (refreshedTokens) attachAuthCookies(response, refreshedTokens.token, refreshedTokens.refreshToken)
   return response
 }
@@ -304,9 +305,14 @@ export async function proxy(request: NextRequest) {
     "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
   ].join('; ')
   const headers = new Headers(request.headers)
+  // Always strip any client-supplied internal scope header before route() runs.
+  headers.delete('x-fyimp-data-scope')
   headers.set('x-nonce', nonce)
   headers.set('Content-Security-Policy', csp)
-  const response = await route(request, () => NextResponse.next({ request: { headers } }))
+  const response = await route(request, (verifiedDataScope?: string) => {
+    if (verifiedDataScope) headers.set('x-fyimp-data-scope', verifiedDataScope)
+    return NextResponse.next({ request: { headers } })
+  })
   response.headers.set('Content-Security-Policy', csp)
   if (path === '/og-image.png') {
     response.headers.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800')

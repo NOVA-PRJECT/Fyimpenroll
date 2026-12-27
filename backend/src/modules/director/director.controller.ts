@@ -43,6 +43,7 @@ export class DirectorController {
       min_credits?: number
       max_credits?: number
       academic_year?: number | string
+      semester_parity?: 'odd' | 'even'
     },
     @CurrentUser() user: AuthUser,
   ) {

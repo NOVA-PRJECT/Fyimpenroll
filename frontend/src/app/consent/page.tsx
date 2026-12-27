@@ -12,16 +12,14 @@ import { Role } from '@/core/constants/roles'
 import {
   ShieldCheck,
   MapPin,
-  FileText,
-  ExternalLink,
   ArrowRight,
   LogOut,
   AlertCircle,
   UserCheck,
   BookOpen,
   CalendarCheck,
-  Shield,
   Loader2,
+  ExternalLink,
 } from 'lucide-react'
 
 export default function ConsentPage() {
@@ -48,8 +46,15 @@ export default function ConsentPage() {
 
         const profileData = await profileRes.json()
         const needsPhoto = Boolean(profileData?.profile_photo?.required)
-        setUserRole(profileData.role as Role)
+        const role = profileData.role as Role
+        setUserRole(role)
         setProfilePhotoRequired(needsPhoto)
+
+        const dest = needsPhoto
+          ? '/profile-photo'
+          : role
+            ? ROLE_DASHBOARD_MAP[role] || '/dashboard/student'
+            : '/dashboard/student'
 
         if (statusRes.ok) {
           const statusData = await statusRes.json()
@@ -57,18 +62,14 @@ export default function ConsentPage() {
             setCurrentVersion(statusData.currentVersion)
           }
 
-          // If already accepted, redirect straight to profile-photo gate or role dashboard
           if (statusData.accepted) {
-            const dest = needsPhoto
-              ? '/profile-photo'
-              : profileData.role
-                ? ROLE_DASHBOARD_MAP[profileData.role as Role] || '/dashboard/student'
-                : '/dashboard/student'
             router.replace(dest)
             return
           }
         }
-      } catch (err) {
+
+        router.prefetch(dest)
+      } catch {
         console.error('Failed to verify consent status')
       } finally {
         setChecking(false)
@@ -116,7 +117,7 @@ export default function ConsentPage() {
         <PortalHeader variant="none" />
         <main className={styles.loadingContainer}>
           <div className={styles.spinner} />
-          <p className={styles.loadingText}>Checking consent and account status...</p>
+          <p className={styles.loadingText}>Checking consent status…</p>
         </main>
         <PortalFooter />
       </div>
@@ -125,7 +126,6 @@ export default function ConsentPage() {
 
   return (
     <div className={styles.pageWrapper}>
-      {/* Institutional Portal Header */}
       <PortalHeader
         variant="none"
         rightAction={
@@ -133,7 +133,7 @@ export default function ConsentPage() {
             type="button"
             onClick={handleSignOut}
             disabled={loading}
-            className="text-xs font-medium px-3.5 py-1.5 border border-[color:var(--portal-strong-border,#e2e8f0)] hover:bg-[color:var(--portal-info-bg,#f1f5f9)] hover:text-[color:var(--portal-brand-text,#0f172a)] text-[color:var(--portal-info-text,#475569)] rounded-lg transition-colors flex items-center gap-1.5"
+            className="text-xs font-medium px-3 py-1.5 border border-[color:var(--portal-strong-border,#e2e8f0)] hover:bg-[color:var(--portal-info-bg,#f1f5f9)] hover:text-[color:var(--portal-brand-text,#0f172a)] text-[color:var(--portal-info-text,#475569)] rounded-lg transition-colors flex items-center gap-1.5"
           >
             <LogOut size={13} />
             <span>Sign Out</span>
@@ -141,134 +141,69 @@ export default function ConsentPage() {
         }
       />
 
-      {/* Main Container */}
       <main className={styles.mainContent}>
-        <div className={styles.card}>
-          {/* Executive Card Header */}
-          <div className={styles.cardHeader}>
-            <div className={styles.shieldEmblem}>
-              <ShieldCheck size={28} className={styles.shieldIcon} />
+        <section className={styles.card} aria-labelledby="consent-title">
+          <header className={styles.cardHeader}>
+            <div className={styles.headerTop}>
+              <div className={styles.shieldEmblem} aria-hidden="true">
+                <ShieldCheck size={20} />
+              </div>
+              <span className={styles.versionBadge}>Policy {currentVersion}</span>
             </div>
-            <div className={styles.versionBadge}>
-              Policy Update • Version {currentVersion}
-            </div>
-            <h1 className={styles.title}>Data Privacy & Terms Agreement</h1>
+            <h1 id="consent-title" className={styles.title}>Privacy &amp; Terms Consent</h1>
             <p className={styles.subtitle}>
-              Five Year Integrated Masters Programme  (FYIMP)
-              </p>
-            <div className={styles.goldLine} />
-          </div>
-
-          {/* Card Body */}
-          <div className={styles.cardBody}>
-            <p className={styles.introNotice}>
-              Please review how your data is collected and protected before accessing the institutional portal.
+              Confirm you agree to continue to the FYIMP Portal.
             </p>
+          </header>
 
-            <div className={styles.dataGrid}>
-              {/* 1. Identity Information */}
-              <div className={styles.dataCard}>
-                <div className={styles.cardIconCol}>
-                  <div className={styles.iconCircle}>
-                    <UserCheck size={18} />
-                  </div>
-                </div>
-                <div className={styles.cardBodyCol}>
-                  <h3 className={styles.itemTitle}>Identity Information</h3>
-                  <p className={styles.itemDesc}>
-                    Name, registration number, department, and campus affiliation are used solely to route your account
-                    to authorized courses, timetables, and departmental records.
-                  </p>
-                </div>
-              </div>
+          <div className={styles.cardBody}>
+            <ul className={styles.pointsList}>
+              <li className={styles.pointItem}>
+                <UserCheck size={16} className={styles.pointIcon} aria-hidden="true" />
+                <span><strong>Identity:</strong> Name, register number, department, and campus scope your account.</span>
+              </li>
+              <li className={styles.pointItem}>
+                <BookOpen size={16} className={styles.pointIcon} aria-hidden="true" />
+                <span><strong>Academics:</strong> Registrations, timetables, credits, and internal assessment marks.</span>
+              </li>
+              <li className={styles.pointItem}>
+                <CalendarCheck size={16} className={styles.pointIcon} aria-hidden="true" />
+                <span><strong>Attendance:</strong> Period attendance and daily campus check-in status.</span>
+              </li>
+              <li className={`${styles.pointItem} ${styles.pointHighlight}`}>
+                <MapPin size={16} className={styles.pointHighlightIcon} aria-hidden="true" />
+                <span><strong>No GPS stored:</strong> Location checks campus boundary momentarily and is discarded immediately.</span>
+              </li>
+            </ul>
 
-              {/* 2. Academic Coordination Data */}
-              <div className={styles.dataCard}>
-                <div className={styles.cardIconCol}>
-                  <div className={styles.iconCircle}>
-                    <BookOpen size={18} />
-                  </div>
-                </div>
-                <div className={styles.cardBodyCol}>
-                  <h3 className={styles.itemTitle}>Academic Coordination Data</h3>
-                  <p className={styles.itemDesc}>
-                    Course registrations, timetable slot assignments, and credit statements are processed
-                    to automate schedule coordination and official credit ledgers.
-                    Assigned teachers share internal assessment marks in FYIMP. If enabled, an external AI provider reads teacher instructions and component names. FYIMP compares scores and calculates totals locally.
-                    Students missing previous-semester records also submit those past courses once directly into historical registration storage (kept separate from active classes and current exports).
-                  </p>
-                </div>
-              </div>
-
-              {/* 3. Attendance Tracking */}
-              <div className={styles.dataCard}>
-                <div className={styles.cardIconCol}>
-                  <div className={styles.iconCircle}>
-                    <CalendarCheck size={18} />
-                  </div>
-                </div>
-                <div className={styles.cardBodyCol}>
-                  <h3 className={styles.itemTitle}>Attendance Tracking</h3>
-                  <p className={styles.itemDesc}>
-                    Class period attendance marked by instructors and campus check-in status (on-time,
-                    late, early-leave) help maintain official university statutory attendance records.
-                  </p>
-                </div>
-              </div>
-
-              {/* 4. Zero GPS Coordinate Retention (Highlight) */}
-              <div className={`${styles.dataCard} ${styles.highlightCard}`}>
-                <div className={styles.cardIconCol}>
-                  <div className={`${styles.iconCircle} ${styles.highlightIconCircle}`}>
-                    <MapPin size={18} />
-                  </div>
-                </div>
-                <div className={styles.cardBodyCol}>
-                  <div className={styles.highlightHeader}>
-                    <h3 className={styles.highlightTitle}>Zero GPS Coordinate Retention</h3>
-                    <span className={styles.privacyGuaranteeTag}>Privacy Guaranteed</span>
-                  </div>
-                  <p className={styles.itemDesc}>
-                    <strong>Momentary verification only:</strong> Device location coordinates are sent for a single momentary
-                    check to confirm presence within the campus boundary and are discarded immediately.
-                  </p>
-                  <p className={styles.privacyNote}>
-                    <Shield size={13} className={styles.privacyShieldIcon} />
-                    <span>Exact GPS coordinates are never stored in any database, never tracked in the background, and never shared.</span>
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Legal Documents */}
-            <div className={styles.legalSection}>
-              <span className={styles.legalLabel}>Statutory Documentation</span>
-              <p className={styles.legalDesc}>
-                You can review our complete institutional legal and privacy frameworks at any time:
-              </p>
-              <div className={styles.legalLinksRow}>
-                <Link href="/privacy-policy" className={styles.legalCardLink}>
-                  <FileText size={16} className={styles.legalIcon} />
-                  <span className={styles.legalLinkText}>Read Full Privacy Policy</span>
-                  <ExternalLink size={14} className={styles.extIcon} />
-                </Link>
-                <Link href="/terms-of-use" className={styles.legalCardLink}>
-                  <FileText size={16} className={styles.legalIcon} />
-                  <span className={styles.legalLinkText}>Read Terms of Use</span>
-                  <ExternalLink size={14} className={styles.extIcon} />
-                </Link>
-              </div>
+            <div className={styles.linksRow}>
+              <span className={styles.linksPrompt}>Full documents:</span>
+              <Link href="/privacy-policy" target="_blank" rel="noopener noreferrer" className={styles.docLink}>
+                Privacy Policy <ExternalLink size={12} aria-hidden="true" />
+              </Link>
+              <span className={styles.linkDot} aria-hidden="true">·</span>
+              <Link href="/terms-of-use" target="_blank" rel="noopener noreferrer" className={styles.docLink}>
+                Terms of Use <ExternalLink size={12} aria-hidden="true" />
+              </Link>
             </div>
 
             {error && (
-              <div className={styles.errorAlert}>
-                <AlertCircle size={17} />
+              <div className={styles.errorAlert} role="alert">
+                <AlertCircle size={16} aria-hidden="true" />
                 <span>{error}</span>
               </div>
             )}
 
-            {/* Action Buttons */}
             <div className={styles.actions}>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                disabled={loading}
+                className={styles.declineButton}
+              >
+                <LogOut size={15} aria-hidden="true" />
+                <span>Decline</span>
+              </button>
               <button
                 type="button"
                 onClick={handleAccept}
@@ -277,36 +212,25 @@ export default function ConsentPage() {
               >
                 {loading ? (
                   <>
-                    <Loader2 size={18} className="animate-spin" />
-                    <span>Recording Consent...</span>
+                    <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                    <span>Saving…</span>
                   </>
                 ) : (
                   <>
-                    <span>I Agree &amp; Continue to Portal</span>
-                    <ArrowRight size={18} />
+                    <span>I Agree &amp; Continue</span>
+                    <ArrowRight size={16} aria-hidden="true" />
                   </>
                 )}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleSignOut}
-                disabled={loading}
-                className={styles.declineButton}
-              >
-                <LogOut size={16} />
-                <span>Decline &amp; Sign Out</span>
               </button>
             </div>
 
             <p className={styles.complianceNotice}>
-              Consent acceptance is timestamped and recorded in an immutable audit ledger in accordance with university statutory compliance regulations.
+              By continuing, your acceptance is timestamped in the institutional audit log.
             </p>
           </div>
-        </div>
+        </section>
       </main>
 
-      {/* Institutional Portal Footer */}
       <PortalFooter />
     </div>
   )

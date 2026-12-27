@@ -14,6 +14,7 @@ import { currentConsentStatus } from '../consent-status'
 import { resolveProfilePhotoState, type ProfilePhotoState } from '../../../modules/student/profile-photo-eligibility'
 import { resolveRegisterNumberState, type RegisterNumberState } from '../../../modules/student/register-number.util'
 import { disabledPastRegistrationState, isPastRegistrationsEnabled, resolvePastRegistrationState } from '../../../modules/past-registrations/past-registration-state'
+import { hasClearedPastRegistrations, isPhotoExemptCached, patchAppMetadata } from '../onboarding-cache'
 import { assertAllowedMutatingOrigin } from '../../security/origin'
 
 @Injectable()
@@ -66,11 +67,18 @@ export class AuthGuard implements CanActivate {
     if (cachedRole && VALID_ROLES.has(cachedRole)) {
       // Fast path: role already in app_metadata, query only the matching table
       if (cachedRole === 'student') {
-        const { data, error } = await this.supabaseService.admin
+        const cachedDeptId = typeof user.app_metadata?.department_id === 'string' ? user.app_metadata.department_id : null
+        const cachedSem = typeof user.app_metadata?.photo_checked_sem === 'number' ? user.app_metadata.photo_checked_sem : null
+        const skipDeptJoin = Boolean(cachedDeptId && cachedSem !== null && isPhotoExemptCached(user.app_metadata, cachedDeptId, cachedSem))
+        const studentSelect = skipDeptJoin
+          ? 'id, department_id, campus_id, must_change_password, current_semester, full_name, register_number, academic_year_joined, profile_photo_path'
+          : 'id, department_id, campus_id, must_change_password, current_semester, full_name, register_number, academic_year_joined, profile_photo_path, departments(code, name)'
+        const { data: rawStudent, error } = await this.supabaseService.admin
           .from('students')
-          .select('id, department_id, campus_id, must_change_password, current_semester, full_name, register_number, academic_year_joined, profile_photo_path, departments(code, name)')
+          .select(studentSelect as string)
           .eq('id', user.id)
           .maybeSingle()
+        const data = rawStudent as Record<string, any> | null
         if (error) throw new InternalServerErrorException('Could not verify the account permissions')
         if (!data) throw new UnauthorizedException('User account not found in portal')
         role = 'student'
@@ -79,16 +87,41 @@ export class AuthGuard implements CanActivate {
         mustChangePassword = data.must_change_password
         currentSemester = data.current_semester
         fullName = data.full_name
-        const dept = (data as any).departments
-        const deptCode = Array.isArray(dept) ? dept[0]?.code : dept?.code
-        const deptName = Array.isArray(dept) ? dept[0]?.name : dept?.name
-        profilePhoto = resolveProfilePhotoState({
-          role: 'student',
-          departmentCode: deptCode,
-          departmentName: deptName,
-          currentSemester: data.current_semester,
-          profilePhotoPath: (data as any).profile_photo_path,
-        })
+        let deptCode: string | null | undefined
+        let deptName: string | null | undefined
+        if (skipDeptJoin && isPhotoExemptCached(user.app_metadata, departmentId, currentSemester)) {
+          profilePhoto = { eligible: false, required: false, completed: true }
+          deptCode = null
+          deptName = null
+        } else {
+          let dept = (data as any).departments
+          if (skipDeptJoin && departmentId) {
+            // Rare promotion/department-transfer day: fetch authoritative department row to re-evaluate eligibility.
+            const { data: liveDept, error: deptError } = await this.supabaseService.admin
+              .from('departments')
+              .select('code, name')
+              .eq('id', departmentId)
+              .maybeSingle()
+            if (deptError) throw new InternalServerErrorException('Could not verify department permissions')
+            dept = liveDept
+          }
+          deptCode = Array.isArray(dept) ? dept[0]?.code : dept?.code
+          deptName = Array.isArray(dept) ? dept[0]?.name : dept?.name
+          profilePhoto = resolveProfilePhotoState({
+            role: 'student',
+            departmentCode: deptCode,
+            departmentName: deptName,
+            currentSemester: data.current_semester,
+            profilePhotoPath: (data as any).profile_photo_path,
+          })
+          if (!profilePhoto.eligible && departmentId && currentSemester) {
+            patchAppMetadata(this.supabaseService, user, {
+              photo_checked_dept: departmentId,
+              photo_checked_sem: currentSemester,
+              photo_eligible: false,
+            })
+          }
+        }
         registerNumber = resolveRegisterNumberState({
           role: 'student',
           currentSemester: data.current_semester,
@@ -183,9 +216,7 @@ export class AuthGuard implements CanActivate {
 
       // Backfill app_metadata so the next request takes the fast path (fire-and-forget)
       if (role) {
-        this.supabaseService.admin.auth.admin
-          .updateUserById(user.id, { app_metadata: { ...(user.app_metadata || {}), role } })
-          .catch(() => { /* non-critical, do not block the request */ })
+        patchAppMetadata(this.supabaseService, user, { role })
       }
     }
 
@@ -199,9 +230,26 @@ export class AuthGuard implements CanActivate {
       mustChangePassword = false
     }
 
+    const rawUrl = (request.originalUrl || request.path || request.url || '') as string
+    const cleanPath = rawUrl.split(/[?#]/)[0]
+    const normalizedPath = cleanPath ? cleanPath.replace(/\/+$/, '') : '/'
+
+    const SKIP_CAMPUS_SETTINGS_PATHS = new Set([
+      '/api/auth/logout',
+      '/api/auth/refresh',
+      '/api/auth/change-password',
+      '/api/auth/sync-password-status',
+      '/api/auth/complete-password-reset',
+      '/auth/complete-password-reset',
+      '/api/student/change-password',
+      '/api/consent/status',
+      '/api/consent/accept',
+      '/api/admin/logs',
+    ])
+
     let termVersion: number | undefined
     let verifiedCampusSettings: Record<string, any> | undefined
-    if (campusId) {
+    if (campusId && !SKIP_CAMPUS_SETTINGS_PATHS.has(normalizedPath)) {
       const { data: term, error: termError } = await this.supabaseService.admin.from('campus_settings')
         .select('campus_id, term_version, academic_year, deadline, min_credits, max_credits, last_promoted_at, term_started_at').eq('campus_id', campusId).maybeSingle()
       if (termError) throw new InternalServerErrorException('Could not verify the current campus term')
@@ -223,10 +271,6 @@ export class AuthGuard implements CanActivate {
       profile_photo: role === 'student' ? profilePhoto : { eligible: false, required: false, completed: true },
       register_number: role === 'student' ? registerNumber : resolveRegisterNumberState({ role }),
     }
-
-    const rawUrl = (request.originalUrl || request.path || request.url || '') as string
-    const cleanPath = rawUrl.split(/[?#]/)[0]
-    const normalizedPath = cleanPath ? cleanPath.replace(/\/+$/, '') : '/'
 
     const ALLOWED_RESTRICTED_PATHS = new Set([
       '/api/auth/profile',
@@ -269,14 +313,9 @@ export class AuthGuard implements CanActivate {
       const cachedConsentVersion = user.app_metadata?.accepted_policy_version as string | undefined
       authUser.consent = await currentConsentStatus(this.supabaseService, user.id, cachedConsentVersion)
       if (authUser.consent.accepted && cachedConsentVersion !== CURRENT_POLICY_VERSION) {
-        this.supabaseService.admin.auth.admin
-          .updateUserById(user.id, {
-            app_metadata: {
-              ...(user.app_metadata || {}),
-              accepted_policy_version: CURRENT_POLICY_VERSION,
-            },
-          })
-          .catch(() => {})
+        patchAppMetadata(this.supabaseService, user, {
+          accepted_policy_version: CURRENT_POLICY_VERSION,
+        })
       }
 
       if (!authUser.consent.accepted && !isAllowedRestrictedPath) {
@@ -326,13 +365,28 @@ export class AuthGuard implements CanActivate {
         !authUser.profile_photo?.required &&
         !authUser.register_number?.required
       if (priorGatesClear && (!isAllowedRestrictedPath || normalizedPath === '/api/auth/session')) {
-        authUser.past_registration = await resolvePastRegistrationState(this.supabaseService.admin, {
-          role: 'student',
-          userId: user.id,
-          departmentId: authUser.department_id,
-          currentSemester: authUser.current_semester,
-          enabled: true,
-        })
+        if (hasClearedPastRegistrations(user.app_metadata, authUser.department_id, authUser.current_semester)) {
+          authUser.past_registration = {
+            enabled: true,
+            required: false,
+            missing_semesters: [],
+            completed_semesters: [],
+          }
+        } else {
+          authUser.past_registration = await resolvePastRegistrationState(this.supabaseService.admin, {
+            role: 'student',
+            userId: user.id,
+            departmentId: authUser.department_id,
+            currentSemester: authUser.current_semester,
+            enabled: true,
+          })
+          if (!authUser.past_registration.required && authUser.department_id && authUser.current_semester) {
+            patchAppMetadata(this.supabaseService, user, {
+              past_reg_done_sem: authUser.current_semester,
+              past_reg_done_dept: authUser.department_id,
+            })
+          }
+        }
         if (
           authUser.past_registration.required &&
           !isAllowedRestrictedPath &&

@@ -22,8 +22,6 @@ import { AuthUser } from '../../core/auth/types'
 import { z } from 'zod'
 import { RateLimitGuard } from '../../core/security/rate-limit.guard'
 import { RateLimit } from '../../core/security/rate-limit.decorator'
-import { Optional } from '@nestjs/common'
-import { DashboardEntryService } from './dashboard-entry.service'
 import { assertAllowedMutatingOrigin } from '../../core/security/origin'
 
 function sanitizeRecoveryRedirect(nextParam?: string): string {
@@ -49,12 +47,11 @@ function clearPortalAuthCookies(res: Response) {
 const LoginSchema = z.object({
   email: z.string().email('Invalid email address'),
   password: z.string().min(1, 'Password is required'),
-  preloadDashboard: z.boolean().optional(),
 })
 
 @Controller('api/auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService, @Optional() private readonly entry?: DashboardEntryService) {}
+  constructor(private readonly authService: AuthService) {}
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
@@ -106,21 +103,9 @@ export class AuthController {
       })
     }
 
-    const dashboardEntry = parsed.data.preloadDashboard
-      ? await this.entry?.load({
-        userId: result.userId, email: parsed.data.email, role: result.role,
-        department_id: result.department_id, campus_id: result.campus_id,
-        must_change_password: result.must_change_password, consent: result.consent,
-        profile_photo: result.profile_photo,
-        register_number: result.register_number,
-        past_registration: result.past_registration,
-      }, result.redirectTo)
-      : undefined
-
-    res.setHeader?.('Server-Timing', `authentication;dur=${(authenticatedAt - startedAt).toFixed(1)}, dashboard_preload;dur=${(performance.now() - authenticatedAt).toFixed(1)}`)
+    res.setHeader?.('Server-Timing', `authentication;dur=${(authenticatedAt - startedAt).toFixed(1)}`)
 
     return {
-      dashboardEntry,
       redirectTo: result.redirectTo,
       role: result.role,
       token: result.token,
@@ -194,7 +179,6 @@ export class AuthController {
       refreshToken: result.refreshToken,
       role: result.role,
       must_change_password: result.must_change_password,
-      register_number: result.register_number,
     }
   }
 

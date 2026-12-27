@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { bindDataScope, cachedDataFetch, clearDataCache, currentDataScope, dataClient, revalidateVisibleData } from '@/core/data-cache'
@@ -9,9 +9,24 @@ let installed = false
 
 const isProtectedPath = (path: string) => /^\/(dashboard|change-password)(\/|$)/.test(path)
 
-export default function DataProvider({ children }: { children: React.ReactNode }) {
+export default function DataProvider({ children, initialDataScope }: { children: React.ReactNode; initialDataScope?: string }) {
   const pathname = usePathname()
-  const [verifiedScope, setVerifiedScope] = useState<string | null>(null)
+  const seededInitialScope = useRef(false)
+  const isBrowser = typeof window !== 'undefined'
+  const initialProtectedScope =
+    !seededInitialScope.current &&
+    typeof initialDataScope === 'string' &&
+    initialDataScope.length > 0 &&
+    isProtectedPath(pathname) &&
+    (!isBrowser || currentDataScope() === 'session')
+      ? initialDataScope
+      : null
+  // Only bind module-level cache scope in the browser; never mutate shared state during Node SSR.
+  if (isBrowser && initialProtectedScope) {
+    seededInitialScope.current = true
+    bindDataScope(initialProtectedScope)
+  }
+  const [verifiedScope, setVerifiedScope] = useState<string | null>(initialProtectedScope)
   const [checking, setChecking] = useState(false)
   const [error, setError] = useState(false)
   // Install before children mount; their first effects must use the same transport.
@@ -121,7 +136,7 @@ export default function DataProvider({ children }: { children: React.ReactNode }
     }
   }, [pathname])
   const isProtected = isProtectedPath(pathname)
-  const isVerified = verifiedScope !== null && currentDataScope() !== 'session' && currentDataScope() === verifiedScope
+  const isVerified = verifiedScope !== null && (!isBrowser || (currentDataScope() !== 'session' && currentDataScope() === verifiedScope))
   return <QueryClientProvider client={dataClient}>
     {error && <p role="alert">Could not verify your session. Reconnect or reload to continue.</p>}
     {(!isProtected || isVerified) && <div style={checking ? { visibility: 'hidden' } : undefined} inert={checking || undefined} aria-hidden={checking || undefined}>{children}</div>}

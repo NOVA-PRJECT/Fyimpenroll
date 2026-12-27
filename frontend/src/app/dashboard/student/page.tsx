@@ -43,6 +43,7 @@ export interface RegistrationWindow {
   isClosingSoon: boolean
   hoursRemaining: number | null
   academicYear: number | null
+  semesterParity?: 'odd' | 'even'
   minCredits: number
   maxCredits: number
 }

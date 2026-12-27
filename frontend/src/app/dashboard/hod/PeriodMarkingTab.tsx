@@ -6,6 +6,8 @@ import { refreshDatasets } from '@/core/data-cache'
 import LoadingState, { LoadingIndicator } from '@/components/LoadingState'
 
 import { useState, useEffect, useMemo, useCallback } from 'react'
+import { semestersForParity, type SemesterParity } from '@fyimp/contracts'
+import SemesterFilterButtons from '@/components/SemesterFilterButtons'
 import {
   Clock,
   Search,
@@ -77,7 +79,7 @@ function getTodayIST(): string {
   return `${y}-${m}-${d}`
 }
 
-export default function PeriodMarkingTab() {
+export default function PeriodMarkingTab({ semesterParity = 'odd' }: { semesterParity?: SemesterParity }) {
   const dataRevision = useDataRevision(["attendance","enrollment","timetable","assignments"])
   const [slots, setSlots] = useState<DepartmentSlot[]>([])
   const [loadingSlots, setLoadingSlots] = useState(false)
@@ -86,6 +88,12 @@ export default function PeriodMarkingTab() {
   // Filters
   const [semesterFilter, setSemesterFilter] = useState<number | 'all'>('all')
   const [dayFilter, setDayFilter] = useState<number | 'all'>('all')
+
+  useEffect(() => {
+    if (semesterFilter !== 'all' && !semestersForParity(semesterParity).includes(semesterFilter)) {
+      setSemesterFilter('all')
+    }
+  }, [semesterParity, semesterFilter])
   const [searchQuery, setSearchQuery] = useState('')
   const [attendanceDate, setAttendanceDate] = useState<string>(getTodayIST())
 
@@ -353,18 +361,14 @@ export default function PeriodMarkingTab() {
               />
             </div>
 
-            <select
+            <SemesterFilterButtons
+              parity={semesterParity}
+              includeAll
+              compact
               value={semesterFilter}
-              onChange={(e) => setSemesterFilter(e.target.value === 'all' ? 'all' : Number(e.target.value))}
-              style={{ padding: '6px 10px', borderRadius: '6px', border: "1px solid var(--portal-strong-border,#cbd5e1)", fontSize: '12px', background: "var(--portal-surface,#fff)", flex: 1 }}
-            >
-              <option value="all">All Semesters</option>
-              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((s) => (
-                <option key={s} value={s}>
-                  Sem {s}
-                </option>
-              ))}
-            </select>
+              label="Filter slots by semester"
+              onChange={setSemesterFilter}
+            />
 
             <select
               value={dayFilter}

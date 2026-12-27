@@ -1,17 +1,16 @@
 /* =========================================
-   CONSENT & DATA PRIVACY — CSS MODULE
-   Institutional Kannur University Theme
+   CONSENT & DATA PRIVACY — COMPACT LAYOUT
    ========================================= */
 
 .pageWrapper {
-  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  background-color: var(--portal-info-bg,#f8fafc);
+  background-color: var(--portal-info-bg, #f8fafc);
   background-image: radial-gradient(at 0% 0%, rgba(8, 32, 66, 0.04) 0px, transparent 50%),
                     radial-gradient(at 100% 100%, rgba(196, 162, 39, 0.05) 0px, transparent 50%);
   font-family: 'Hanken Grotesk', 'Inter', system-ui, -apple-system, sans-serif;
-  color: var(--portal-brand-text,#0f172a);
+  color: var(--portal-brand-text, #0f172a);
 }
 
 .mainContent {
@@ -19,369 +18,230 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 2.5rem 1rem;
+  padding: 1.5rem 1rem;
 }
 
 .card {
   width: 100%;
-  max-width: 44rem;
-  background: var(--portal-surface,#ffffff);
-  border-radius: 1.25rem;
-  border: 1px solid var(--portal-strong-border,#e2e8f0);
-  box-shadow: 0 12px 40px -10px rgba(8, 32, 66, 0.12),
-              0 2px 10px -2px rgba(8, 32, 66, 0.06);
+  max-width: 31rem;
+  background: var(--portal-surface, #ffffff);
+  border-radius: 1rem;
+  border: 1px solid var(--portal-strong-border, #e2e8f0);
+  box-shadow: 0 10px 30px -10px rgba(8, 32, 66, 0.14),
+              0 2px 8px -2px rgba(8, 32, 66, 0.06);
   overflow: hidden;
-  animation: cardAppear 0.35s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-@keyframes cardAppear {
-  from {
-    opacity: 0;
-    transform: translateY(14px) scale(0.99);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-/* ── Card Header (Executive Navy) ── */
+/* ── Compact Navy Header ── */
 .cardHeader {
-  background-color: var(--portal-primary,#0B192C);
-  padding: 2.25rem 2rem 1.75rem;
-  text-align: center;
+  background-color: var(--portal-primary, #0B192C);
+  padding: 1.25rem 1.5rem;
   display: flex;
   flex-direction: column;
+  gap: 0.35rem;
+  border-bottom: 2px solid rgba(196, 162, 39, 0.5);
+}
+
+.headerTop {
+  display: flex;
   align-items: center;
-  position: relative;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.15rem;
 }
 
 .shieldEmblem {
-  width: 3.75rem;
-  height: 3.75rem;
-  background: rgba(196, 162, 39, 0.12);
-  border: 1px solid rgba(196, 162, 39, 0.35);
-  border-radius: 50%;
+  width: 2.25rem;
+  height: 2.25rem;
+  background: rgba(196, 162, 39, 0.14);
+  border: 1px solid rgba(196, 162, 39, 0.4);
+  border-radius: 0.6rem;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--portal-warning-text,#c4a227);
-  margin-bottom: 0.85rem;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
-}
-
-.shieldIcon {
-  color: var(--portal-warning-text,#c4a227);
+  color: #d4b23f;
 }
 
 .versionBadge {
-  display: inline-block;
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--portal-info-text,#cbd5e1);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  font-size: 0.72rem;
+  font-size: 0.68rem;
   font-weight: 600;
-  padding: 0.2rem 0.65rem;
+  color: #cbd5e1;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 9999px;
-  margin-bottom: 0.75rem;
-  letter-spacing: 0.03em;
+  padding: 0.2rem 0.6rem;
+  letter-spacing: 0.02em;
 }
 
 .title {
-  font-size: 1.45rem;
+  font-size: 1.2rem;
   font-weight: 700;
   color: #ffffff;
-  margin: 0 0 0.35rem;
+  margin: 0;
   letter-spacing: -0.01em;
 }
 
 .subtitle {
   font-size: 0.82rem;
-  color: var(--portal-info-text,#94a3b8);
-  line-height: 1.45;
+  color: #cbd5e1;
   margin: 0;
-  max-width: 30rem;
-}
-
-.goldLine {
-  height: 2px;
-  width: 4rem;
-  background: linear-gradient(90deg, transparent, #c4a227, transparent);
-  margin-top: 1.25rem;
-  border-radius: 999px;
+  line-height: 1.4;
 }
 
 /* ── Card Body ── */
 .cardBody {
-  padding: 2rem;
-}
-
-.introNotice {
-  font-size: 0.88rem;
-  color: var(--portal-info-text,#475569);
-  line-height: 1.5;
-  margin: 0 0 1.5rem;
-  text-align: center;
-}
-
-/* ── Data Grid & Cards ── */
-.dataGrid {
+  padding: 1.25rem 1.5rem 1.35rem;
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
-  margin-bottom: 1.5rem;
-}
-
-.dataCard {
-  display: flex;
   gap: 1rem;
-  background: var(--portal-info-bg,#f8fafc);
-  border: 1px solid var(--portal-strong-border,#e2e8f0);
-  border-radius: 0.85rem;
-  padding: 1rem 1.15rem;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.dataCard:hover {
-  border-color: var(--portal-strong-border,#cbd5e1);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.03);
-}
-
-.cardIconCol {
-  flex-shrink: 0;
-}
-
-.iconCircle {
-  width: 2.25rem;
-  height: 2.25rem;
-  background: var(--portal-info-bg,#e2e8f0);
-  color: var(--portal-brand-text,#0f172a);
-  border-radius: 0.5rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.cardBodyCol {
-  flex: 1;
+.pointsList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
-}
-
-.itemTitle {
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: var(--portal-brand-text,#0f172a);
-  margin: 0;
-}
-
-.itemDesc {
-  font-size: 0.8rem;
-  color: var(--portal-info-text,#475569);
-  line-height: 1.45;
-  margin: 0;
-}
-
-/* ── Zero GPS Highlight Card ── */
-.highlightCard {
-  background: var(--portal-warning-bg,#fefce8);
-  border-color: var(--portal-warning-border,#fef08a);
-}
-
-.highlightCard:hover {
-  border-color: var(--portal-warning-border,#fde047);
-}
-
-.highlightIconCircle {
-  background: var(--portal-warning-bg,#fef08a);
-  color: var(--portal-warning-text,#854d0e);
-}
-
-.highlightHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   gap: 0.5rem;
-  flex-wrap: wrap;
 }
 
-.highlightTitle {
-  font-size: 0.9rem;
-  font-weight: 700;
-  color: var(--portal-warning-text,#854d0e);
-  margin: 0;
-}
-
-.privacyGuaranteeTag {
-  font-size: 0.68rem;
-  font-weight: 700;
-  background: var(--portal-success-bg,#ecfdf5);
-  color: var(--portal-success-text,#047857);
-  border: 1px solid var(--portal-success-border,#a7f3d0);
-  border-radius: 999px;
-  padding: 0.15rem 0.5rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.privacyNote {
-  font-size: 0.78rem;
-  font-weight: 500;
-  color: var(--portal-warning-text,#854d0e);
-  margin: 0.35rem 0 0;
+.pointItem {
   display: flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.privacyShieldIcon {
-  flex-shrink: 0;
-  color: var(--portal-success-text,#16a34a);
-}
-
-/* ── Statutory Documentation Section ── */
-.legalSection {
-  background: var(--portal-info-bg,#f1f5f9);
-  border: 1px solid var(--portal-strong-border,#e2e8f0);
-  border-radius: 0.85rem;
-  padding: 1rem 1.15rem;
-  margin-bottom: 1.5rem;
-}
-
-.legalLabel {
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: var(--portal-muted,#64748b);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  display: block;
-  margin-bottom: 0.25rem;
-}
-
-.legalDesc {
-  font-size: 0.8rem;
-  color: var(--portal-info-text,#475569);
-  margin: 0 0 0.75rem;
-}
-
-.legalLinksRow {
-  display: flex;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-}
-
-.legalCardLink {
-  flex: 1;
-  min-width: 12rem;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  background: var(--portal-surface,#ffffff);
-  border: 1px solid var(--portal-strong-border,#cbd5e1);
-  border-radius: 0.5rem;
+  align-items: flex-start;
+  gap: 0.65rem;
   padding: 0.55rem 0.75rem;
-  color: var(--portal-info-text,#1e40af);
+  border-radius: 0.55rem;
+  background: var(--portal-info-bg, #f8fafc);
+  border: 1px solid var(--portal-strong-border, #e2e8f0);
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--portal-info-text, #334155);
+}
+
+.pointItem strong {
+  color: var(--portal-brand-text, #0f172a);
+}
+
+.pointIcon {
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+  color: var(--portal-brand-text, #002147);
+}
+
+.pointHighlight {
+  background: var(--portal-success-bg, #f0fdf4);
+  border-color: var(--portal-success-border, #bbf7d0);
+  color: var(--portal-success-text, #166534);
+}
+
+.pointHighlight strong {
+  color: var(--portal-success-text, #14532d);
+}
+
+.pointHighlightIcon {
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+  color: var(--portal-success-text, #15803d);
+}
+
+/* ── Links Row ── */
+.linksRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.55rem;
   font-size: 0.8rem;
+  color: var(--portal-muted, #64748b);
+  padding: 0.1rem 0;
+}
+
+.linksPrompt {
+  font-weight: 500;
+}
+
+.docLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--portal-info-text, #1e40af);
   font-weight: 600;
-  text-decoration: none;
-  transition: all 0.15s ease;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
-.legalCardLink:hover {
-  border-color: var(--portal-info-border,#3b82f6);
-  background: var(--portal-info-bg,#f8fafc);
-  color: var(--portal-info-text,#1d4ed8);
+.docLink:hover {
+  opacity: 0.82;
 }
 
-.legalIcon {
-  color: var(--portal-info-text,#3b82f6);
-  flex-shrink: 0;
-}
-
-.legalLinkText {
-  flex: 1;
-}
-
-.extIcon {
-  color: var(--portal-info-text,#94a3b8);
-  flex-shrink: 0;
+.linkDot {
+  color: var(--portal-strong-border, #cbd5e1);
 }
 
 /* ── Error Banner ── */
 .errorAlert {
-  background: var(--portal-danger-bg,#fef2f2);
-  border: 1px solid var(--portal-danger-border,#fecaca);
-  border-radius: 0.75rem;
-  padding: 0.75rem 1rem;
+  background: var(--portal-danger-bg, #fef2f2);
+  border: 1px solid var(--portal-danger-border, #fecaca);
+  border-radius: 0.55rem;
+  padding: 0.6rem 0.8rem;
   display: flex;
   align-items: center;
-  gap: 0.65rem;
-  color: var(--portal-danger-text,#991b1b);
-  font-size: 0.82rem;
+  gap: 0.5rem;
+  color: var(--portal-danger-text, #991b1b);
+  font-size: 0.8rem;
   font-weight: 500;
-  margin-bottom: 1.25rem;
 }
 
 /* ── Actions ── */
 .actions {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.agreeButton {
-  width: 100%;
-  background: linear-gradient(135deg, var(--portal-primary,#082042) 0%, var(--portal-primary,#0B192C) 100%);
-  color: #ffffff;
-  border: 1px solid rgba(196, 162, 39, 0.35);
-  border-radius: 0.75rem;
-  padding: 0.85rem 1.25rem;
-  font-size: 0.95rem;
-  font-weight: 600;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 0.6rem;
-  box-shadow: 0 4px 14px rgba(11, 25, 44, 0.2);
-  transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
-}
-
-.agreeButton:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 20px rgba(11, 25, 44, 0.28);
-  border-color: var(--portal-warning-border,#c4a227);
-}
-
-.agreeButton:disabled {
-  opacity: 0.65;
-  cursor: not-allowed;
 }
 
 .declineButton {
-  width: 100%;
-  background: var(--portal-surface,#ffffff);
-  color: var(--portal-muted,#64748b);
-  border: 1px solid var(--portal-strong-border,#cbd5e1);
-  border-radius: 0.75rem;
-  padding: 0.75rem 1.25rem;
-  font-size: 0.88rem;
+  background: var(--portal-surface, #ffffff);
+  color: var(--portal-muted, #64748b);
+  border: 1px solid var(--portal-strong-border, #cbd5e1);
+  border-radius: 0.6rem;
+  padding: 0.68rem 1rem;
+  font-size: 0.85rem;
   font-weight: 500;
   cursor: pointer;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  transition: all 0.15s ease;
+  gap: 0.45rem;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
 .declineButton:hover:not(:disabled) {
-  background: var(--portal-info-bg,#f8fafc);
-  color: var(--portal-brand-text,#0f172a);
-  border-color: var(--portal-strong-border,#94a3b8);
+  background: var(--portal-info-bg, #f8fafc);
+  color: var(--portal-brand-text, #0f172a);
+  border-color: var(--portal-strong-border, #94a3b8);
 }
 
+.agreeButton {
+  background: var(--portal-primary, #0B192C);
+  color: #ffffff;
+  border: 1px solid rgba(196, 162, 39, 0.4);
+  border-radius: 0.6rem;
+  padding: 0.68rem 1.15rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  transition: opacity 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.agreeButton:hover:not(:disabled) {
+  border-color: #c4a227;
+  transform: translateY(-1px);
+}
+
+.agreeButton:disabled,
 .declineButton:disabled {
   opacity: 0.65;
   cursor: not-allowed;
@@ -389,10 +249,10 @@
 
 .complianceNotice {
   font-size: 0.72rem;
-  color: var(--portal-info-text,#94a3b8);
+  color: var(--portal-muted, #64748b);
   text-align: center;
-  margin: 1.25rem 0 0;
-  line-height: 1.45;
+  margin: 0;
+  line-height: 1.35;
 }
 
 /* ── Loading State ── */
@@ -402,22 +262,22 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 5rem 1rem;
+  padding: 4rem 1rem;
 }
 
 .spinner {
-  width: 2.25rem;
-  height: 2.25rem;
-  border: 3px solid var(--portal-strong-border,#e2e8f0);
-  border-top-color: var(--portal-info-border,#0B192C);
+  width: 2rem;
+  height: 2rem;
+  border: 3px solid var(--portal-strong-border, #e2e8f0);
+  border-top-color: var(--portal-info-border, #0B192C);
   border-radius: 50%;
   animation: spin 0.75s linear infinite;
 }
 
 .loadingText {
-  margin-top: 1rem;
-  font-size: 0.85rem;
-  color: var(--portal-muted,#64748b);
+  margin-top: 0.75rem;
+  font-size: 0.84rem;
+  color: var(--portal-muted, #64748b);
 }
 
 @keyframes spin {
@@ -426,21 +286,25 @@
   }
 }
 
-/* ── Mobile Breakpoints ── */
-@media (max-width: 640px) {
+/* ── Mobile Breakpoint ── */
+@media (max-width: 480px) {
+  .mainContent {
+    padding: 1rem 0.75rem;
+  }
+
+  .cardHeader,
   .cardBody {
-    padding: 1.25rem;
+    padding: 1rem 1.1rem;
   }
 
-  .cardHeader {
-    padding: 1.75rem 1.25rem 1.25rem;
+  .actions {
+    grid-template-columns: 1fr;
+    display: flex;
+    flex-direction: column-reverse;
   }
 
-  .title {
-    font-size: 1.25rem;
-  }
-
-  .legalLinksRow {
-    flex-direction: column;
+  .agreeButton,
+  .declineButton {
+    width: 100%;
   }
 }

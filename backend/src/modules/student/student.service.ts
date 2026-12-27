@@ -79,9 +79,7 @@ export class StudentService {
         slot_5_course_id,
         slot_6_course_id,
         slot_7_course_id,
-        slot_8_course_id,
-        allocation_metadata,
-        selections
+        slot_8_course_id
       `)
       .eq('student_id', user.userId)
       .eq('semester', student.current_semester)
@@ -138,9 +136,7 @@ export class StudentService {
           slot_3_course_id,
           slot_4_course_id,
           slot_5_course_id,
-          slot_6_course_id,
-          allocation_metadata,
-          selections
+          slot_6_course_id
         `)
         .eq('student_id', user.userId)
         .eq('semester', student.current_semester)
@@ -208,55 +204,20 @@ export class StudentService {
       campus_name: (student.campuses as any)?.name ?? 'Unknown',
     }
 
-    // Resolve enrolled / allocated courses
+    // Read enrolled courses directly from student_registrations slots 1..8
+    // without mixing preference placeholders or allocation metadata.
     const enrolledCourses: any[] = []
     let totalRegisteredCredits = 0
 
-    if (reg || pref) {
+    if (reg) {
+      const slotCourseMap = new Map<number, string>()
       const courseIdsToFetch = new Set<string>()
-      const slotCourseMap = new Map<number, { courseId: string; status: string; isConfirmed: boolean }>()
-
-      const meta = {
-        ...(typeof reg?.allocation_metadata === 'object' && reg?.allocation_metadata ? reg.allocation_metadata : {}),
-      }
-
-      // Reconstruct preferences map
-      const prefs: Record<string, { course_id: string; rank: number }[]> = {}
-      if (pref?.preferences) {
-        if (Array.isArray(pref.preferences)) {
-          for (const item of pref.preferences) {
-            prefs[`slot_${item.slot}`] = item.choices || []
-          }
-        } else if (typeof pref.preferences === 'object') {
-          Object.assign(prefs, pref.preferences)
-        }
-      }
 
       for (let s = 1; s <= 8; s++) {
-        const slotKey = `slot_${s}`
-        const cid = (reg as any)?.[`${slotKey}_course_id`]
-        const slotMeta = meta[slotKey]
-        const slotPrefs = prefs[slotKey]
-
+        const cid = (reg as any)?.[`slot_${s}_course_id`]
         if (cid) {
           courseIdsToFetch.add(cid)
-          let statusText = 'Confirmed Enrolled'
-          if (slotMeta?.allocated_by === 'fixed') statusText = 'Core Fixed'
-          else if (slotMeta?.allocated_by?.startsWith('rank_')) statusText = `Allocated by Algorithm (${slotMeta.allocated_by.replace('_', ' ')})`
-          else if (slotMeta?.allocated_by === 'algorithm') statusText = 'Allocated by Algorithm'
-          else if (slotMeta?.allocated_by === 'hod') statusText = 'Allocated by HOD'
-
-          slotCourseMap.set(s, { courseId: cid, status: statusText, isConfirmed: true })
-        } else if (Array.isArray(slotPrefs) && slotPrefs.length > 0) {
-          const rank1Id = slotPrefs.find((p: any) => p.rank === 1)?.course_id
-          if (rank1Id) {
-            courseIdsToFetch.add(rank1Id)
-            const isUnallocated = slotMeta?.allocated_by === 'unallocated'
-            const statusText = isUnallocated
-              ? 'Unallocated (Pending HOD Resolution)'
-              : 'Preference Choice 1 (Pending)'
-            slotCourseMap.set(s, { courseId: rank1Id, status: statusText, isConfirmed: false })
-          }
+          slotCourseMap.set(s, cid)
         }
       }
 
@@ -276,11 +237,11 @@ export class StudentService {
 
         const courseDetailsMap = new Map((courses || []).map((c: any) => [c.id, c]))
 
-        for (const [slotNum, slotInfo] of slotCourseMap.entries()) {
-          const c = courseDetailsMap.get(slotInfo.courseId)
+        for (const [slotNum, courseId] of slotCourseMap.entries()) {
+          const c = courseDetailsMap.get(courseId)
           if (c) {
             const cr = Number(c.credits) || 0
-            if (slotInfo.isConfirmed) totalRegisteredCredits += cr
+            totalRegisteredCredits += cr
             enrolledCourses.push({
               slotNumber: slotNum,
               id: c.id,
@@ -289,8 +250,8 @@ export class StudentService {
               credits: cr,
               category: c.category || 'General',
               departmentName: (c.departments as any)?.name || 'General',
-              status: slotInfo.status,
-              isConfirmed: slotInfo.isConfirmed,
+              status: 'Enrolled',
+              isConfirmed: true,
             })
           }
         }

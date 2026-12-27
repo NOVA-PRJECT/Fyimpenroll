@@ -22,7 +22,7 @@ function loadTypeScript(filename) {
 
 const { getStudentInitials } = loadTypeScript(path.resolve(__dirname, '../src/core/profile-photo.ts'))
 
-function runDataProviderHarness({ pathname = '/dashboard/student', initialScope = 'session', revalidateSpy, reloadSpy, replaceSpy, clearCacheSpy, bindScopeSpy, fetchImpl }) {
+function runDataProviderHarness({ pathname = '/dashboard/student', initialScope = 'session', initialDataScope, revalidateSpy, reloadSpy, replaceSpy, clearCacheSpy, bindScopeSpy, fetchImpl }) {
   const filename = path.resolve(__dirname, '../src/components/DataProvider.tsx')
   const source = fs.readFileSync(filename, 'utf8')
   const compiled = ts.transpileModule(source, {
@@ -47,7 +47,9 @@ function runDataProviderHarness({ pathname = '/dashboard/student', initialScope 
   let currentScope = initialScope
   let effectCleanup = null
   const stateValues = []
+  const refValues = []
   let hookIdx = 0
+  let refIdx = 0
   let intervalCalls = 0
   let broadcastCb = null
   let lastEffectDeps = null
@@ -57,6 +59,11 @@ function runDataProviderHarness({ pathname = '/dashboard/student', initialScope 
       const idx = hookIdx++
       if (!(idx in stateValues)) stateValues[idx] = init
       return [stateValues[idx], (v) => { stateValues[idx] = typeof v === 'function' ? v(stateValues[idx]) : v }]
+    },
+    useRef: (init) => {
+      const idx = refIdx++
+      if (!(idx in refValues)) refValues[idx] = { current: init }
+      return refValues[idx]
     },
     useEffect: (fn, deps) => {
       const changedDeps = !lastEffectDeps || !deps || deps.length !== lastEffectDeps.length || deps.some((d, i) => d !== lastEffectDeps[i])
@@ -113,7 +120,7 @@ function runDataProviderHarness({ pathname = '/dashboard/student', initialScope 
 
   vm.runInNewContext(compiled, ctx, { filename })
   const DataProvider = ctx.module.exports.default
-  let tree = DataProvider({ children: 'child-content' })
+  let tree = DataProvider({ children: 'child-content', initialDataScope })
 
   return {
     windowTarget,
@@ -124,7 +131,8 @@ function runDataProviderHarness({ pathname = '/dashboard/student', initialScope 
       currentPathname = nextPathname
       windowTarget.location.pathname = nextPathname
       hookIdx = 0
-      tree = DataProvider({ children: 'child-content' })
+      refIdx = 0
+      tree = DataProvider({ children: 'child-content', initialDataScope })
       return tree
     },
     clearSession: () => {
@@ -255,4 +263,49 @@ test('getStudentInitials formats student names cleanly for fallback avatars', ()
   assert.equal(getStudentInitials('  Fathima  Noor  Khan '), 'FK')
   assert.equal(getStudentInitials(''), '?')
   assert.equal(getStudentInitials(null), '?')
+})
+
+test('DataProvider trusts SSR initialDataScope once without double-fetching /api/auth/session and re-verifies after session clear', async () => {
+  let fetchCount = 0
+  let reloadCount = 0
+  let revalidateCount = 0
+  const bound = []
+
+  const harness = runDataProviderHarness({
+    pathname: '/dashboard/student',
+    initialDataScope: 'ssr-scope-A',
+    bindScopeSpy: (s) => bound.push(s),
+    reloadSpy: () => { reloadCount++ },
+    revalidateSpy: () => { revalidateCount++ },
+    fetchImpl: async () => {
+      fetchCount++
+      return new Response(JSON.stringify({ dataScope: 'ssr-scope-B' }), { status: 200 })
+    },
+  })
+
+  // Renders immediately on frame 1 with zero initial /api/auth/session fetch
+  assert.equal(harness.isChildrenRendered(), true)
+  assert.deepEqual(bound, ['ssr-scope-A'])
+  await new Promise(r => setTimeout(r, 20))
+  assert.equal(fetchCount, 0, 'SSR-verified initialDataScope must skip redundant /api/auth/session fetch')
+
+  // Online reconnect still verifies and revalidates visible data
+  harness.windowTarget.dispatchEvent(new Event('online'))
+  await new Promise(r => setTimeout(r, 20))
+  assert.equal(fetchCount, 1)
+  assert.equal(reloadCount, 1, 'identity mismatch on reconnect must reload')
+  assert.equal(revalidateCount, 0)
+
+  // After logout / session clear, initialDataScope is NEVER reused
+  harness.clearSession()
+  harness.render('/login')
+  assert.equal(harness.isChildrenRendered(), true)
+  harness.render('/dashboard/hod')
+  assert.equal(harness.isChildrenRendered(), false, 'must re-verify after session clear instead of reusing SSR prop')
+  await new Promise(r => setTimeout(r, 20))
+  assert.equal(fetchCount, 2)
+  harness.render('/dashboard/hod')
+  assert.equal(harness.isChildrenRendered(), true)
+
+  harness.cleanup()
 })

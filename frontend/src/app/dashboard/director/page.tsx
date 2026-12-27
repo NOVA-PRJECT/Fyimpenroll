@@ -3,6 +3,8 @@
 import { useDataRevision } from '@/core/hooks/useDataRevision'
 import SectionRefreshButton from '@/components/SectionRefreshButton'
 
+import { currentIstYear, semestersForParity, type SemesterParity } from '@fyimp/contracts'
+import SemesterFilterButtons from '@/components/SemesterFilterButtons'
 import AllocationStatusBadge from './AllocationStatusBadge'
 import GraduationPanel from './GraduationPanel'
 
@@ -70,9 +72,14 @@ export default function DirectorDashboard() {
   // Window settings state
   const [currentDeadline, setCurrentDeadline] = useState<string | null>(null)
   const [deadline, setDeadline] = useState<string | null>(null)
+  const [currentAcademicYear, setCurrentAcademicYear] = useState<number | null>(null)
+  const [academicYearDraft, setAcademicYearDraft] = useState<number | null>(null)
+  const [currentSemesterParity, setCurrentSemesterParity] = useState<SemesterParity>('odd')
+  const [showYearChangeConfirm, setShowYearChangeConfirm] = useState(false)
   const [savingWindow, setSavingWindow] = useState(false)
   const [windowSuccess, setWindowSuccess] = useState('')
   const [windowError, setWindowError] = useState('')
+  const termDefaultsApplied = useRef(false)
 
   // Promotion state
   const currentTime = useCurrentTime(60000, currentDeadline)
@@ -93,7 +100,7 @@ export default function DirectorDashboard() {
 
   // Allocation state
   const [allocationSemester, setAllocationSemester] = useState<number>(1)
-  const [allocationAcademicYear, setAllocationAcademicYear] = useState<number>(getAcademicYear)
+  const [allocationAcademicYear, setAllocationAcademicYear] = useState<number>(currentIstYear)
   const [allocationRun, setAllocationRun] = useState<{ id?: string; triggered_at: string; completed_at?: string; fully_allocated?: number; partially_allocated?: number; unallocated?: number; error_message?: string; status?: string; total_students?: number; allocated_count?: number; unresolved_count?: number; error?: string; result?: Record<string, unknown> } | null>(null)
   const [triggeringRun, setTriggeringRun] = useState(false)
   const [showRerunConfirm, setShowRerunConfirm] = useState(false)
@@ -109,6 +116,14 @@ export default function DirectorDashboard() {
   // Keep a saved future deadline; a new window starts from the live IST clock.
   // A typed or preset value stays untouched by background settings refreshes.
   const deadlineInput = deadline ?? utcIsoToKolkataInput(windowIsOpen ? currentDeadline : new Date(currentTime))
+  const academicYearInput = academicYearDraft ?? currentAcademicYear ?? currentIstYear()
+  const hasTermEdit = deadline !== null || academicYearDraft !== null
+  const termYearOptions = (() => {
+    const baseYear = currentIstYear()
+    const minYear = Math.max(2024, Math.min(baseYear - 1, currentAcademicYear ?? baseYear))
+    const maxYear = baseYear + 1
+    return Array.from({ length: maxYear - minYear + 1 }, (_, i) => minYear + i)
+  })()
 
   const loadSettingsData = useCallback(async (isBackground = false) => {
     if (!isBackground) setLoadingDirector(true)
@@ -128,9 +143,18 @@ export default function DirectorDashboard() {
       setCampusName(data.campusName || '')
 
       if (data.settings) {
+        const savedYear = typeof data.settings.academic_year === 'number' ? data.settings.academic_year : null
+        const savedParity: SemesterParity = data.settings.semester_parity === 'even' ? 'even' : 'odd'
         setCurrentDeadline(data.settings.deadline)
+        setCurrentAcademicYear(savedYear)
+        setCurrentSemesterParity(savedParity)
         setLastPromotedAt(data.settings.last_promoted_at ?? null)
         setTermVersion(data.settings.term_version ?? null)
+        if (!termDefaultsApplied.current) {
+          termDefaultsApplied.current = true
+          if (savedYear) setAllocationAcademicYear(savedYear)
+          setAllocationSemester(savedParity === 'even' ? 2 : 1)
+        }
       }
     } catch (error) {
       setSettingsReady(false)
@@ -144,7 +168,7 @@ export default function DirectorDashboard() {
 
   // Academic year helper
   function getAcademicYear(): number {
-    return new Date().getFullYear()
+    return currentAcademicYear ?? currentIstYear()
   }
 
 
@@ -268,6 +292,16 @@ export default function DirectorDashboard() {
       return
     }
 
+    if (currentAcademicYear !== null && academicYearInput !== currentAcademicYear) {
+      setShowYearChangeConfirm(true)
+      return
+    }
+
+    await executeSaveWindow(utcIso)
+  }
+
+  async function executeSaveWindow(utcIso: string) {
+    setShowYearChangeConfirm(false)
     setSavingWindow(true)
     setWindowError('')
     setWindowSuccess('')
@@ -278,6 +312,7 @@ export default function DirectorDashboard() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           deadline: utcIso,
+          academic_year: academicYearInput,
         }),
       })
 
@@ -290,7 +325,10 @@ export default function DirectorDashboard() {
       }
 
       setCurrentDeadline(utcIso)
+      setCurrentAcademicYear(academicYearInput)
+      setAllocationAcademicYear(academicYearInput)
       setDeadline(null)
+      setAcademicYearDraft(null)
       setWindowSuccess(data.message || 'Registration window updated successfully.')
     } catch (err: unknown) {
       setWindowError((err instanceof Error ? err.message : '') || 'Network error: could not connect to server. Your input has been preserved; please retry.')
@@ -358,6 +396,13 @@ export default function DirectorDashboard() {
       setPromoteSuccess(data.message || 'Students promoted. Academic history preserved.')
       setLastPromotedAt(data.last_promoted_at)
       setTermVersion(data.term_version)
+      if (data.semester_parity === 'odd' || data.semester_parity === 'even') {
+        setCurrentSemesterParity(data.semester_parity)
+        const validSems = semestersForParity(data.semester_parity)
+        if (!validSems.includes(allocationSemester)) {
+          setAllocationSemester(validSems[0])
+        }
+      }
     } catch (err: unknown) {
       setPromoteError((err instanceof Error ? err.message : '') || 'Network error during promotion. Please check connection and retry.')
     } finally {
@@ -448,7 +493,7 @@ export default function DirectorDashboard() {
             <div className={styles.sectionHeader}>
               <h1 className={styles.sectionTitle}>Registration window</h1>
               <SectionRefreshButton className={styles.secondaryBtn} label="Refresh registration settings"
-                endpoints={['/api/director/settings']} onRefresh={() => loadSettingsData()} disabled={loadingDirector || savingWindow || deadline !== null} />
+                endpoints={['/api/director/settings']} onRefresh={() => loadSettingsData()} disabled={loadingDirector || savingWindow || hasTermEdit} />
             </div>
 
             {windowError && <div role="alert" className={styles.errorBanner}>{windowError}</div>}
@@ -498,17 +543,33 @@ export default function DirectorDashboard() {
                   <div className={styles.clock}>
                     Current time: {formatKolkataDisplay(new Date(currentTime))}
                     <button type="button" className={styles.useCurrentTimeBtn} onClick={() => setDeadline(utcIsoToKolkataInput(new Date()))}>Use current time</button>
-                    {deadline !== null && <button type="button" className={styles.secondaryBtn} disabled={savingWindow}
-                      onClick={() => { setDeadline(null); setWindowError('') }}>Discard deadline edit</button>}
+                    {hasTermEdit && <button type="button" className={styles.secondaryBtn} disabled={savingWindow}
+                      onClick={() => { setDeadline(null); setAcademicYearDraft(null); setWindowError('') }}>Discard edits</button>}
                   </div>
                 </div>
 
                 <div className={styles.field}>
-                  <span className={styles.label}>Academic year</span>
-                  <div className={styles.readOnlyField}>
-                    {getAcademicYear()}
-                    <span className={styles.autoLabel}>Auto</span>
-                  </div>
+                  <label className={styles.label} htmlFor="registration-academic-year">Academic year</label>
+                  <select
+                    id="registration-academic-year"
+                    className={styles.input}
+                    value={academicYearInput}
+                    disabled={savingWindow}
+                    aria-describedby="registration-academic-year-help"
+                    onChange={e => { setAcademicYearDraft(Number(e.target.value)); setWindowError('') }}
+                  >
+                    {termYearOptions.map(yr => (
+                      <option key={yr} value={yr}>
+                        {yr}{yr === currentAcademicYear ? ' (current saved)' : yr === currentIstYear() + 1 ? ' (upcoming)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <p className={styles.fieldHint} id="registration-academic-year-help">
+                    Choose the term&apos;s academic year (for example, select {currentIstYear() + 1} in December to open the January {currentIstYear() + 1} registration window).
+                    {currentAcademicYear !== null && academicYearInput !== currentAcademicYear && (
+                      <> <strong>Changing from {currentAcademicYear} to {academicYearInput} updates the active term guard for registrations, allocations, and timetables.</strong></>
+                    )}
+                  </p>
                 </div>
 
               </div>
@@ -550,6 +611,21 @@ export default function DirectorDashboard() {
           </ConfirmAction>
         )}
 
+        {/* ── ACADEMIC YEAR CHANGE CONFIRMATION MODAL ── */}
+        {showYearChangeConfirm && (
+          <ConfirmAction title={`Change academic year to ${academicYearInput}?`} action={`Save ${academicYearInput} term`}
+            onClose={() => setShowYearChangeConfirm(false)}
+            onConfirm={() => {
+              const utcIso = kolkataInputToUtcIso(deadlineInput)
+              if (utcIso) void executeSaveWindow(utcIso)
+              else setShowYearChangeConfirm(false)
+            }}>
+            <p>
+              The campus academic year is currently <strong>{currentAcademicYear}</strong>. Changing it to <strong>{academicYearInput}</strong> means new registrations, allocations, and timetables will require <strong>{academicYearInput}</strong> (existing active-term writes using {currentAcademicYear} will prompt users to reload).
+            </p>
+          </ConfirmAction>
+        )}
+
         {/* ── TAB 2: TIMETABLE GENERATOR ── */}
         {activeTab === 'timetable' && (
           <div>
@@ -578,7 +654,7 @@ export default function DirectorDashboard() {
             {promoteSuccess && <div role="status" className={styles.successBanner}><UiCheck size="1em" aria-hidden="true" className="inline-block shrink-0 align-[-0.125em]" /> {promoteSuccess}</div>}
             <div className={styles.windowCard}>
               <p style={{ fontSize: '0.82rem', color: "var(--portal-muted,#44474e)", margin: '0 0 1rem 0' }}>
-                Promote all students in this campus to the next semester.
+                Promote all students in this campus to the next semester and flip active semester parity (odd ↔ even).
                 Semester 10 moves to semester 11. Student accounts, registrations, timetables and teacher assignments are preserved. Temporary preferences, attendance and campus sign-ins are cleared.
                 This action cannot be undone.
               </p>
@@ -753,21 +829,17 @@ export default function DirectorDashboard() {
                 </div>
 
                 <div className={styles.field}>
-                  <label className={styles.label} htmlFor="allocationSemester">Semester</label>
-                  <select id="allocationSemester" className={styles.input}
+                  <span className={styles.label}>Semester ({currentSemesterParity === 'even' ? 'Even' : 'Odd'})</span>
+                  <SemesterFilterButtons
+                    parity={currentSemesterParity}
                     value={allocationSemester}
-                    onChange={(e) => {
-                      setAllocationSemester(Number(e.target.value))
+                    label="Allocation semester"
+                    onChange={(sem) => {
+                      setAllocationSemester(sem)
                       setAllocationRun(null)
                       setAllocationError('')
                     }}
-                  >
-                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((s) => (
-                      <option key={s} value={s}>
-                        Semester {s}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
               </div>
 

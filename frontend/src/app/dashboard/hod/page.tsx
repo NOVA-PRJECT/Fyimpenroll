@@ -16,6 +16,8 @@ import { useDashboardEntryFetch } from '@/core/security/useDashboardEntryFetch'
 import { logoutPortal } from '@/core/security/logout'
 
 import dynamic from 'next/dynamic'
+import { semestersForParity, type SemesterParity } from '@fyimp/contracts'
+import SemesterFilterButtons from '@/components/SemesterFilterButtons'
 import PageLoading from '@/components/PageLoading'
 import { sessionRedirect } from '@/core/security/session-response'
 const BlueprintTab = dynamic(() => import('./BlueprintTab'), { loading: () => <PageLoading layout="form" message="Loading course blueprint…" /> })
@@ -87,6 +89,7 @@ export default function HodDashboard() {
 
   const [blueprintSemester, setBlueprintSemester] = useState(1)
   const [coursesSemester, setCoursesSemester] = useState(1)
+  const [semesterParity, setSemesterParity] = useState<SemesterParity>('odd')
   const [activeTab, setActiveTab] = useState<Tab>('defaulters')
   const [tabRestored, setTabRestored] = useState(false)
   const profileRevision = useDataRevision(['people'])
@@ -146,20 +149,20 @@ export default function HodDashboard() {
   // ── Registration exports ──
   const [exportingRegistrations, setExportingRegistrations] = useState(false)
 
-  async function exportRegistrations(sem: number | 'all', format: 'csv' | 'xlsx' = 'xlsx') {
+  async function exportRegistrations(sem: number | 'all') {
     const targetSem = sem ?? (activeTab === 'students' ? studentSemester : defaulterSemester)
     const setExportError = activeTab === 'students' ? setStudentError : setDefaulterError
     setExportError('')
     setExportingRegistrations(true)
     try {
-      const params = new URLSearchParams({ format })
+      const params = new URLSearchParams({ format: 'xlsx' })
       if (targetSem !== 'all') params.set('semester', String(targetSem))
       const response = await fetch(`/api/export/registrations?${params}`)
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))
         throw new Error(data.message || 'Failed to export registrations')
       }
-      await downloadBlob(await response.blob(), `Registrations_${targetSem}.${format}`)
+      await downloadBlob(await response.blob(), `Registrations_${targetSem}.xlsx`)
     } catch (error) {
       setExportError(error instanceof Error ? error.message : 'Failed to export registrations')
     } finally {
@@ -178,6 +181,11 @@ export default function HodDashboard() {
         if (destination) { router.replace(destination); return }
         if (!response.ok || !data.profile) throw new Error('Your profile couldn’t be loaded. Please try again.')
         setHodInfo({ full_name: data.profile.full_name, department_name: data.profile.departments?.name ?? 'Unknown' })
+        const parity: SemesterParity = data.semester_parity === 'even' ? 'even' : 'odd'
+        setSemesterParity(parity)
+        const validSems = semestersForParity(parity)
+        setStudentSemester(prev => (validSems.includes(prev) ? prev : validSems[0]))
+        setDefaulterSemester(prev => (prev === 'all' || validSems.includes(prev) ? prev : 'all'))
         setProfileError('')
       } catch (error) {
         if (!controller.signal.aborted) setProfileError(error instanceof Error ? error.message : 'Your profile couldn’t be loaded.')
@@ -760,13 +768,13 @@ export default function HodDashboard() {
             )}
 
             <div className={styles.semesterRow}>
-              <span className={styles.semesterLabel}>Semester:</span>
-              <select className={styles.semesterSelect} value={studentSemester} onChange={e => {
-                const nextSem = Number(e.target.value)
-                setStudentSemester(nextSem)
-              }}>
-                {[1,2,3,4,5,6,7,8,9,10].map(s => <option key={s} value={s}>Semester {s}</option>)}
-              </select>
+              <span className={styles.semesterLabel}>Semester :</span>
+              <SemesterFilterButtons
+                parity={semesterParity}
+                value={studentSemester}
+                label="Students semester"
+                onChange={setStudentSemester}
+              />
               <button className={styles.addBtn} onClick={() => { setShowAddModal(true); setStudentError(''); setStudentSuccess('') }}>
                 + Add Student
               </button>
@@ -780,14 +788,6 @@ export default function HodDashboard() {
                 title="Download Excel sheet with student details and all selected papers"
               >
                 {exportingRegistrations ? <LoadingIndicator message="Exporting…" /> : 'Export Excel (Students & Papers)'}
-              </button>
-              <button
-                className={styles.exportBtn}
-                onClick={() => exportRegistrations(studentSemester, 'csv')}
-                disabled={exportingRegistrations}
-                title="Download registrations as CSV for large classes"
-              >
-                Export CSV
               </button>
             </div>
 
@@ -943,9 +943,9 @@ export default function HodDashboard() {
 
         {activeTab === 'blueprint' && <BlueprintTab semester={blueprintSemester} onSemesterChange={setBlueprintSemester} />}
         {activeTab === 'courses' && <CoursesTab semester={coursesSemester} onSemesterChange={setCoursesSemester} />}
-        {activeTab === 'assignments' && <TeacherAssignmentTab onDirtyChange={setIsAssignmentTabDirty} />}
-        {activeTab === 'period-marking' && <PeriodMarkingTab />}
-        {activeTab === 'campus-attendance' && <CampusAttendanceTab />}
+        {activeTab === 'assignments' && <TeacherAssignmentTab onDirtyChange={setIsAssignmentTabDirty} semesterParity={semesterParity} />}
+        {activeTab === 'period-marking' && <PeriodMarkingTab semesterParity={semesterParity} />}
+        {activeTab === 'campus-attendance' && <CampusAttendanceTab semesterParity={semesterParity} />}
 
         {/* ══ DEFAULTERS TAB ══ */}
         {activeTab === 'defaulters' && (
@@ -954,18 +954,14 @@ export default function HodDashboard() {
 
             {/* Optional semester filter + fetch */}
             <div className={styles.semesterRow}>
-              <span className={styles.semesterLabel}>Filter:</span>
-              <select
-                className={styles.semesterSelect}
+              <span className={styles.semesterLabel}>Sem :</span>
+              <SemesterFilterButtons
+                parity={semesterParity}
+                includeAll
                 value={defaulterSemester}
-                onChange={e => {
-                  const nextVal = e.target.value === 'all' ? 'all' : Number(e.target.value)
-                  setDefaulterSemester(nextVal)
-                }}
-              >
-                <option value="all">All Semesters</option>
-                {[1,2,3,4,5,6,7,8,9,10].map(s => <option key={s} value={s}>Semester {s}</option>)}
-              </select>
+                label="Filter defaulters by semester"
+                onChange={setDefaulterSemester}
+              />
               <button
                 className={styles.exportBtn}
                 onClick={() => exportRegistrations(defaulterSemester)}
@@ -973,14 +969,6 @@ export default function HodDashboard() {
                 title="Download Excel sheet with student details and all selected papers"
               >
                 {exportingRegistrations ? <LoadingIndicator message="Exporting…" /> : 'Export Excel'}
-              </button>
-              <button
-                className={styles.exportBtn}
-                onClick={() => exportRegistrations(defaulterSemester, 'csv')}
-                disabled={exportingRegistrations}
-                title="Download registrations as CSV for large classes"
-              >
-                Export CSV
               </button>
               <button
                 className={styles.exportBtn}
@@ -1043,7 +1031,7 @@ export default function HodDashboard() {
                           <tr key={student.id} className={styles.tableRow}>
                             <td>{index + 1}</td>
                             <td>{student.full_name}</td>
-                            <td>Sem {student.current_semester}</td>
+                            <td>{student.current_semester}</td>
                             <td>
                               <span style={{
                                 display: 'inline-block',
@@ -1069,7 +1057,7 @@ export default function HodDashboard() {
         )}
 
         {/* ══ MANUAL ALLOCATION TAB ══ */}
-        {activeTab === 'manual-allocation' && <ManualAllocationTab />}
+        {activeTab === 'manual-allocation' && <ManualAllocationTab semesterParity={semesterParity} />}
       </div>
 
       {/* Unified Success Modal Overlay */}

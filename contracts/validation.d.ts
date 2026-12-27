@@ -26,7 +26,8 @@ export const AcademicYear: z.ZodType<number>
 export const JoiningAcademicYear: z.ZodType<number>
 export const CreditRangeSchema: z.ZodType<{ min_credits: number; max_credits: number }>
 export const CohortRequestSchema: z.ZodType<{ academicYear: number; semester: number }>
-export const SettingsUpdateSchema: z.ZodType<{ deadline?: string | null; academic_year?: number; min_credits?: number; max_credits?: number }>
+export const SemesterParitySchema: z.ZodType<'odd' | 'even'>
+export const SettingsUpdateSchema: z.ZodType<{ deadline?: string | null; academic_year?: number; semester_parity?: 'odd' | 'even'; min_credits?: number; max_credits?: number }>
 export const RegistrationSubmitSchema: z.ZodType<{ semester: number; pathway_id: string; courses?: string[]; preferences?: Record<string, { course_id: string; rank: number }[]> }>
 export const SlotUpdateSchema: z.ZodType<{ slot_key: string; course_id: string }>
 export const REGISTER_NUMBER_REGEX: RegExp

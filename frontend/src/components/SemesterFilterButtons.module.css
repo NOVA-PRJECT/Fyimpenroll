@@ -1,0 +1,64 @@
+.group {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.15rem;
+  height: 2.15rem;
+  padding: 0 0.55rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--portal-strong-border, #cbd5e1);
+  background: var(--portal-surface, #ffffff);
+  color: var(--portal-text, #0f172a);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.allBtn {
+  padding: 0 0.7rem;
+}
+
+.compact .btn {
+  min-width: 1.9rem;
+  height: 1.9rem;
+  padding: 0 0.45rem;
+  font-size: 0.78rem;
+  border-radius: 0.42rem;
+}
+
+.compact .allBtn {
+  padding: 0 0.6rem;
+}
+
+.btn:hover:not(:disabled):not(.active) {
+  background: var(--portal-info-bg, #f1f5f9);
+  border-color: var(--portal-info-border, #94a3b8);
+}
+
+.active {
+  background: var(--portal-primary, #002147);
+  border-color: var(--portal-primary, #002147);
+  color: #ffffff;
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--portal-info-border, #2563eb);
+  outline-offset: 2px;
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

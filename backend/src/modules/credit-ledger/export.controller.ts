@@ -48,7 +48,7 @@ export class ExportController {
     @Query('academic_year') academicYear: string | undefined,
     @Query('campus_id') campusId: string | undefined,
     @Query('department_id') departmentId: string | undefined,
-    @Query('format') format: 'csv' | 'xlsx' | 'json' | undefined,
+    @Query('format') format: 'xlsx' | 'json' | undefined,
     @CurrentUser() user: AuthUser,
     @Res() res: Response,
   ) {
@@ -71,7 +71,7 @@ export class ExportController {
   async exportUnresolvedAllocations(
     @Query('semester') semester: string | undefined,
     @Query('academic_year') academicYear: string | undefined,
-    @Query('format') format: 'csv' | 'xlsx' | 'json' | undefined,
+    @Query('format') format: 'xlsx' | 'json' | undefined,
     @CurrentUser() user: AuthUser,
     @Res() res: Response,
   ) {
@@ -93,7 +93,7 @@ export class ExportController {
     @Query('course_id') courseId: string,
     @Query('academic_year') academicYear: string | undefined,
     @Query('semester') semester: string | undefined,
-    @Query('format') format: 'csv' | 'xlsx' | 'json' | undefined,
+    @Query('format') format: 'xlsx' | 'json' | undefined,
     @CurrentUser() user: AuthUser,
     @Res() res: Response,
   ) {
@@ -117,7 +117,7 @@ export class ExportController {
     @Query('academic_year') academicYear: string | undefined,
     @Query('semester') semester: string | undefined,
     @Query('department_id') departmentId: string | undefined,
-    @Query('format') format: 'csv' | 'xlsx' | 'json' | undefined,
+    @Query('format') format: 'xlsx' | 'json' | undefined,
     @CurrentUser() user: AuthUser,
     @Res() res: Response,
   ) {
@@ -143,7 +143,7 @@ export class ExportController {
     @Query('course_id') courseId: string | undefined,
     @Query('start_date') startDate: string | undefined,
     @Query('end_date') endDate: string | undefined,
-    @Query('format') format: 'csv' | 'xlsx' | 'json' | undefined,
+    @Query('format') format: 'xlsx' | 'json' | undefined,
     @CurrentUser() user: AuthUser,
     @Res() res: Response,
   ) {
@@ -169,7 +169,7 @@ export class ExportController {
     @Query('date') date: string | undefined,
     @Query('start_date') startDate: string | undefined,
     @Query('end_date') endDate: string | undefined,
-    @Query('format') format: 'csv' | 'xlsx' | 'json' | undefined,
+    @Query('format') format: 'xlsx' | 'json' | undefined,
     @CurrentUser() user: AuthUser,
     @Res() res: Response,
   ) {
@@ -191,7 +191,7 @@ export class ExportController {
   @Roles('student', 'teacher', 'hod', 'campus_director', 'superadmin')
   async exportCreditLedger(
     @Param('studentId') studentId: string,
-    @Query('format') format: 'csv' | 'xlsx' | 'json' | undefined,
+    @Query('format') format: 'xlsx' | 'json' | undefined,
     @CurrentUser() user: AuthUser,
     @Res() res: Response,
   ) {

@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: '/',
     name: 'FYIMP Portal · Kannur University',
     short_name: 'FYIMP Portal',
-    description: 'Your Kannur University courses, timetable, attendance and academic progress.',
+    description: 'A Complete FYIMP management portal for KUC Mangattuparamba.',
     lang: 'en',
     start_url: '/',
     scope: '/',

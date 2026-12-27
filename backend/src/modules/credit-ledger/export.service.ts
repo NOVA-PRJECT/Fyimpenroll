@@ -1,8 +1,6 @@
 import { compareByRegisterNumber } from '@fyimp/contracts'
 import { Injectable, ForbiddenException, NotFoundException, BadRequestException } from '@nestjs/common'
 import { renderWorkbook } from './workbook'
-import { setImmediate as yieldToRequests } from 'node:timers/promises'
-import * as Papa from 'papaparse'
 import { SupabaseService } from '../../core/database/supabase.service'
 import { AuthUser } from '../../core/auth/types'
 import { RecordLimitError, fetchAllPaginated, fetchByIdChunks, mapWithConcurrency } from '../../core/database/pagination.util'
@@ -16,7 +14,7 @@ export function sanitizeSpreadsheetValue(value: any): any {
   return /^[=+\-@\t\r\n]/.test(text) ? `'${text}` : text
 }
 type Query = { semester?: number; academic_year?: number; campus_id?: string; department_id?: string;
-  course_id?: string; date?: string; start_date?: string; end_date?: string; format?: 'csv'|'xlsx'|'json' }
+  course_id?: string; date?: string; start_date?: string; end_date?: string; format?: 'xlsx'|'json' }
 
 @Injectable()
 export class ExportService {
@@ -229,7 +227,7 @@ export class ExportService {
       'Register Number':r.students?.register_number,'Department':r.students?.departments?.name,'Session':r.session_type,'Status':r.status,'Verification Source':r.source,'Recorded At':r.signed_in_at}))
     return this.renderOutput(rows,'GPS_Campus_Sign_Ins',query.format)
   }
-  async exportCreditLedger(id:string,user:AuthUser,format?:'csv'|'xlsx'|'json') {
+  async exportCreditLedger(id:string,user:AuthUser,format?:'xlsx'|'json') {
     const ledger=await this.creditLedgerService.getCreditLedger(id,user)
     const rows=ledger.registeredCourses.map(c=>({'Student Name':ledger.student.fullName,'Register Number':ledger.student.registerNumber,
       'Department':ledger.student.departmentName,'Academic Year':c.academicYear,'Semester':c.semester,'Course Code':c.courseCode,'Course Title':c.title,'Category':c.normalizedCategory,
@@ -237,33 +235,23 @@ export class ExportService {
     return this.renderOutput(rows,'Credit_Ledger',format,{totalRegisteredCredits:ledger.totalRegisteredCredits,
       advisoryMatrixVersion:ledger.advisoryMatrixVersion,disclaimer:ledger.disclaimer})
   }
-  private async renderOutput(rows:Record<string,any>[],prefix:string,format?:'csv'|'xlsx'|'json',metadata?:Record<string,any>) {
+  private async renderOutput(rows:Record<string,any>[],prefix:string,format?:'xlsx'|'json',metadata?:Record<string,any>) {
     if(!format||format==='json') return {data:rows,count:rows.length,metadata}
-    if (format !== 'csv' && format !== 'xlsx') throw new BadRequestException('Unknown export format.')
+    if (format !== 'xlsx') throw new BadRequestException('Unknown export format. Supported formats: xlsx, json.')
     const columns = Object.keys(rows[0] ?? {})
     if (rows.length > 20000 || (rows.length + 1) * columns.length > 450000) {
       throw new BadRequestException('Report too large. Select a narrower term, class or date range.')
     }
-    // Only normalized primitive values reach either spreadsheet writer.
+    // Only normalized primitive values reach the spreadsheet writer.
     let bytes = 0
     const batch = (from: number) => rows.slice(from, from + 250).map(row => columns.map(key => {
       const value = sanitizeSpreadsheetValue(row[key])
       bytes += typeof value === 'string' ? Buffer.byteLength(value) : 8
-      if (bytes > 24 * 1024 * 1024 || (format === 'xlsx' && typeof value === 'string' && value.length > 32767)) {
-        throw new BadRequestException('Report text is too large. Reduce the range or use CSV for long fields.')
+      if (bytes > 24 * 1024 * 1024 || (typeof value === 'string' && value.length > 32767)) {
+        throw new BadRequestException('Report text is too large. Select a narrower term, class, or date range.')
       }
       return value
     }))
-    if (format === 'csv') {
-      const chunks: Buffer[] = []
-      for (let from = 0; from < rows.length; from += 250) {
-        const values = batch(from)
-        if (!from) values.unshift(columns)
-        chunks.push(Buffer.from((from ? '\r\n' : '') + Papa.unparse(values)))
-        await yieldToRequests()
-      }
-      return {buffer:Buffer.concat(chunks),filename:`${prefix}.csv`,contentType:'text/csv; charset=utf-8'}
-    }
     const buffer = await renderWorkbook(prefix.slice(0, 31), columns, rows.length, batch)
     return {buffer,filename:`${prefix}.xlsx`,contentType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}
   }

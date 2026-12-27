@@ -63,9 +63,10 @@ const JoiningAcademicYear = makeAcademicYearSchema(0)
 const CreditRangeSchema = z.object({ min_credits: z.number().int().min(0).max(100), max_credits: z.number().int().min(0).max(100) })
   .refine(value => value.min_credits <= value.max_credits, 'Minimum credits cannot exceed maximum credits')
 const CohortRequestSchema = z.object({ academicYear: AcademicYear, semester: z.number().int().min(1).max(10) })
+const SemesterParitySchema = z.enum(['odd', 'even'])
 const SettingsUpdateSchema = z.object({ deadline: z.string().datetime({ offset: true }).nullable().optional(),
   min_credits: z.number().int().min(0).max(100).optional(), max_credits: z.number().int().min(0).max(100).optional(),
-  academic_year: AcademicYear.optional() }).strict()
+  academic_year: AcademicYear.optional(), semester_parity: SemesterParitySchema.optional() }).strict()
 const RegistrationSubmitSchema = z.object({ semester: z.number().int().min(1).max(10), pathway_id: z.string().min(1).max(128),
   courses: z.array(Uuid).max(8).optional(), preferences: z.record(z.string().regex(/^slot_[1-8]$/),
     z.array(z.object({ course_id: Uuid, rank: z.number().int().min(1).max(3) })).max(3)
@@ -130,7 +131,7 @@ const BlueprintUpdateSchema = z.object({ semester: z.coerce.number().int().min(1
 module.exports = { Uuid, Revision, CalendarDate, Password, TemporaryPassword, UniqueIds, ChangePasswordSchema, RecoveryTokenHash,
   RecoveryRequestSchema, RecoveryConfirmSchema, RecoveryUpdatePasswordSchema, RecoveryPasswordSchema,
   SubmitAttendanceSchema, CopyPracticalSchema, AttendanceExportSchema, currentIstYear, parseAcademicYearInput, AcademicYear, JoiningAcademicYear, CreditRangeSchema,
-  CohortRequestSchema, SettingsUpdateSchema, RegistrationSubmitSchema, SlotUpdateSchema,
+  CohortRequestSchema, SemesterParitySchema, SettingsUpdateSchema, RegistrationSubmitSchema, SlotUpdateSchema,
   REGISTER_NUMBER_REGEX, normalizeRegisterNumber, expectedRegisterYear, matchesDepartmentLetters,
   expectedRegisterPrefix, registerNumberErrorMessage, isValidRegisterNumber, isRegisterNumberRequired,
   compareByRegisterNumber, RegisterNumberSchema, UpdateRegisterNumberSchema,

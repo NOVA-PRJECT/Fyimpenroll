@@ -4,6 +4,7 @@ import {
   isPastRegistrationsEnabled,
   resolvePastRegistrationState,
 } from '../past-registrations/past-registration-state'
+import { hasClearedPastRegistrations, patchAppMetadata } from '../../core/auth/onboarding-cache'
 import { AccountPasswordService } from '../../core/security/account-password.service'
 import { withDeadline } from '../../core/security/deadline'
 import {
@@ -17,6 +18,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common'
 import { SupabaseService } from '../../core/database/supabase.service'
+import { readCampusSemesterParity } from '../../core/database/semester-parity'
 import { RateLimiterService } from '../../core/security/rate-limiter.service'
 import { AuditLoggerService, AuditEvents } from '../../core/logging/audit-logger.service'
 import { ServerLoggerService } from '../../core/logging/server-logger.service'
@@ -120,50 +122,84 @@ export class AuthService {
     const { role, redirectTo, department_id, campus_id, must_change_password, current_semester, profile_photo, register_number } = userRoleInfo
     const effectiveMustChange = (role === 'student' || role === 'teacher') ? (must_change_password ?? false) : false
 
-    const metadata = {
-      ...(authData.user.app_metadata || {}),
+    const desiredAuthMeta = {
       role,
       department_id: department_id ?? null,
       campus_id: campus_id ?? null,
       must_change_password: effectiveMustChange,
     }
     const metadataChanged = ['role', 'department_id', 'campus_id', 'must_change_password']
-      .some(key => authData.user.app_metadata?.[key] !== (metadata as Record<string, unknown>)[key])
-    // Keep synchronization failures recoverable; established accounts need no write.
-    const [metadataResult] = await Promise.all([
-      metadataChanged
-        ? this.supabase.admin.auth.admin.updateUserById(userId, { app_metadata: metadata })
-        : Promise.resolve({ error: null }),
-      this.auditLogger.log({
-        eventType: AuditEvents.USER_LOGIN,
-        userId,
-        userRole: role,
-        action: 'user logged in',
-        resourceType: 'user',
-        resourceId: userId,
-        status: 'success',
-        ipAddress: ip,
-      }),
-    ])
-    assertAuthProviderAvailable(metadataResult?.error)
-    if (metadataResult?.error) throw new ServiceUnavailableException('Account synchronization failed. Please retry login.')
-
+      .some(key => authData.user.app_metadata?.[key] !== (desiredAuthMeta as Record<string, unknown>)[key])
     const effectiveProfilePhoto = role === 'student'
       ? (profile_photo ?? { eligible: false, required: false, completed: true })
       : { eligible: false, required: false, completed: true }
     const effectiveRegisterNumber = role === 'student'
       ? (register_number ?? resolveRegisterNumberState({ role: null }))
       : resolveRegisterNumberState({ role })
+    const metadataPatch: Record<string, any> = {}
+    if (metadataChanged) {
+      metadataPatch.role = role
+      metadataPatch.department_id = department_id ?? null
+      metadataPatch.campus_id = campus_id ?? null
+      metadataPatch.must_change_password = effectiveMustChange
+    }
+    if (role === 'student' && !effectiveProfilePhoto.eligible && department_id && current_semester) {
+      if (
+        authData.user.app_metadata?.photo_checked_dept !== department_id ||
+        authData.user.app_metadata?.photo_checked_sem !== current_semester ||
+        authData.user.app_metadata?.photo_eligible !== false
+      ) {
+        metadataPatch.photo_checked_dept = department_id
+        metadataPatch.photo_checked_sem = current_semester
+        metadataPatch.photo_eligible = false
+      }
+    }
+
     const priorGatesClear = !effectiveMustChange && consent.accepted && !effectiveProfilePhoto.required && !effectiveRegisterNumber.required
-    const past_registration = (role === 'student' && priorGatesClear && isPastRegistrationsEnabled())
-      ? await resolvePastRegistrationState(this.supabase.admin, {
-        role: 'student',
-        userId,
-        departmentId: department_id,
-        currentSemester: current_semester,
-        enabled: true,
-      })
-      : disabledPastRegistrationState()
+    let past_registration = disabledPastRegistrationState()
+    if (role === 'student' && priorGatesClear && isPastRegistrationsEnabled()) {
+      if (hasClearedPastRegistrations(authData.user.app_metadata, department_id, current_semester)) {
+        past_registration = {
+          enabled: true,
+          required: false,
+          missing_semesters: [],
+          completed_semesters: [],
+        }
+      } else {
+        past_registration = await resolvePastRegistrationState(this.supabase.admin, {
+          role: 'student',
+          userId,
+          departmentId: department_id,
+          currentSemester: current_semester,
+          enabled: true,
+        })
+        if (!past_registration.required && department_id && current_semester) {
+          metadataPatch.past_reg_done_sem = current_semester
+          metadataPatch.past_reg_done_dept = department_id
+        }
+      }
+    }
+
+    // Backfill app_metadata cache without blocking sign-in; DB remains authoritative in AuthGuard.
+    if (Object.keys(metadataPatch).length > 0) {
+      patchAppMetadata(
+        this.supabase,
+        authData.user,
+        metadataPatch,
+        msg => this.serverLogger.warn(msg),
+      )
+    }
+
+    await this.auditLogger.log({
+      eventType: AuditEvents.USER_LOGIN,
+      userId,
+      userRole: role,
+      action: 'user logged in',
+      resourceType: 'user',
+      resourceId: userId,
+      status: 'success',
+      ipAddress: ip,
+    })
 
     return {
       token: authData.session.access_token,
@@ -256,30 +292,27 @@ export class AuthService {
         const user = data.user
         const existingRole = user.app_metadata?.role as Role | undefined
         const existingMustChange = user.app_metadata?.must_change_password as boolean | undefined
-        const userRoleInfo = await this.determineUserRoute(user.id, existingRole, existingMustChange)
-        if (!userRoleInfo.role) throw new UnauthorizedException('Account no longer exists')
+        const identity = await this.resolveAuthIdentity(user.id, existingRole, existingMustChange)
+        if (!identity.role) throw new UnauthorizedException('Account no longer exists')
 
-        const role = userRoleInfo.role || existingRole || 'student'
+        const role = identity.role || existingRole || 'student'
         const mustChange = (role === 'student' || role === 'teacher')
-          ? (userRoleInfo.must_change_password ?? existingMustChange ?? false)
+          ? (identity.must_change_password ?? existingMustChange ?? false)
           : false
 
         const metadata = {
           ...(user.app_metadata || {}),
           role,
-          department_id: userRoleInfo.department_id ?? null,
-          campus_id: userRoleInfo.campus_id ?? null,
+          department_id: identity.department_id ?? null,
+          campus_id: identity.campus_id ?? null,
           must_change_password: mustChange,
         }
         const metadataChanged = ['role', 'department_id', 'campus_id', 'must_change_password']
           .some(key => user.app_metadata?.[key] !== (metadata as Record<string, unknown>)[key])
         if (metadataChanged) {
-          await this.supabase.admin.auth.admin.updateUserById(user.id, { app_metadata: metadata }).catch(() => {})
+          this.supabase.admin.auth.admin.updateUserById(user.id, { app_metadata: metadata }).catch(() => {})
         }
 
-        const effectiveRegisterNumber = role === 'student'
-          ? (userRoleInfo.register_number ?? resolveRegisterNumberState({ role: null }))
-          : resolveRegisterNumberState({ role })
         const result = {
           token: data.session.access_token,
           refreshToken: data.session.refresh_token,
@@ -287,7 +320,6 @@ export class AuthService {
           role,
           userId: user.id,
           must_change_password: mustChange,
-          register_number: effectiveRegisterNumber,
         }
 
         this.assertRefreshAllowed(refreshToken)
@@ -309,6 +341,107 @@ export class AuthService {
 
     this.refreshInFlight.set(key, refreshPromise)
     return refreshPromise
+  }
+
+  /** Minimal auth identity check for JWT rotation — no department joins or UI hints. */
+  private async resolveAuthIdentity(
+    authUserId: string,
+    existingRole?: Role,
+    existingMustChangePassword?: boolean,
+  ): Promise<{
+    role: Role | null
+    department_id?: string | null
+    campus_id?: string | null
+    must_change_password?: boolean
+  }> {
+    const VALID_ROLES = new Set<Role>(['superadmin', 'campus_director', 'hod', 'teaching_staff', 'teacher', 'student'])
+
+    if (existingRole && VALID_ROLES.has(existingRole)) {
+      if (existingRole === 'student') {
+        const { data, error } = await this.supabase.admin
+          .from('students')
+          .select('id, department_id, campus_id, must_change_password')
+          .eq('id', authUserId)
+          .maybeSingle()
+        if (error) throw new InternalServerErrorException('Could not verify the account role')
+        if (!data) return { role: null }
+        return {
+          role: 'student',
+          department_id: data.department_id,
+          campus_id: data.campus_id,
+          must_change_password: data.must_change_password !== undefined ? data.must_change_password : (existingMustChangePassword ?? false),
+        }
+      }
+
+      if (existingRole === 'superadmin') {
+        const { data, error } = await this.supabase.admin
+          .from('admins')
+          .select('id')
+          .eq('id', authUserId)
+          .maybeSingle()
+        if (error) throw new InternalServerErrorException('Could not verify the account role')
+        if (!data) return { role: null }
+        return { role: 'superadmin', must_change_password: false }
+      }
+
+      const { data, error } = await this.supabase.admin
+        .from('faculty')
+        .select('id, role, department_id, campus_id')
+        .eq('id', authUserId)
+        .maybeSingle()
+      if (error) throw new InternalServerErrorException('Could not verify the account role')
+      if (!data) return { role: null }
+      const role = data.role as Role
+      return {
+        role,
+        department_id: data.department_id,
+        campus_id: data.campus_id,
+        must_change_password: role === 'teacher' ? (existingMustChangePassword ?? false) : false,
+      }
+    }
+
+    const [studentRes, facultyRes, adminRes] = await Promise.all([
+      this.supabase.admin
+        .from('students')
+        .select('id, department_id, campus_id, must_change_password')
+        .eq('id', authUserId)
+        .maybeSingle(),
+      this.supabase.admin
+        .from('faculty')
+        .select('id, role, department_id, campus_id')
+        .eq('id', authUserId)
+        .maybeSingle(),
+      this.supabase.admin
+        .from('admins')
+        .select('id')
+        .eq('id', authUserId)
+        .maybeSingle(),
+    ])
+    if (studentRes.error || facultyRes.error || adminRes.error) {
+      throw new InternalServerErrorException('Could not verify the account role')
+    }
+    const accountCount = Number(!!studentRes.data) + Number(!!facultyRes.data) + Number(!!adminRes.data)
+    if (accountCount > 1) return { role: null }
+
+    if (studentRes.data) {
+      return {
+        role: 'student',
+        department_id: studentRes.data.department_id,
+        campus_id: studentRes.data.campus_id,
+        must_change_password: studentRes.data.must_change_password !== undefined ? studentRes.data.must_change_password : (existingMustChangePassword ?? false),
+      }
+    }
+    if (facultyRes.data) {
+      const role = facultyRes.data.role as Role
+      return {
+        role,
+        department_id: facultyRes.data.department_id,
+        campus_id: facultyRes.data.campus_id,
+        must_change_password: role === 'teacher' ? (existingMustChangePassword ?? false) : false,
+      }
+    }
+    if (adminRes.data) return { role: 'superadmin', must_change_password: false }
+    return { role: null }
   }
 
   async determineUserRoute(
@@ -603,8 +736,10 @@ export class AuthService {
         .eq('id', user.userId)
         .single()
       if (error) throw new BadRequestException('Faculty profile not found')
+      const semester_parity = await readCampusSemesterParity(this.supabase, faculty.campus_id)
       return {
         role,
+        semester_parity,
         must_change_password: user.must_change_password,
         profile: faculty,
       }

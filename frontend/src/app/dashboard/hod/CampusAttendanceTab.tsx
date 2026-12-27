@@ -3,7 +3,8 @@
 import { useDataRevision } from '@/core/hooks/useDataRevision'
 import { refreshDatasets } from '@/core/data-cache'
 import { useCurrentTime } from '@/core/hooks/useCurrentTime'
-import { projectReadData } from '@fyimp/contracts'
+import { projectReadData, semestersForParity, type SemesterParity } from '@fyimp/contracts'
+import SemesterFilterButtons from '@/components/SemesterFilterButtons'
 
 import LoadingState from '@/components/LoadingState'
 
@@ -60,7 +61,7 @@ interface CampusRosterResponse {
   roster: StudentAttendanceRow[]
 }
 
-export default function CampusAttendanceTab() {
+export default function CampusAttendanceTab({ semesterParity = 'odd' }: { semesterParity?: SemesterParity }) {
   const todayStr = useMemo(() => new Date(Date.now() + 330 * 60000).toISOString().split('T')[0], [])
   const dataRevision = useDataRevision(["people","settings","signin"])
   const [selectedDate, setSelectedDate] = useState(todayStr)
@@ -72,6 +73,12 @@ export default function CampusAttendanceTab() {
   const [searchQuery, setSearchQuery] = useState('')
   const [semesterFilter, setSemesterFilter] = useState<number | 'all'>('all')
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (semesterFilter !== 'all' && !semestersForParity(semesterParity).includes(semesterFilter)) {
+      setSemesterFilter('all')
+    }
+  }, [semesterParity, semesterFilter])
 
   const fetchRoster = useCallback(async (date: string) => {
     const request = ++rosterRequest.current
@@ -433,25 +440,13 @@ export default function CampusAttendanceTab() {
             />
           </div>
 
-          <select
+          <SemesterFilterButtons
+            parity={semesterParity}
+            includeAll
             value={semesterFilter}
-            onChange={(e) => setSemesterFilter(e.target.value === 'all' ? 'all' : Number(e.target.value))}
-            style={{
-              padding: '8px 12px',
-              borderRadius: '8px',
-              border: "1px solid var(--portal-strong-border,#cbd5e1)",
-              fontSize: '13px',
-              background: "var(--portal-surface,#fff)",
-              outline: 'none',
-            }}
-          >
-            <option value="all">All Semesters</option>
-            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((s) => (
-              <option key={s} value={s}>
-                Semester {s}
-              </option>
-            ))}
-          </select>
+            label="Filter by semester"
+            onChange={setSemesterFilter}
+          />
         </div>
 
         <div style={{ fontSize: '12px', color: "var(--portal-muted,#64748b)" }}>
@@ -504,7 +499,7 @@ export default function CampusAttendanceTab() {
                       {st.full_name}
                     </td>
 
-                    <td style={{ padding: '10px 14px', color: "var(--portal-muted,#64748b)" }}>Sem {st.current_semester}</td>
+                    <td style={{ padding: '10px 14px', color: "var(--portal-muted,#64748b)" }}>{st.current_semester}</td>
                     <td style={{ padding: '10px 14px' }}>{renderStatusBadge(st.morning)}</td>
                     <td style={{ padding: '10px 14px' }}>{renderStatusBadge(st.evening)}</td>
                   </tr>
