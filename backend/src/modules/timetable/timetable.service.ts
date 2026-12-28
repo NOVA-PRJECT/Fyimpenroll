@@ -196,8 +196,8 @@ export class TimetableService implements OnModuleInit, OnModuleDestroy {
           academicYear, semester, departments: campusDepartments, reviewDraft: true,
           publication,
           unscheduledPeriods: review.unscheduledPeriods, diagnostics: review.diagnostics,
-          entries: departmentId ? entries.filter(entry => belongsToCohort(entry, departmentId)) : entries,
-          conflicts: departmentId ? conflicts.filter(entry => belongsToCohort(entry, departmentId)) : conflicts,
+          entries: departmentId ? entries.filter((entry: any) => belongsToCohort(entry, departmentId)) : entries,
+          conflicts: departmentId ? conflicts.filter((entry: any) => belongsToCohort(entry, departmentId)) : conflicts,
         }
       }
     }

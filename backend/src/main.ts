@@ -54,7 +54,7 @@ async function bootstrap() {
   validateOriginConfiguration()
 
   app.enableCors({
-    origin: (origin, callback) => {
+    origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
       // Allow server-to-server proxies, mobile clients, and non-browser callers
       if (!origin) return callback(null, true)
       if (isAllowedCorsOrigin(origin)) return callback(null, true)

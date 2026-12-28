@@ -77,7 +77,7 @@ export async function renderWorkbook(title: string, columns: string[], count: nu
   // Keep the framework out of the worker. The export interceptor bounds active jobs.
   const { ServiceUnavailableException } = await import('@nestjs/common')
   const worker = acquire()
-  let deadline: NodeJS.Timeout
+  let deadline: NodeJS.Timeout | undefined
   let complete = false
   try {
     const result = await new Promise<Buffer>((resolve, reject) => {
@@ -96,7 +96,7 @@ export async function renderWorkbook(title: string, columns: string[], count: nu
     complete = true
     return result
   } finally {
-    clearTimeout(deadline)
+    if (deadline) clearTimeout(deadline)
     for (const event of ['error', 'exit', 'message']) worker.removeAllListeners(event)
     if (complete) release(worker)
     else await worker.terminate()

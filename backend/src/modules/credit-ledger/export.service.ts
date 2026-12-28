@@ -113,7 +113,7 @@ export class ExportService {
   }
   async exportFinalRegistrations(query: Query, user: AuthUser) {
     const [regs, blueprints] = await Promise.all([this.registrations(query, user), this.completionData()])
-    const ids = [...new Set(regs.flatMap(r=>registrationSlots(r).map(s=>s.courseId)))]
+    const ids = [...new Set(regs.flatMap(r=>registrationSlots(r).map(s=>s.courseId)).filter((id): id is string => Boolean(id)))]
     const courses = await fetchByIdChunks<any>(ids, chunk => this.supabase.admin.from('courses').select('id,title,course_code,credits').in('id',chunk).order('id'), true)
     const map = new Map(courses.map(c=>[c.id,c]))
     regs.sort((a, b) => compareByRegisterNumber(a.students, b.students))

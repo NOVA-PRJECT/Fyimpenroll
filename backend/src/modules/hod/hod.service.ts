@@ -559,11 +559,6 @@ export class HodService {
     }
 
     const data = await fetchAllPaginated<any>(query.eq('campus_id',user.campus_id).order('register_number').order('id'))
-    const error = null
-    if (error) {
-      this.serverLogger.error('Failed to fetch students in HOD getStudents', error.message)
-      throw new InternalServerErrorException('Failed to fetch students')
-    }
     return (data ?? []).sort(compareByRegisterNumber)
   }
 

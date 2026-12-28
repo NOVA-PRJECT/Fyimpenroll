@@ -14,6 +14,7 @@ import { sessionRedirect } from '@/core/security/session-response';
 import { useRouter } from 'next/navigation';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import TimetableExportModal from './TimetableExportModal';
 import UniversityLogo from '@/components/UniversityLogo';
 import dynamic from 'next/dynamic';
 import type { SchedulingRule } from './BrowserRulesEditor';
@@ -1470,66 +1471,17 @@ export default function CampusDirectorTimetablePage() {
 
       {/* Export Options Modal */}
       {showExportModal && (
-        <div className={styles.modalOverlay}>
-          <div className={styles.modal}>
-            <h3 className={styles.modalTitle}>
-              {exportType === 'excel' ? 'Export Excel (.xlsx)' : 'Export PDF'}
-            </h3>
-            <p className={styles.modalSubtitle}>
-              Select which department schedule you want to export for Semester {semester} ({academicYear}):
-            </p>
-
-            <div className={styles.fieldGroup} style={{ marginTop: '1.25rem' }}>
-              <label className={styles.label}>Select Export Scope</label>
-              <select
-                className={styles.select}
-                style={{ width: '100%' }}
-                value={exportTargetDept}
-                onChange={(e) => setExportTargetDept(e.target.value)}
-              >
-                <option value="all">All Departments (Entire Campus)</option>
-                {departments.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name} ({d.code || d.name})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div style={{ marginTop: '1.5rem', display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
-              <button
-                className={styles.modalCancelBtn}
-                style={{
-                  background: 'transparent',
-                  border: "1px solid var(--portal-strong-border,#cbd5e1)",
-                  padding: '0.5rem 1rem',
-                  borderRadius: '0.375rem',
-                  fontWeight: 600,
-                  fontSize: '0.85rem',
-                  cursor: 'pointer',
-                }}
-                onClick={() => setShowExportModal(false)}
-              >
-                Cancel
-              </button>
-              <button
-                style={{
-                  background: exportType === 'excel' ? '#166534' : '#dc2626',
-                  color: '#ffffff',
-                  border: 'none',
-                  padding: '0.5rem 1.25rem',
-                  borderRadius: '0.375rem',
-                  fontWeight: 600,
-                  fontSize: '0.85rem',
-                  cursor: 'pointer',
-                }}
-                onClick={handleConfirmExport}
-              >
-                {exportType === 'excel' ? 'Download Excel →' : 'Print / Export PDF →'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <TimetableExportModal
+          styles={styles}
+          exportType={exportType}
+          semester={semester}
+          academicYear={academicYear}
+          departments={departments}
+          exportTargetDept={exportTargetDept}
+          setExportTargetDept={setExportTargetDept}
+          onClose={() => setShowExportModal(false)}
+          onConfirm={handleConfirmExport}
+        />
       )}
 
       {/* Publish Modal */}

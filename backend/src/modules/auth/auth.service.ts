@@ -278,7 +278,8 @@ export class AuthService {
       throw new ServiceUnavailableException('Authentication is busy. Please retry shortly.')
     }
 
-    const refreshPromise = (async () => {
+    let refreshPromise!: Promise<any>
+    refreshPromise = (async () => {
       try {
         const authClient = this.supabase.createAuthClient()
         const { data, error } = await authProviderCall(authClient.auth.refreshSession({

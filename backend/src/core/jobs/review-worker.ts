@@ -63,7 +63,7 @@ export class ReviewWorker implements OnModuleDestroy {
     const { data: tasks, error } = await this.supabase.admin.rpc('claim_auth_cleanup')
     if (error) throw Object.assign(new Error(`Cleanup claim failed: ${error.message}`), { code: error.code })
     const authTasks = tasks || []
-    await Promise.all(authTasks.map(async task => {
+    await Promise.all(authTasks.map(async (task: any) => {
       let failure: string | null = null
       try {
         if (storageCleanup && (task.scope === 'campus' || task.scope === 'department')) {

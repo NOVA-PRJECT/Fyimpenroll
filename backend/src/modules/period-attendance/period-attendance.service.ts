@@ -30,7 +30,7 @@ export class PeriodAttendanceService {
     @Optional() private readonly cache?: DataCacheService,
   ) {}
 
-  private async allRows(query: any, order = 'id') {
+  private async allRows(query: any, order = 'id'): Promise<{ data: any[]; error: { message?: string; code?: string } | null }> {
     return { data: await fetchAllPaginated<any>(query.order(order)), error: null }
   }
 
@@ -440,13 +440,24 @@ export class PeriodAttendanceService {
       dayOfWeek = this.getCalendarDayOfWeek(queryDate);
     }
 
+    const assignmentsByCourse = new Map<string, any[]>();
+    for (const a of assignments || []) {
+      let bucket = assignmentsByCourse.get(a.course_id);
+      if (!bucket) {
+        bucket = [];
+        assignmentsByCourse.set(a.course_id, bucket);
+      }
+      bucket.push(a);
+    }
+
     const entries = (rawEntries || []).filter((e: any) => {
       if (e.teacher_id === user.userId) return true;
       // A direct substitution takes precedence over an older course assignment.
       if (e.teacher_id) return false;
+      const courseAssignments = assignmentsByCourse.get(e.course_id);
+      if (!courseAssignments) return false;
       const hostCampusId = e.campus_id || e.departments?.campus_id;
-      return (assignments || []).some((a: any) => {
-        if (a.course_id !== e.course_id) return false;
+      return courseAssignments.some((a: any) => {
         if (a.campus_id && hostCampusId && a.campus_id !== hostCampusId) return false;
         if (a.academic_year && a.academic_year !== e.academic_year) return false;
         if (a.semester && a.semester !== e.semester) return false;
@@ -484,56 +495,58 @@ export class PeriodAttendanceService {
       if (error || !data) throw new InternalServerErrorException('Period totals unavailable. Verify that the data-read optimization SQL has been applied.');
       Object.assign(statuses, data);
     }
-    const periodsWithStatus = await Promise.all(
-      dayEntries.map(async (entry: any) => {
-        const slot = entry.time_slots;
-        const campusId = (entry as any).campus_id || (entry as any).departments?.campus_id;
 
-        const state = statuses[entry.id] || { total_enrolled: 0, present: 0, absent: 0, is_marked: false, revision: 0, revision_token: '0' };
-        const isMarked = state.is_marked;
-        const presentCount = Number(state.present), absentCount = Number(state.absent);
-        // R03: Validate that adjacent practical slot forms an approved consecutive pair
-        const isPractical = entry.is_lab_block || entry.session_type === 'practical';
-        let adjacentPracticalSlotId: string | null = null;
-        if (isPractical && slot) {
-          const nextPeriodNum = (slot.period_number || 0) + 1;
-          const pairCheck = this.isValidPracticalPair(slot.period_number, nextPeriodNum);
+    const practicalByCourseAndPeriod = new Map<string, any>();
+    for (const candidate of dayEntries) {
+      if (!(candidate.is_lab_block || candidate.session_type === 'practical')) continue;
+      const key = `${candidate.course_id}:${candidate.time_slots?.period_number}`;
+      if (!practicalByCourseAndPeriod.has(key)) {
+        practicalByCourseAndPeriod.set(key, candidate);
+      }
+    }
 
-          if (pairCheck.valid) {
-            const nextEntry = dayEntries.find(
-              (other: any) =>
-                other.course_id === entry.course_id &&
-                other.time_slots?.period_number === nextPeriodNum &&
-                (other.is_lab_block || other.session_type === 'practical')
-            );
-            if (nextEntry) {
-              adjacentPracticalSlotId = nextEntry.id;
-            }
+    const periodsWithStatus = dayEntries.map((entry: any) => {
+      const slot = entry.time_slots;
+
+      const state = statuses[entry.id] || { total_enrolled: 0, present: 0, absent: 0, is_marked: false, revision: 0, revision_token: '0' };
+      const isMarked = state.is_marked;
+      const presentCount = Number(state.present), absentCount = Number(state.absent);
+      // R03: Validate that adjacent practical slot forms an approved consecutive pair
+      const isPractical = entry.is_lab_block || entry.session_type === 'practical';
+      let adjacentPracticalSlotId: string | null = null;
+      if (isPractical && slot) {
+        const nextPeriodNum = (slot.period_number || 0) + 1;
+        const pairCheck = this.isValidPracticalPair(slot.period_number, nextPeriodNum);
+
+        if (pairCheck.valid) {
+          const nextEntry = practicalByCourseAndPeriod.get(`${entry.course_id}:${nextPeriodNum}`);
+          if (nextEntry) {
+            adjacentPracticalSlotId = nextEntry.id;
           }
         }
+      }
 
-        return {
-          timetable_slot_id: entry.id,
-          course_id: entry.course_id,
-          course_code: entry.courses?.course_code || '',
-          course_title: entry.courses?.title || '',
-          course_category: entry.courses?.category || '',
-          course_semester: entry.semester,
-          is_lab_block: entry.is_lab_block || false,
-          session_type: entry.session_type || 'theory',
-          period_number: slot?.period_number || 1,
-          start_time: slot?.start_time || '',
-          end_time: slot?.end_time || '',
-          is_marked: isMarked,
-          revision: state.revision,
-          revision_token: state.revision_token,
-          total_enrolled: Number(state.total_enrolled),
-          present_count: isMarked ? presentCount : Number(state.total_enrolled),
-          absent_count: isMarked ? absentCount : 0,
-          adjacent_practical_slot_id: adjacentPracticalSlotId,
-        };
-      })
-    );
+      return {
+        timetable_slot_id: entry.id,
+        course_id: entry.course_id,
+        course_code: entry.courses?.course_code || '',
+        course_title: entry.courses?.title || '',
+        course_category: entry.courses?.category || '',
+        course_semester: entry.semester,
+        is_lab_block: entry.is_lab_block || false,
+        session_type: entry.session_type || 'theory',
+        period_number: slot?.period_number || 1,
+        start_time: slot?.start_time || '',
+        end_time: slot?.end_time || '',
+        is_marked: isMarked,
+        revision: state.revision,
+        revision_token: state.revision_token,
+        total_enrolled: Number(state.total_enrolled),
+        present_count: isMarked ? presentCount : Number(state.total_enrolled),
+        absent_count: isMarked ? absentCount : 0,
+        adjacent_practical_slot_id: adjacentPracticalSlotId,
+      };
+    });
 
     periodsWithStatus.sort((a, b) => a.period_number - b.period_number);
 
@@ -578,11 +591,6 @@ export class PeriodAttendanceService {
     }
 
     const registrations = await fetchAllPaginated<any>(query.order('id'));
-    const regError = null;
-
-    if (regError) {
-      throw new InternalServerErrorException(`Failed to fetch student registrations: ${regError.message}`);
-    }
 
     const studentIdSet = new Set<string>();
     for (const reg of registrations || []) {

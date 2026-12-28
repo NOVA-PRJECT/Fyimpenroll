@@ -27,6 +27,7 @@ import * as crypto from 'crypto'
 import { revalidateAllocationChoices } from '../../core/utils/allocationEligibility'
 import { fetchAllPaginated, fetchByIdChunks } from '../../core/database/pagination.util'
 import { consolidateMinEnrollment, MIN_COURSE_ENROLLMENT } from './min-enrollment'
+import { executeElectiveRound, resolveFixedSlots, type EvaluatorStudentPref } from './round-evaluator'
 
 export interface CourseItem {
   id: string
@@ -315,32 +316,15 @@ export class AllocationService {
         remainingElectiveSeats.set(course.id, Math.max(0, seatLimit - alreadyEnrolled))
       }
 
-      // Step 1: Fixed Slot Resolution in memory
-      // Deducts fixed seats from the course's available capacity before elective allocation begins.
-      // Fixed course enrollments are committed atomically via the allocation transaction, not via premature pre-run writes (R10).
-      // R13: If this fixed course was ALREADY enrolled by this student in existingRegistrations,
-      // it is already counted in existingEnrollmentCounts! Do NOT deduct it a second time.
-      for (const pref of studentPrefList) {
-        const slots = extractSlots(pref.preferences)
-        const slotMap = studentSlotState.get(pref.student_id)!
-        const alreadyEnrolledCoursesForStudent = existingStudentFixedCourses.get(pref.student_id)
+      const evaluatorPrefs: EvaluatorStudentPref[] = studentPrefList.map((pref) => ({
+        student_id: pref.student_id,
+        preference_id: pref.id,
+        submitted_at: pref.submitted_at,
+        student_semester: (pref.students as any)?.current_semester ?? body.semester,
+        slots: extractSlots(pref.preferences),
+      }))
 
-        for (const slotItem of slots) {
-          const slotKey = `slot_${slotItem.slot}`
-          if (slotItem.is_fixed && slotItem.choices.length > 0) {
-            const fixedCourseId = slotItem.choices[0].course_id
-            slotMap.set(slotKey, { resolved: true, course_id: fixedCourseId })
-
-            // Deduct seat in memory ONLY if not already counted in existingEnrollmentCounts for this student (R13)
-            const isAlreadyEnrolled = alreadyEnrolledCoursesForStudent?.has(fixedCourseId)
-            if (!isAlreadyEnrolled) {
-              const curRem = remainingElectiveSeats.get(fixedCourseId) ?? 0
-              remainingElectiveSeats.set(fixedCourseId, Math.max(0, curRem - 1))
-            }
-          }
-        }
-      }
-
+      // Step 1: Fixed Slot Resolution in memory (R10, R13)
       const finalAllocations: {
         student_id: string
         preference_id: string
@@ -348,146 +332,34 @@ export class AllocationService {
         course_id: string
         metadata: any
         allocated_by?: string
-      }[] = []
+      }[] = resolveFixedSlots({
+        runId,
+        studentPreferences: evaluatorPrefs,
+        studentSlotState,
+        remainingElectiveSeats,
+        existingStudentCourses: existingStudentFixedCourses,
+      })
 
-      // Fixed papers remain preferences until this same atomic commit as electives.
-      for (const pref of studentPrefList) {
-        for (const slot of extractSlots(pref.preferences)) {
-          const resolved = studentSlotState.get(pref.student_id)?.get(`slot_${slot.slot}`)
-          if (!slot.is_fixed || !resolved?.course_id) continue
-          finalAllocations.push({ student_id: pref.student_id, preference_id: pref.id,
-            slot_key: `slot_${slot.slot}`, course_id: resolved.course_id, allocated_by: 'fixed',
-            metadata: { allocated_by: 'fixed', run_id: runId },
-          })
-        }
+      // Step 2 & 3: Pure deterministic rank-first elective rounds (F18, F20)
+      for (const roundNumber of [1, 2, 3] as const) {
+        finalAllocations.push(
+          ...executeElectiveRound({
+            runId,
+            roundNumber,
+            studentPreferences: evaluatorPrefs,
+            courseMap,
+            studentSlotState,
+            remainingElectiveSeats,
+          }),
+        )
       }
-
-      // F18: Pure rank-first rounds (direct confirmation pre-round shortcut removed)
-
-      // Step 2 & 3: Run 3 Allocation Rounds for Elective Slots
-      const executeRound = (roundNumber: 1 | 2 | 3) => {
-        const courseCandidates = new Map<
-          string,
-          {
-            prefId: string
-            studentId: string
-            submittedAt: string
-            slotKey: string
-            score: number
-          }[]
-        >()
-
-        for (const pref of studentPrefList) {
-          const slotMap = studentSlotState.get(pref.student_id)!
-          const slots = extractSlots(pref.preferences)
-          const studentSemester = (pref.students as any)?.current_semester ?? body.semester
-
-          for (const slotItem of slots) {
-            const slotKey = `slot_${slotItem.slot}`
-            const currentSlot = slotMap.get(slotKey)
-            if (!currentSlot || currentSlot.resolved) continue
-            if (slotItem.is_fixed) continue
-
-            const targetPref = slotItem.choices.find((c) => c.rank === roundNumber)
-            if (!targetPref) continue
-
-            const course = courseMap.get(targetPref.course_id)
-            if (!course) continue
-
-            // F20: Duplicate check - ensure student doesn't already have this course resolved
-            let alreadyAssignedThisCourse = false
-            for (let s = 1; s <= 8; s++) {
-              if (slotMap.get(`slot_${s}`)?.course_id === course.id) {
-                alreadyAssignedThisCourse = true
-                break
-              }
-            }
-            if (alreadyAssignedThisCourse) continue
-
-            const score = Math.max(0, studentSemester - course.semester)
-
-            if (!courseCandidates.has(course.id)) {
-              courseCandidates.set(course.id, [])
-            }
-
-            courseCandidates.get(course.id)!.push({
-              prefId: pref.id,
-              studentId: pref.student_id,
-              submittedAt: pref.submitted_at,
-              slotKey,
-              score,
-            })
-          }
-        }
-
-        // For each course, sort candidates and allocate available seats
-        for (const [courseId, candidates] of courseCandidates.entries()) {
-          const remSeats = remainingElectiveSeats.get(courseId) ?? 0
-          if (remSeats <= 0 || candidates.length === 0) continue
-
-          // F18: Deterministic sorting - Score DESC, primary tiebreaker original submitted_at ASC, secondary tiebreaker student_id ASC
-          candidates.sort((a, b) => {
-            if (b.score !== a.score) return b.score - a.score
-            const timeA = new Date(a.submittedAt).getTime()
-            const timeB = new Date(b.submittedAt).getTime()
-            if (timeA !== timeB) return timeA - timeB
-            return a.studentId.localeCompare(b.studentId)
-          })
-
-          const winnersCount = Math.min(remSeats, candidates.length)
-          for (let i = 0; i < winnersCount; i++) {
-            const winner = candidates[i]
-            const slotMap = studentSlotState.get(winner.studentId)!
-            if (slotMap.get(winner.slotKey)?.resolved) continue
-
-            // F20: Duplicate check in case student won another slot in the same round with this same course
-            let alreadyAssignedThisCourse = false
-            for (let s = 1; s <= 8; s++) {
-              if (slotMap.get(`slot_${s}`)?.course_id === courseId) {
-                alreadyAssignedThisCourse = true
-                break
-              }
-            }
-            if (alreadyAssignedThisCourse) continue
-
-            slotMap.set(winner.slotKey, { resolved: true, course_id: courseId })
-            remainingElectiveSeats.set(courseId, remainingElectiveSeats.get(courseId)! - 1)
-
-            finalAllocations.push({
-              student_id: winner.studentId,
-              preference_id: winner.prefId,
-              slot_key: winner.slotKey,
-              course_id: courseId,
-              metadata: {
-                allocated_by: `rank_${roundNumber}`,
-                run_id: runId,
-                round: roundNumber,
-                score: winner.score,
-                allocated_at: new Date().toISOString(),
-              },
-              allocated_by: `rank_${roundNumber}`,
-            })
-          }
-        }
-      }
-
-      // Execute rounds 1, 2, 3
-      executeRound(1)
-      executeRound(2)
-      executeRound(3)
 
       // Enforce per-campus minimum enrollment threshold for flagged courses
       const consolidated = consolidateMinEnrollment({
         runId,
         threshold: MIN_COURSE_ENROLLMENT,
         courseMap,
-        studentPreferences: studentPrefList.map((pref) => ({
-          student_id: pref.student_id,
-          preference_id: pref.id,
-          submitted_at: pref.submitted_at,
-          student_semester: (pref.students as any)?.current_semester ?? body.semester,
-          slots: extractSlots(pref.preferences),
-        })),
+        studentPreferences: evaluatorPrefs,
         studentSlotState,
         allocations: finalAllocations,
         remainingElectiveSeats,

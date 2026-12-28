@@ -36,7 +36,7 @@ export class StudentPortalService {
     const { data: registration, error: registrationError } = await query
       .order('academic_year', { ascending: false }).order('term_version', { ascending: false }).limit(1).maybeSingle()
     if (registrationError) throw new InternalServerErrorException('Unable to load course registration.')
-    const courseIds = [...new Set<string>(slotColumns.map(key => registration?.[key]).filter(Boolean))]
+    const courseIds = [...new Set<string>(slotColumns.map(key => (registration as Record<string, any> | null)?.[key]).filter(Boolean))]
     return {
       student, semester, courseIds,
       campusId: registration?.campus_id || student.campus_id,
@@ -90,7 +90,7 @@ export class StudentPortalService {
       p_academic_year: context.academicYear, p_semester: context.semester,
     })
     if (error || !data) throw new InternalServerErrorException('Unable to load attendance totals.')
-    const counts = new Map<string, any>(data.map(row => [row.course_id, row]))
+    const counts = new Map<string, any>((data as any[]).map((row: any) => [row.course_id, row]))
     const result = courses.map(course => {
       const row = counts.get(course.id)
       const present = Number(row?.present || 0), total = Number(row?.conducted || 0)

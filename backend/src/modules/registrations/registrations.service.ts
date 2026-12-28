@@ -1215,11 +1215,11 @@ export class RegistrationsService {
     const pathways = getBlueprintPathways(blueprint)
     const pathwayId = reg.pathway_id
     const pathway = pathways.find(p => p.id === pathwayId) || (!pathwayId && pathways.length === 1 ? pathways[0] : undefined)
-    const slotDef = getStudentSlotDefinition(pathway, slotNum, departmentId)
+    const slotDef = getStudentSlotDefinition(pathway, slotNum, departmentId || '')
     if (!slotDef) throw new BadRequestException('The selected pathway does not define this slot')
     const { data: depts } = await this.supabase.admin.from('departments').select('id, code')
     const deptMap = new Map<string, string>((depts || []).map((d: any) => [d.code.toUpperCase(), d.id]))
-    if (!isCourseEligibleForSlot(course, slotDef.rule, slotDef.target || '', departmentId, deptMap, currentSemester, slotDef.name)) {
+    if (!isCourseEligibleForSlot(course, slotDef.rule, slotDef.target || '', departmentId || '', deptMap, currentSemester || 1, slotDef.name)) {
       throw new BadRequestException(`Course ${course.course_code} is not eligible for ${slot_key} (${slotDef.name || slotDef.rule})`)
     }
 
