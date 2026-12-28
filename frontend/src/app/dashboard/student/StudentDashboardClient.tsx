@@ -728,7 +728,7 @@ export default function StudentDashboardClient({
                 </div>
 
                 <div className={styles.notificationItem}>
-                  <span className={styles.notificationItemLabel}>Your Current Status</span>
+                  <span className={styles.notificationItemLabel}>Current Status</span>
                   <span className={styles.notificationItemValue} style={{ color: regNotificationColor }}>
                     {regNotificationStatus}
                   </span>

@@ -87,7 +87,7 @@ type PageState =
 export default function RegisterPage() {
   useBfcacheGuard()
   const router = useRouter()
-  const dataRevision = useDataRevision(["catalogue","enrollment","settings","jobs"])
+  const dataRevision = useDataRevision(["catalogue", "enrollment", "settings", "jobs"])
   const [pageState, setPageState] = useState<PageState>('loading_blueprint')
   const [studentInfo, setStudentInfo] = useState<StudentInfo | null>(null)
   const [blueprint, setBlueprint] = useState<BlueprintData | null>(null)
@@ -998,32 +998,30 @@ export default function RegisterPage() {
                 const isClosingSoon =
                   windowIsOpen && blueprint.deadline
                     ? new Date(blueprint.deadline).getTime() - currentTime <= 24 * 60 * 60 * 1000 &&
-                      new Date(blueprint.deadline).getTime() > currentTime
+                    new Date(blueprint.deadline).getTime() > currentTime
                     : false
                 const hoursLeft =
                   isClosingSoon && blueprint.deadline
                     ? Math.max(
-                        0,
-                        Math.floor((new Date(blueprint.deadline).getTime() - currentTime) / (1000 * 60 * 60)),
-                      )
+                      0,
+                      Math.floor((new Date(blueprint.deadline).getTime() - currentTime) / (1000 * 60 * 60)),
+                    )
                     : null
 
                 return (
                   <div
-                    className={`${styles.windowBanner} ${
-                      !windowIsOpen
-                        ? styles.closed
-                        : isClosingSoon
+                    className={`${styles.windowBanner} ${!windowIsOpen
+                      ? styles.closed
+                      : isClosingSoon
                         ? styles.closingSoon
                         : styles.open
-                    }`}
+                      }`}
                   >
                     <div className={styles.windowDot} />
                     {!windowIsOpen
                       ? 'Registration window is closed'
                       : isClosingSoon
-                      ? `Closing Soon — Registration closes in ${hoursLeft} hour${
-                          hoursLeft === 1 ? '' : 's'
+                        ? `Closing Soon — Registration closes in ${hoursLeft} hour${hoursLeft === 1 ? '' : 's'
                         } (${new Date(blueprint.deadline).toLocaleDateString('en-IN', {
                           day: 'numeric',
                           month: 'short',
@@ -1031,7 +1029,7 @@ export default function RegisterPage() {
                           hour: '2-digit',
                           minute: '2-digit',
                         })})`
-                      : `Registration open — closes ${new Date(blueprint.deadline).toLocaleDateString('en-IN', {
+                        : `Registration open — closes ${new Date(blueprint.deadline).toLocaleDateString('en-IN', {
                           day: 'numeric',
                           month: 'short',
                           year: 'numeric',
@@ -1077,13 +1075,12 @@ export default function RegisterPage() {
                       {allocationCompleted
                         ? 'Total Enrolled Credits:'
                         : windowIsOpen
-                        ? 'Credits (Blueprint Papers):'
-                        : 'Blueprint Credits (not confirmed allocations):'}
+                          ? 'Credits (Blueprint Papers):'
+                          : 'Blueprint Credits (not confirmed allocations):'}
                     </span>
                     <span
-                      className={`${styles.creditValue} ${
-                        baseCredits === 0 ? '' : isValidCredits ? styles.valid : styles.invalid
-                      }`}
+                      className={`${styles.creditValue} ${baseCredits === 0 ? '' : isValidCredits ? styles.valid : styles.invalid
+                        }`}
                     >
                       {baseCredits}
                       <span className={styles.creditRange}>
@@ -1113,8 +1110,8 @@ export default function RegisterPage() {
                 {allocationCompleted
                   ? windowIsOpen ? 'Your Course Allocations & Available Slots' : 'Course Allocation Status'
                   : windowIsOpen
-                  ? 'Select Your Ranked Preferences'
-                  : allocationCompleted ? 'Course Allocation Status' : 'Blueprint Courses & Registration Status'}
+                    ? 'Select Your Ranked Preferences'
+                    : allocationCompleted ? 'Course Allocation Status' : 'Blueprint Courses & Registration Status'}
               </p>
 
               <div className={styles.slotsContainer}>
@@ -1398,7 +1395,7 @@ export default function RegisterPage() {
                               <div className={styles.confirmedBadgeRow}>
                                 <span className={`${styles.confirmedBadge} ${styles.blueprintCourseBadge}`}>
                                   <UiInfo size="1em" aria-hidden="true" />
-                                  Fixed blueprint course
+                                  Fixed course
                                 </span>
                               </div>
 
@@ -1457,7 +1454,7 @@ export default function RegisterPage() {
                                 </label>
                               </div>
                               <CustomSelect
-                                    unavailableReason={prerequisiteUnavailable}
+                                unavailableReason={prerequisiteUnavailable}
                                 options={slot.options ?? []}
                                 value={rankedPreferences[slot.slot]?.rank1 ?? ''}
                                 onChange={(val) => handlePreferenceChange(slot.slot, 'rank1', val)}
@@ -1481,7 +1478,7 @@ export default function RegisterPage() {
                                   2nd Choice
                                 </label>
                                 <CustomSelect
-                                    unavailableReason={prerequisiteUnavailable}
+                                  unavailableReason={prerequisiteUnavailable}
                                   options={(slot.options ?? []).filter(
                                     (c) => c.id !== rankedPreferences[slot.slot]?.rank1,
                                   )}
@@ -1508,7 +1505,7 @@ export default function RegisterPage() {
                                   3rd Choice
                                 </label>
                                 <CustomSelect
-                                    unavailableReason={prerequisiteUnavailable}
+                                  unavailableReason={prerequisiteUnavailable}
                                   options={(slot.options ?? []).filter(
                                     (c) =>
                                       c.id !== rankedPreferences[slot.slot]?.rank1 &&
