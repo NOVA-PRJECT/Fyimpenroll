@@ -27,7 +27,3 @@ npm test
 ```
 
 The regression suite restores the full schema into an isolated PostgreSQL runtime, applies newer migrations, verifies backend-only access/readiness and exercises transactional teacher changes, rollback, role validation and clash prevention. Synthetic accounts exist only in the test database. Production data is not used.
-
-See [the prerequisite release procedure](PREREQUISITES_ROLLOUT.md) before deploying the new course prerequisite model to an existing database.
-
-See [the schema cleanup release procedure](SCHEMA_CLEANUP_ROLLOUT.md) for the completed production schema removal, application publication steps and recovery procedure.

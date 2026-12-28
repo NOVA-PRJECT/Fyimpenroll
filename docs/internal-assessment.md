@@ -16,7 +16,7 @@ External assessment processing is off unless ASSESSMENT_AI_APPROVED is exactly t
 
 For Gemini, configure GEMINI_API_KEY in the host secret manager. The default model is gemini-3.1-flash-lite. GEMINI_ASSESSMENT_MODEL overrides it. Alternatively, with no Gemini key, set ASSESSMENT_AI_URL to the approved HTTPS chat completions endpoint, plus ASSESSMENT_AI_MODEL and ASSESSMENT_AI_KEY as needed. Keep keys server-side. After approval, enable the flag and restart the API. Disable it and restart to suspend external processing.
 
-The optional live check uses provider quota and fictional data. After building the backend, run node --env-file=backend/.env scripts/check-assessment-gemini.cjs only in an approved environment. Local tests use a simulated provider.
+Local tests use a simulated provider.
 
 ## Data sent to the provider
 
