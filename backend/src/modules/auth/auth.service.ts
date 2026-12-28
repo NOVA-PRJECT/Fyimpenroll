@@ -1,3 +1,4 @@
+import { parseSemesterParity } from '@fyimp/contracts'
 import { formatRetryWait, getRetryAfterSeconds } from '../../core/logging/safe-error'
 import {
   disabledPastRegistrationState,
@@ -736,7 +737,10 @@ export class AuthService {
         .eq('id', user.userId)
         .single()
       if (error) throw new BadRequestException('Faculty profile not found')
-      const semester_parity = await readCampusSemesterParity(this.supabase, faculty.campus_id)
+      const verifiedParity = user.verifiedCampusSettings && Object.prototype.hasOwnProperty.call(user.verifiedCampusSettings, 'semester_parity')
+        ? parseSemesterParity(user.verifiedCampusSettings.semester_parity)
+        : null
+      const semester_parity = verifiedParity ?? await readCampusSemesterParity(this.supabase, faculty.campus_id)
       return {
         role,
         semester_parity,

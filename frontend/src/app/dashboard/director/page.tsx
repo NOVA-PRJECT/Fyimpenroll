@@ -3,7 +3,7 @@
 import { useDataRevision } from '@/core/hooks/useDataRevision'
 import SectionRefreshButton from '@/components/SectionRefreshButton'
 
-import { currentIstYear, semestersForParity, type SemesterParity } from '@fyimp/contracts'
+import { MIN_COURSE_ENROLLMENT, currentIstYear, parseSemesterParity, semestersForParity, type SemesterParity } from '@fyimp/contracts'
 import SemesterFilterButtons from '@/components/SemesterFilterButtons'
 import AllocationStatusBadge from './AllocationStatusBadge'
 import GraduationPanel from './GraduationPanel'
@@ -101,7 +101,39 @@ export default function DirectorDashboard() {
   // Allocation state
   const [allocationSemester, setAllocationSemester] = useState<number>(1)
   const [allocationAcademicYear, setAllocationAcademicYear] = useState<number>(currentIstYear)
-  const [allocationRun, setAllocationRun] = useState<{ id?: string; triggered_at: string; completed_at?: string; fully_allocated?: number; partially_allocated?: number; unallocated?: number; error_message?: string; status?: string; total_students?: number; allocated_count?: number; unresolved_count?: number; error?: string; result?: Record<string, unknown> } | null>(null)
+  const [allocationRun, setAllocationRun] = useState<{
+    id?: string
+    triggered_at: string
+    completed_at?: string
+    fully_allocated?: number
+    partially_allocated?: number
+    unallocated?: number
+    error_message?: string
+    status?: string
+    total_students?: number
+    allocated_count?: number
+    unresolved_count?: number
+    error?: string
+    result?: Record<string, unknown>
+    summary?: {
+      min_enrollment_threshold?: number
+      dropped_courses_count?: number
+      dropped_courses?: Array<{
+        course_id: string
+        course_code: string
+        title: string
+        enrolled_before_drop: number
+        reassigned_count: number
+        unallocated_count: number
+        replacements: Array<{
+          course_id: string
+          course_code: string
+          title: string
+          student_count: number
+        }>
+      }>
+    }
+  } | null>(null)
   const [triggeringRun, setTriggeringRun] = useState(false)
   const [showRerunConfirm, setShowRerunConfirm] = useState(false)
   const [showWindowOpenWarning, setShowWindowOpenWarning] = useState(false)
@@ -144,7 +176,8 @@ export default function DirectorDashboard() {
 
       if (data.settings) {
         const savedYear = typeof data.settings.academic_year === 'number' ? data.settings.academic_year : null
-        const savedParity: SemesterParity = data.settings.semester_parity === 'even' ? 'even' : 'odd'
+        const savedParity = parseSemesterParity(data.settings.semester_parity)
+        if (!savedParity) throw new Error('Campus semester parity couldn’t be verified. Please try again.')
         setCurrentDeadline(data.settings.deadline)
         setCurrentAcademicYear(savedYear)
         setCurrentSemesterParity(savedParity)
@@ -864,24 +897,58 @@ export default function DirectorDashboard() {
                       </div>
                     )}
                     {allocationRun.status === 'completed' && (
-                      <div
-                        style={{
-                          marginTop: '0.5rem',
-                          padding: '0.65rem 0.85rem',
-                          borderRadius: '6px',
-                          background: 'rgba(34, 197, 94, 0.08)',
-                          border: '1px solid rgba(34, 197, 94, 0.25)',
-                          display: 'grid',
-                          gridTemplateColumns: 'repeat(auto-fit, minmax(min(130px, 100%), 1fr))',
-                          gap: '0.5rem',
-                          color: "var(--portal-text,#182e47)",
-                        }}
-                      >
-                        <div>Total Students: <strong>{allocationRun.total_students ?? 0}</strong></div>
-                        <div>Fully Allocated: <strong style={{ color: "var(--portal-success-text,#166534)" }}>{allocationRun.fully_allocated ?? 0}</strong></div>
-                        <div>Partially Allocated: <strong style={{ color: "var(--portal-warning-text,#92400e)" }}>{allocationRun.partially_allocated ?? 0}</strong></div>
-                        <div>Unallocated: <strong style={{ color: "var(--portal-danger-text,#991b1b)" }}>{allocationRun.unallocated ?? 0}</strong></div>
-                      </div>
+                      <>
+                        <div
+                          style={{
+                            marginTop: '0.5rem',
+                            padding: '0.65rem 0.85rem',
+                            borderRadius: '6px',
+                            background: 'rgba(34, 197, 94, 0.08)',
+                            border: '1px solid rgba(34, 197, 94, 0.25)',
+                            display: 'grid',
+                            gridTemplateColumns: 'repeat(auto-fit, minmax(min(130px, 100%), 1fr))',
+                            gap: '0.5rem',
+                            color: "var(--portal-text,#182e47)",
+                          }}
+                        >
+                          <div>Total Students: <strong>{allocationRun.total_students ?? 0}</strong></div>
+                          <div>Fully Allocated: <strong style={{ color: "var(--portal-success-text,#166534)" }}>{allocationRun.fully_allocated ?? 0}</strong></div>
+                          <div>Partially Allocated: <strong style={{ color: "var(--portal-warning-text,#92400e)" }}>{allocationRun.partially_allocated ?? 0}</strong></div>
+                          <div>Unallocated: <strong style={{ color: "var(--portal-danger-text,#991b1b)" }}>{allocationRun.unallocated ?? 0}</strong></div>
+                        </div>
+                        {(allocationRun.summary?.dropped_courses?.length ?? 0) > 0 && (
+                          <div
+                            style={{
+                              marginTop: '0.5rem',
+                              padding: '0.65rem 0.85rem',
+                              borderRadius: '6px',
+                              background: 'rgba(245, 158, 11, 0.08)',
+                              border: '1px solid rgba(245, 158, 11, 0.3)',
+                              color: "var(--portal-text,#182e47)",
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '0.4rem',
+                            }}
+                          >
+                            <div style={{ fontWeight: 600, color: "var(--portal-warning-text,#92400e)" }}>
+                              Courses cancelled (&lt; {allocationRun.summary?.min_enrollment_threshold ?? MIN_COURSE_ENROLLMENT} students): {allocationRun.summary?.dropped_courses?.length}
+                            </div>
+                            <ul style={{ margin: 0, paddingLeft: '1.1rem', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                              {allocationRun.summary?.dropped_courses?.map((course) => (
+                                <li key={course.course_id}>
+                                  <strong style={{ fontFamily: 'monospace' }}>{course.course_code}</strong> — {course.title} ({course.enrolled_before_drop} before cancellation)
+                                  {course.replacements.length > 0 && (
+                                    <span> → Replaced with {course.replacements.map((r) => `${r.course_code} (${r.student_count})`).join(', ')}</span>
+                                  )}
+                                  {course.unallocated_count > 0 && (
+                                    <span style={{ color: "var(--portal-danger-text,#991b1b)" }}> · {course.unallocated_count} unplaced</span>
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                      </>
                     )}
                     {allocationRun.error_message && (
                       <div

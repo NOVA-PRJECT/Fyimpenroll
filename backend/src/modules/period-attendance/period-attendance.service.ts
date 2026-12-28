@@ -1,5 +1,5 @@
 import { assertDeliveryAuthority } from '../../core/auth/delivery-authority'
-import { compareByRegisterNumber, Revision, UniqueIds } from '@fyimp/contracts'
+import { compareByRegisterNumber, Revision, RPC_BATCH_SIZE, UniqueIds } from '@fyimp/contracts'
 import {
   Injectable,
   BadRequestException,
@@ -475,9 +475,9 @@ export class PeriodAttendanceService {
     );
 
     const statuses: Record<string, any> = {};
-    for (let offset = 0; offset < dayEntries.length; offset += 200) {
+    for (let offset = 0; offset < dayEntries.length; offset += RPC_BATCH_SIZE) {
       const { data, error } = await this.supabase.admin.rpc('display_period_status', {
-        p_slots: dayEntries.slice(offset, offset + 200).map((entry: any) => ({ id: entry.id, course_id: entry.course_id,
+        p_slots: dayEntries.slice(offset, offset + RPC_BATCH_SIZE).map((entry: any) => ({ id: entry.id, course_id: entry.course_id,
           campus_id: entry.campus_id || entry.departments?.campus_id, academic_year: entry.academic_year, semester: entry.semester })),
         p_date: dateStr,
       });

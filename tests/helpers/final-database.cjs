@@ -4,7 +4,12 @@ const { PGlite } = require('@electric-sql/pglite')
 const { uuid_ossp } = require('@electric-sql/pglite/contrib/uuid_ossp')
 const { pgcrypto } = require('@electric-sql/pglite/contrib/pgcrypto')
 const root = path.resolve(__dirname, '../..')
-function bootstrapSources(filename = path.join(root, 'supabase/baseline/bootstrap.psql')) {
+function bootstrapSources(filename) {
+  if (!filename) {
+    const manifestPath = path.join(root, 'supabase/baseline/manifest.json')
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
+    return manifest.bootstrapIncludes.map(entry => path.resolve(path.dirname(manifestPath), entry))
+  }
   return fs.readFileSync(filename, 'utf8').split(/\r?\n/).flatMap(line => {
     if (line.startsWith('\\ir ')) {
       const target = path.resolve(path.dirname(filename), line.slice(4).trim())

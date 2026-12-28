@@ -413,10 +413,16 @@ export default function PeriodMarkingTab({ semesterParity = 'odd' }: { semesterP
               filteredSlots.map((slot) => {
                 const isSelected = slot.id === selectedSlotId
                 return (
-                  <div
+                  <button
                     key={slot.id}
+                    type="button"
+                    aria-pressed={isSelected}
                     onClick={() => setSelectedSlotId(slot.id)}
                     style={{
+                      width: '100%',
+                      textAlign: 'left',
+                      font: 'inherit',
+                      color: 'inherit',
                       padding: '10px 12px',
                       borderRadius: '8px',
                       border: isSelected ? "2px solid var(--portal-info-border,#0284c7)" : "1px solid var(--portal-strong-border,#e2e8f0)",
@@ -428,7 +434,7 @@ export default function PeriodMarkingTab({ semesterParity = 'odd' }: { semesterP
                       gap: '4px',
                     }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
                       <span style={{ fontSize: '11px', fontWeight: 700, color: "var(--portal-brand-text,#002147)" }}>
                         {slot.course_code} • P{slot.period_number}
                       </span>
@@ -439,7 +445,7 @@ export default function PeriodMarkingTab({ semesterParity = 'odd' }: { semesterP
 
                     <div style={{ fontSize: '12px', fontWeight: 600, color: "var(--portal-brand-text,#1e293b)" }}>{slot.course_title}</div>
 
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '4px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '4px', width: '100%' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                         {slot.is_marked ? (
                           <span style={{ fontSize: '10px', background: "var(--portal-success-bg,#dcfce7)", color: "var(--portal-success-text,#15803d)", padding: '2px 6px', borderRadius: '4px', fontWeight: 600 }}>
@@ -452,7 +458,7 @@ export default function PeriodMarkingTab({ semesterParity = 'odd' }: { semesterP
                         )}
                       </div>
                     </div>
-                  </div>
+                  </button>
                 )
               })
             )}

@@ -1,3 +1,4 @@
+import { DEFAULT_COURSE_SEAT_LIMIT, RPC_BATCH_SIZE } from '@fyimp/contracts'
 import { enrollmentCounts } from '../../core/database/enrollment-counts'
 import { termOperation } from '../../core/database/term-operation'
 import { fetchAllPaginated } from '../../core/database/pagination.util'
@@ -1012,9 +1013,9 @@ export class RegistrationsService {
     const seatCounts: Record<string, number> = {}
     // Keep RPC result sets below the API row limit even for large catalogues.
     const candidateIds = [...new Set(candidateCourses.map((course) => course.id))]
-    for (let offset = 0; offset < candidateIds.length; offset += 200) {
+    for (let offset = 0; offset < candidateIds.length; offset += RPC_BATCH_SIZE) {
       const { data: counts, error } = await this.supabase.admin.rpc('course_enrollment_counts', {
-        p_course_ids: candidateIds.slice(offset, offset + 200),
+        p_course_ids: candidateIds.slice(offset, offset + RPC_BATCH_SIZE),
         p_academic_year: settings.academic_year,
         p_semester: sem,
       })
@@ -1028,7 +1029,7 @@ export class RegistrationsService {
 
     const availableCourses = candidateCourses
       .map((c) => {
-        const seatLimit = c.seat_limit == null ? 60 : Number(c.seat_limit)
+        const seatLimit = c.seat_limit == null ? DEFAULT_COURSE_SEAT_LIMIT : Number(c.seat_limit)
         const enrolled = seatCounts[c.id] || 0
         const remainingSeats = Math.max(0, seatLimit - enrolled)
         return {

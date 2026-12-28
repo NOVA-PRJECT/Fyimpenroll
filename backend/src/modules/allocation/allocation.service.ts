@@ -26,6 +26,7 @@ import { allocationRunResponse } from '../../core/logging/allocation-run'
 import * as crypto from 'crypto'
 import { revalidateAllocationChoices } from '../../core/utils/allocationEligibility'
 import { fetchAllPaginated, fetchByIdChunks } from '../../core/database/pagination.util'
+import { consolidateMinEnrollment, MIN_COURSE_ENROLLMENT } from './min-enrollment'
 
 export interface CourseItem {
   id: string
@@ -35,6 +36,7 @@ export interface CourseItem {
   department_id: string
   seat_limit: number
   category: string
+  enforce_min_enrollment: boolean
 }
 
 export interface PreferenceChoice {
@@ -175,7 +177,7 @@ export class AllocationService {
     try {
       // Step C: Fetch all courses offered in this semester
       const coursesData = await fetchAllPaginated<any>(this.supabase.admin.from('courses')
-        .select('id, course_code, title, semester, department_id, seat_limit, category').eq('semester', body.semester).order('id'))
+        .select('id, course_code, title, semester, department_id, seat_limit, category, enforce_min_enrollment').eq('semester', body.semester).order('id'))
 
       const courses: CourseItem[] = (coursesData ?? []).map((c) => ({
         id: c.id,
@@ -185,6 +187,7 @@ export class AllocationService {
         category: c.category,
         department_id: c.department_id,
         seat_limit: c.seat_limit ? Number(c.seat_limit) : 60,
+        enforce_min_enrollment: c.enforce_min_enrollment !== false,
       }))
 
       const courseMap = new Map<string, CourseItem>(courses.map((c) => [c.id, c]))
@@ -279,20 +282,25 @@ export class AllocationService {
       // F21 & R36: Baseline capacity calculation across all campuses for active academic year & semester
       const existingRegQuery = this.supabase.admin
         .from('current_student_registrations')
-        .select('student_id, slot_1_course_id, slot_2_course_id, slot_3_course_id, slot_4_course_id, slot_5_course_id, slot_6_course_id, slot_7_course_id, slot_8_course_id')
+        .select('student_id, campus_id, slot_1_course_id, slot_2_course_id, slot_3_course_id, slot_4_course_id, slot_5_course_id, slot_6_course_id, slot_7_course_id, slot_8_course_id')
         .eq('academic_year', body.academicYear)
         .eq('semester', body.semester)
 
       const existingRegistrations = await fetchAllPaginated<any>(existingRegQuery.order('id'))
 
       const existingEnrollmentCounts = new Map<string, number>()
+      const existingCampusEnrollmentCounts = new Map<string, number>()
       const existingStudentFixedCourses = new Map<string, Set<string>>()
       for (const reg of existingRegistrations ?? []) {
         const studentCourseSet = new Set<string>()
+        const isCurrentCampus = reg.campus_id === campusId
         for (let s = 1; s <= 8; s++) {
           const cid = (reg as any)[`slot_${s}_course_id`]
           if (cid) {
             existingEnrollmentCounts.set(cid, (existingEnrollmentCounts.get(cid) || 0) + 1)
+            if (isCurrentCampus) {
+              existingCampusEnrollmentCounts.set(cid, (existingCampusEnrollmentCounts.get(cid) || 0) + 1)
+            }
             studentCourseSet.add(cid)
           }
         }
@@ -468,6 +476,27 @@ export class AllocationService {
       executeRound(2)
       executeRound(3)
 
+      // Enforce per-campus minimum enrollment threshold for flagged courses
+      const consolidated = consolidateMinEnrollment({
+        runId,
+        threshold: MIN_COURSE_ENROLLMENT,
+        courseMap,
+        studentPreferences: studentPrefList.map((pref) => ({
+          student_id: pref.student_id,
+          preference_id: pref.id,
+          submitted_at: pref.submitted_at,
+          student_semester: (pref.students as any)?.current_semester ?? body.semester,
+          slots: extractSlots(pref.preferences),
+        })),
+        studentSlotState,
+        allocations: finalAllocations,
+        remainingElectiveSeats,
+        existingCampusEnrollmentCounts,
+        existingStudentCourses: existingStudentFixedCourses,
+      })
+      finalAllocations.length = 0
+      finalAllocations.push(...consolidated.allocations)
+
       // Collect unallocated slots
       const unallocatedSlots: {
         student_id: string
@@ -483,22 +512,27 @@ export class AllocationService {
         for (const slotItem of slots) {
           const slotKey = `slot_${slotItem.slot}`
           const cur = slotMap.get(slotKey)
-          if (!cur?.resolved && !slotItem.is_fixed) {
-            unallocatedSlots.push({
-              student_id: pref.student_id,
-              preference_id: pref.id,
-              slot_key: slotKey,
-              metadata: {
-                allocated_by: 'unallocated',
-                run_id: runId,
-                attempted_at: new Date().toISOString(),
-              },
-            })
+          if (!cur?.resolved) {
+            const droppedRecord = consolidated.droppedUnallocated.get(`${pref.student_id}:${slotKey}`)
+            if (droppedRecord) {
+              unallocatedSlots.push(droppedRecord)
+            } else if (!slotItem.is_fixed) {
+              unallocatedSlots.push({
+                student_id: pref.student_id,
+                preference_id: pref.id,
+                slot_key: slotKey,
+                metadata: {
+                  allocated_by: 'unallocated',
+                  run_id: runId,
+                  attempted_at: new Date().toISOString(),
+                },
+              })
+            }
           }
         }
       }
 
-      // F26: Calculate non-negative distinct student metrics
+      // F26: Calculate non-negative distinct student metrics (after min-enrollment consolidation)
       const totalStudents = studentPrefList.length
       let fullyAllocatedStudents = 0
       let partiallyAllocatedStudents = 0
@@ -508,23 +542,25 @@ export class AllocationService {
 
       for (const pref of studentPrefList) {
         const slots = extractSlots(pref.preferences)
-        const electiveSlots = slots.filter((s) => !s.is_fixed)
-        if (electiveSlots.length === 0) {
-          // If student only had fixed slots, they are fully resolved
+        const trackedSlots = slots.filter(
+          (s) => !s.is_fixed || consolidated.droppedFixedSlotKeys.has(`${pref.student_id}:slot_${s.slot}`),
+        )
+        if (trackedSlots.length === 0) {
+          // If student only had surviving fixed slots, they are fully resolved
           fullyAllocatedStudents += 1
           continue
         }
 
         const slotMap = studentSlotState.get(pref.student_id)!
         let resolvedCount = 0
-        for (const s of electiveSlots) {
+        for (const s of trackedSlots) {
           const slotKey = `slot_${s.slot}`
           if (slotMap.get(slotKey)?.resolved) {
             resolvedCount += 1
           }
         }
 
-        if (resolvedCount === electiveSlots.length) {
+        if (resolvedCount === trackedSlots.length) {
           fullyAllocatedStudents += 1
         } else if (resolvedCount > 0) {
           partiallyAllocatedStudents += 1
@@ -552,6 +588,9 @@ export class AllocationService {
           unallocated_slots_count: unallocatedSlots.length,
           unresolved_core_slots: unresolvedCoreSlots,
           unresolved_optional_slots: unresolvedOptionalSlots,
+          min_enrollment_threshold: MIN_COURSE_ENROLLMENT,
+          dropped_courses_count: consolidated.droppedCourses.length,
+          dropped_courses: consolidated.droppedCourses,
           skipped_choices_count: skippedChoices.length,
           skipped_choices: skippedChoices.slice(0, 100),
           skipped_choices_truncated: skippedChoices.length > 100,
@@ -597,6 +636,8 @@ export class AllocationService {
           fully_allocated: fullyAllocatedStudents,
           partially_allocated: partiallyAllocatedStudents,
           unallocated: unallocatedStudents,
+          dropped_courses_count: consolidated.droppedCourses.length,
+          dropped_courses: consolidated.droppedCourses,
         },
       })
 
@@ -604,6 +645,7 @@ export class AllocationService {
         success: true,
         run_id: runId,
         skipped_choices_count: skippedChoices.length,
+        dropped_courses_count: consolidated.droppedCourses.length,
         allocated_count: finalAllocations.length,
         unallocated_count: unallocatedSlots.length,
         total_students: totalStudents,

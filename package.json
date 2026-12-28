@@ -16,6 +16,7 @@
     "build": "npm run build --workspace=backend && npm run build --workspace=frontend",
     "build:backend": "npm run build --workspace=backend",
     "build:frontend": "npm run build --workspace=frontend",
+    "lint": "node scripts/check-static-quality.cjs",
     "postinstall": "node scripts/apply-security-patches.cjs",
     "test:regression": "node --test tests/*.test.cjs frontend/tests/*.test.cjs",
     "test": "npm run build:backend && npm run test:regression",
@@ -23,7 +24,7 @@
     "test:postgres": "node --test tests/review-postgres.test.cjs"
   },
   "engines": {
-    "node": ">=24.19.0 <25",
+    "node": ">=24.24.0 <25",
     "npm": ">=11.17.0 <12"
   },
   "packageManager": "npm@11.17.0",

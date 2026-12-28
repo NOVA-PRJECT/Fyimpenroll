@@ -21,6 +21,7 @@ import { useBfcacheGuard } from '@/core/hooks/useBfcacheGuard'
 import { useCurrentTime } from '@/core/hooks/useCurrentTime'
 import CustomSelect, { Course } from './CourseSelect'
 import AccessibleModal from '@/components/AccessibleModal'
+import SuccessStatusToast from '@/components/SuccessStatusToast'
 import { createPrerequisiteAnswers, groupCoursePrerequisites, type PrerequisiteContext, type PrerequisiteReviewGroup } from '@/core/course-prerequisites'
 interface BlueprintSlot {
   slot: number
@@ -875,7 +876,6 @@ export default function RegisterPage() {
                   <div
                     key={pw.id}
                     className={`${styles.trackCard} ${isSelected ? styles.trackCardSelected : ''}`}
-                    onClick={() => selectPathway(pw.id)}
                   >
                     <div>
                       <div className={styles.trackCardHeader}>
@@ -889,11 +889,9 @@ export default function RegisterPage() {
 
                     <button
                       type="button"
+                      aria-pressed={isSelected}
                       className={styles.trackActionButton}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        selectPathway(pw.id)
-                      }}
+                      onClick={() => selectPathway(pw.id)}
                     >
                       {isSelected ? 'Continue with Selected Track →' : 'Select Track & Continue →'}
                     </button>
@@ -1572,20 +1570,15 @@ export default function RegisterPage() {
               )}
 
               {error && <div className={styles.errorBanner}>{error}</div>}
-              {successMsg && (
-                <div className={styles.successModalOverlay} onClick={() => setSuccessMsg('')}>
-                  <div className={styles.successModalContent} onClick={(e) => e.stopPropagation()}>
-                    <div className={styles.successModalIcon}><UiCheck size="1em" aria-hidden="true" className="inline-block shrink-0 align-[-0.125em]" /></div>
-                    <p className={styles.successModalText}>{successMsg}</p>
-                    <button
-                      className={styles.successModalClose}
-                      onClick={() => setSuccessMsg('')}
-                     aria-label="Close">
-                      <UiX size="1em" aria-hidden="true" className="inline-block shrink-0 align-[-0.125em]" />
-                    </button>
-                  </div>
-                </div>
-              )}
+              <SuccessStatusToast
+                message={successMsg}
+                onClose={() => setSuccessMsg('')}
+                overlayClassName={styles.successModalOverlay}
+                contentClassName={styles.successModalContent}
+                iconClassName={styles.successModalIcon}
+                textClassName={styles.successModalText}
+                closeClassName={styles.successModalClose}
+              />
 
               {!allocationCompleted && windowIsOpen && (pageState === 'ready' || pageState === 'submitting') && (
                 <button

@@ -1,10 +1,11 @@
-﻿import { NestFactory } from '@nestjs/core'
+import { NestFactory } from '@nestjs/core'
 import { randomUUID } from 'node:crypto'
 import { Logger } from '@nestjs/common'
 import { configureManualTimetableBodyParser } from './core/http/manual-timetable-body-parser'
 import { json, NextFunction, Request, Response } from 'express'
 import { AppModule } from './app.module'
 import { ReviewWorker } from './core/jobs/review-worker'
+import { isAllowedCorsOrigin, validateOriginConfiguration } from './core/security/origin'
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const cookieParser = require('cookie-parser')
 
@@ -50,26 +51,13 @@ async function bootstrap() {
     }
     next()
   })
-  const rawOrigins = process.env.FRONTEND_URL
-    ? process.env.FRONTEND_URL.split(',').map((o) => o.trim()).filter(Boolean)
-    : ['http://localhost:3000', 'http://127.0.0.1:3000', 'http://localhost:3001', 'http://127.0.0.1:3001']
+  validateOriginConfiguration()
 
   app.enableCors({
     origin: (origin, callback) => {
       // Allow server-to-server proxies, mobile clients, and non-browser callers
       if (!origin) return callback(null, true)
-      if (!isProd) return callback(null, true)
-
-      try {
-        const url = new URL(origin)
-        const isWhitelisted = rawOrigins.includes(origin) || rawOrigins.includes(url.origin)
-
-        if (isWhitelisted) {
-          return callback(null, true)
-        }
-      } catch {
-        // invalid URL origin
-      }
+      if (isAllowedCorsOrigin(origin)) return callback(null, true)
 
       callback(new Error(`Origin ${origin} not allowed by CORS`))
     },

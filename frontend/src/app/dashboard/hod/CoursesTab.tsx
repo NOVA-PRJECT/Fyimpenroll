@@ -7,16 +7,17 @@ import SectionRefreshButton from '@/components/SectionRefreshButton'
 import { apiErrorMessage } from '@/core/api-error'
 import { createSemesterCatalogue, type CatalogueSnapshot } from '@/core/semester-catalogue'
 import AccessibleModal from '@/components/AccessibleModal'
+import SuccessStatusToast from '@/components/SuccessStatusToast'
 import LoadingState, { LoadingIndicator } from '@/components/LoadingState'
 import PrerequisitePoint from './PrerequisitePoint'
 
 import { BookOpen as UiBookOpen, Check as UiCheck, Pencil as UiPencil, Trash2 as UiTrash2, X as UiX } from 'lucide-react'
 
 import { useState, useEffect } from 'react'
-import { HOD_COURSE_CATEGORIES } from '@fyimp/contracts'
+import { DEFAULT_COURSE_SEAT_LIMIT, HOD_COURSE_CATEGORIES, MIN_COURSE_ENROLLMENT } from '@fyimp/contracts'
 import styles from './hod-dashboard.module.css'
 
-interface CatalogueCourse { is_own_campus?: boolean; is_own_dept?: boolean; department_name?: string; theory_hours_per_week: number; practical_hours_per_week: number; id: string; course_code: string; title: string; credits: number; category: string; semester: number; seat_limit: number; theory_hours: number; practical_hours: number; department_id: string; prerequisites?: string[]; departments?: { name: string; code: string } }
+interface CatalogueCourse { is_own_campus?: boolean; is_own_dept?: boolean; department_name?: string; theory_hours_per_week: number; practical_hours_per_week: number; id: string; course_code: string; title: string; credits: number; category: string; semester: number; seat_limit: number; enforce_min_enrollment?: boolean; theory_hours: number; practical_hours: number; department_id: string; prerequisites?: string[]; departments?: { name: string; code: string } }
 export default function CoursesTab({ semester, onSemesterChange: setSemester }: { semester: number; onSemesterChange: (semester: number) => void }) {
   const dataRevision = useDataRevision(["catalogue"])
   const [error, setError] = useState('')
@@ -44,7 +45,9 @@ export default function CoursesTab({ semester, onSemesterChange: setSemester }: 
   const [courseTheoryHours, setCourseTheoryHours] = useState<number | '' | null>(null)
   const [coursePracticalHours, setCoursePracticalHours] = useState<number | '' | null>(null)
   const [courseCategory, setCourseCategory] = useState<string | null>(null)
-  const [courseSeatLimit, setCourseSeatLimit] = useState<number | ''>(60)
+  const [courseSeatLimit, setCourseSeatLimit] = useState<number | ''>(DEFAULT_COURSE_SEAT_LIMIT)
+  const [courseEnforceMin, setCourseEnforceMin] = useState<boolean>(true)
+  const [courseEnforceMinTouched, setCourseEnforceMinTouched] = useState<boolean>(false)
   const [coursePrereqs, setCoursePrereqs] = useState<string[]>([])
 
   const [savingCourse, setSavingCourse] = useState(false)
@@ -76,7 +79,8 @@ export default function CoursesTab({ semester, onSemesterChange: setSemester }: 
       theory_hours_per_week: finalTheory,
       practical_hours_per_week: finalPractical,
       category: courseCategory,
-      seat_limit: courseSeatLimit !== '' ? Number(courseSeatLimit) : 60,
+      seat_limit: courseSeatLimit !== '' ? Number(courseSeatLimit) : DEFAULT_COURSE_SEAT_LIMIT,
+      enforce_min_enrollment: courseEnforceMin,
       prerequisites: coursePrereqs.map(point => point.trim()),
     }
     bodyPayload.semester = courseSemester
@@ -96,7 +100,7 @@ export default function CoursesTab({ semester, onSemesterChange: setSemester }: 
         setShowAddCourse(false)
         setEditCourse(null)
         setCourseCode(''); setCourseTitle(''); setCourseCredits(null); setCourseTheoryHours(null); setCoursePracticalHours(null); setCourseCategory(null)
-        setCourseSeatLimit(60); setCoursePrereqs([])
+        setCourseSeatLimit(DEFAULT_COURSE_SEAT_LIMIT); setCourseEnforceMin(true); setCourseEnforceMinTouched(false); setCoursePrereqs([])
         void catalogueLoader.invalidate()
       }
     } catch { setError('Unable to save course. Check your connection and retry.') }
@@ -126,15 +130,15 @@ export default function CoursesTab({ semester, onSemesterChange: setSemester }: 
 
   return (
     <div className={styles.blueprintContainer}>
-      {success && (
-        <div className={styles.successModalOverlay} onClick={() => setSuccess('')}>
-          <div className={styles.successModalContent} onClick={e => e.stopPropagation()}>
-            <div className={styles.successModalIcon}><UiCheck size="1em" aria-hidden="true" className="inline-block shrink-0 align-[-0.125em]" /></div>
-            <p className={styles.successModalText}>{success}</p>
-            <button className={styles.successModalClose} onClick={() => setSuccess('')} aria-label="Close"><UiX size="1em" aria-hidden="true" className="inline-block shrink-0 align-[-0.125em]" /></button>
-          </div>
-        </div>
-      )}
+      <SuccessStatusToast
+        message={success}
+        onClose={() => setSuccess('')}
+        overlayClassName={styles.successModalOverlay}
+        contentClassName={styles.successModalContent}
+        iconClassName={styles.successModalIcon}
+        textClassName={styles.successModalText}
+        closeClassName={styles.successModalClose}
+      />
 
       {error && !showAddCourse && !editCourse && !deleteCourse && <div role="alert" className={styles.errorBanner}>{error}</div>}
       {currentCatalogue.error && <div role="alert" className={styles.errorBanner}>
@@ -170,7 +174,9 @@ export default function CoursesTab({ semester, onSemesterChange: setSemester }: 
                   setCourseTheoryHours(null)
                   setCoursePracticalHours(null)
                   setCourseCategory(null)
-                  setCourseSeatLimit(60)
+                  setCourseSeatLimit(DEFAULT_COURSE_SEAT_LIMIT)
+                  setCourseEnforceMin(true)
+                  setCourseEnforceMinTouched(false)
                   setCoursePrereqs([])
                   setEditCourse(null)
                   setCourseSemester(semester)
@@ -200,6 +206,7 @@ export default function CoursesTab({ semester, onSemesterChange: setSemester }: 
                         <th>Theory Hrs</th>
                         <th>Practical Hrs</th>
                         <th>Cat</th>
+                        <th>Min {MIN_COURSE_ENROLLMENT}</th>
                         <th></th>
                       </tr>
                     </thead>
@@ -209,10 +216,22 @@ export default function CoursesTab({ semester, onSemesterChange: setSemester }: 
                           <td style={{ fontSize: '0.68rem', fontFamily: 'monospace' }}>{course.course_code}</td>
                           <td style={{ fontSize: '0.78rem' }}>{course.title}</td>
                           <td>{course.credits}</td>
-                          <td><strong>{course.seat_limit ?? 60}</strong></td>
+                          <td><strong>{course.seat_limit ?? DEFAULT_COURSE_SEAT_LIMIT}</strong></td>
                           <td>{course.theory_hours_per_week ?? course.credits}</td>
                           <td>{course.practical_hours_per_week ?? 0}</td>
                           <td><span className={styles.codeBadge}>{course.category}</span></td>
+                          <td>
+                            <span
+                              style={{
+                                fontSize: '0.7rem',
+                                fontWeight: 600,
+                                color: course.enforce_min_enrollment === false ? 'var(--portal-muted,#64748b)' : 'var(--portal-success-text,#166534)',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {course.enforce_min_enrollment === false ? 'No min' : `Min ${MIN_COURSE_ENROLLMENT}`}
+                            </span>
+                          </td>
                           <td>
                             <div className={styles.actionBtns}>
                               <button
@@ -228,7 +247,9 @@ export default function CoursesTab({ semester, onSemesterChange: setSemester }: 
                                   setCourseTheoryHours(course.theory_hours_per_week ?? course.credits)
                                   setCoursePracticalHours(course.practical_hours_per_week ?? 0)
                                   setCourseCategory(course.category)
-                                  setCourseSeatLimit(course.seat_limit ?? 60)
+                                  setCourseSeatLimit(course.seat_limit ?? DEFAULT_COURSE_SEAT_LIMIT)
+                                  setCourseEnforceMin(course.enforce_min_enrollment !== false)
+                                  setCourseEnforceMinTouched(true)
                                   setCoursePrereqs(course.prerequisites ?? [])
                                   setError(''); setSuccess('')
                                 }}
@@ -278,7 +299,9 @@ export default function CoursesTab({ semester, onSemesterChange: setSemester }: 
                       setCourseTheoryHours(null)
                       setCoursePracticalHours(null)
                       setCourseCategory(null)
-                      setCourseSeatLimit(60)
+                      setCourseSeatLimit(DEFAULT_COURSE_SEAT_LIMIT)
+                      setCourseEnforceMin(true)
+                      setCourseEnforceMinTouched(false)
                       setCoursePrereqs([])
                       setError('')
                     }}
@@ -350,7 +373,7 @@ export default function CoursesTab({ semester, onSemesterChange: setSemester }: 
                             className={styles.input}
                             min={1}
                             max={500}
-                            placeholder="e.g. 60"
+                            placeholder={`e.g. ${DEFAULT_COURSE_SEAT_LIMIT}`}
                             value={courseSeatLimit ?? ''}
                             onKeyDown={e => { if (['e', 'E', '+', '-', '.'].includes(e.key)) e.preventDefault() }}
                             onChange={e => {
@@ -367,13 +390,49 @@ export default function CoursesTab({ semester, onSemesterChange: setSemester }: 
                           <select
                             className={styles.input}
                             value={courseCategory ?? ''}
-                            onChange={e => setCourseCategory(e.target.value || null)}
+                            onChange={e => {
+                              const nextCat = e.target.value || null
+                              setCourseCategory(nextCat)
+                              if (!editCourse && !courseEnforceMinTouched) {
+                                setCourseEnforceMin(nextCat ? !['DSC', 'DSE'].includes(nextCat.toUpperCase()) : true)
+                              }
+                            }}
                           >
                             <option value="">— Select Category —</option>
                             {HOD_COURSE_CATEGORIES.map(c => (
                               <option key={c} value={c}>{c}</option>
                             ))}
                           </select>
+                        </div>
+                        <div className={styles.field}>
+                          <label className={styles.label} htmlFor="course-enforce-min">Require min. {MIN_COURSE_ENROLLMENT} students</label>
+                          <label
+                            htmlFor="course-enforce-min"
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '0.5rem',
+                              minHeight: '2.4rem',
+                              padding: '0.35rem 0.65rem',
+                              borderRadius: '6px',
+                              border: '1px solid var(--portal-border,#cbd5e1)',
+                              background: 'var(--portal-surface,#f8fafc)',
+                              fontSize: '0.82rem',
+                              cursor: savingCourse ? 'not-allowed' : 'pointer',
+                            }}
+                          >
+                            <input
+                              id="course-enforce-min"
+                              type="checkbox"
+                              checked={courseEnforceMin}
+                              disabled={savingCourse}
+                              onChange={e => {
+                                setCourseEnforceMinTouched(true)
+                                setCourseEnforceMin(e.target.checked)
+                              }}
+                            />
+                            <span>{courseEnforceMin ? `Yes — cancel if < ${MIN_COURSE_ENROLLMENT}` : `No — allow < ${MIN_COURSE_ENROLLMENT}`}</span>
+                          </label>
                         </div>
                       </div>
 
@@ -458,7 +517,9 @@ export default function CoursesTab({ semester, onSemesterChange: setSemester }: 
                       setCourseTheoryHours(null)
                       setCoursePracticalHours(null)
                       setCourseCategory(null)
-                      setCourseSeatLimit(60)
+                      setCourseSeatLimit(DEFAULT_COURSE_SEAT_LIMIT)
+                      setCourseEnforceMin(true)
+                      setCourseEnforceMinTouched(false)
                       setCoursePrereqs([])
                       setError('')
                     }}

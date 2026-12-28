@@ -34,6 +34,7 @@ const CreateCourseSchema = z.object({
     error: () => ({ message: 'Category must be one of: DSS, DSC, DSE, VAC, SEC, MDC, MOOC, AEC, INT, FWD, RPH, CIP' })
   }),
   seat_limit: z.coerce.number().int().min(1).max(500).optional().default(60),
+  enforce_min_enrollment: z.boolean().optional(),
   prerequisites: CoursePrerequisitesSchema.optional().default([]),
   department_id: z.string().uuid().optional(),
 })
@@ -50,6 +51,7 @@ const UpdateCourseSchema = z.object({
     error: () => ({ message: 'Category must be one of: DSS, DSC, DSE, VAC, SEC, MDC, MOOC, AEC, INT, FWD, RPH, CIP' })
   }),
   seat_limit: z.coerce.number().int().min(1).max(500).optional(),
+  enforce_min_enrollment: z.boolean().optional(),
   prerequisites: CoursePrerequisitesSchema.optional(),
   department_id: z.string().uuid().optional(),
 })

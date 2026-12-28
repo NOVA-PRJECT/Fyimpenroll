@@ -70,6 +70,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: node scripts/build-review-${{ matrix.bundle }}.cjs --check
+      - run: node scripts/check-sql-manifest.cjs
   production-build:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -86,6 +87,7 @@ jobs:
       - run: pip install -r requirements.txt
       - run: npm install --global npm@11.17.0
       - run: npm ci
+      - run: npm run lint
       - run: python tests/solver_smoke.py
       - run: npm run build
         env:

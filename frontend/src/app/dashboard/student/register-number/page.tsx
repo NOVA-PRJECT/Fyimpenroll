@@ -207,9 +207,11 @@ export default function RegisterNumberPage() {
                   <span className={styles.iconTile} aria-hidden="true">
                     <Hash size={20} />
                   </span>
-                  <span className={status.required ? styles.badgeRequired : styles.badgeOptional}>
-                    {status.required ? <><ShieldAlert size={13} /> Required · Sem 2+</> : 'Edit anytime'}
-                  </span>
+                  {status.required && (
+                    <span className={styles.badgeRequired}>
+                      <ShieldAlert size={13} /> Required · Sem 2+
+                    </span>
+                  )}
                 </div>
                 <h1 id="register-number-heading" className={styles.title}>
                   {status.required ? 'Update your register number' : 'Edit register number'}

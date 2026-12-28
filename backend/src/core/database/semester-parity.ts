@@ -1,24 +1,40 @@
-import type { SemesterParity } from '@fyimp/contracts'
+import { InternalServerErrorException, Logger } from '@nestjs/common'
+import { parseSemesterParity, type SemesterParity } from '@fyimp/contracts'
 import type { SupabaseService } from './supabase.service'
+import { formatSafeError } from '../logging/safe-error'
+
+const logger = new Logger('SemesterParity')
 
 /**
- * UI filter preference lookup only — never used for authentication or authorization.
- * Returns 'odd' if the campus has no row or if the semester_parity column has not been migrated yet.
+ * Validated campus semester parity lookup.
+ * Returns null only when campusId is missing or the campus has no campus_settings row yet.
+ * Propagates database read failures and unexpected values instead of silently defaulting to 'odd'.
  */
 export async function readCampusSemesterParity(
   supabase: SupabaseService,
   campusId?: string | null,
-): Promise<SemesterParity> {
-  if (!campusId) return 'odd'
+): Promise<SemesterParity | null> {
+  if (!campusId) return null
   try {
     const { data, error } = await supabase.admin
       .from('campus_settings')
       .select('semester_parity')
       .eq('campus_id', campusId)
       .maybeSingle()
-    if (error || !data) return 'odd'
-    return data.semester_parity === 'even' ? 'even' : 'odd'
-  } catch {
-    return 'odd'
+    if (error) {
+      logger.error(`Failed to read semester_parity: ${formatSafeError(error)}`)
+      throw new InternalServerErrorException('Unable to load campus semester parity')
+    }
+    if (!data) return null
+    const parsed = parseSemesterParity(data.semester_parity)
+    if (!parsed) {
+      logger.error('Invalid semester_parity value encountered in campus_settings')
+      throw new InternalServerErrorException('Unable to verify campus semester parity')
+    }
+    return parsed
+  } catch (err) {
+    if (err instanceof InternalServerErrorException) throw err
+    logger.error(`Unexpected error reading semester_parity: ${formatSafeError(err)}`)
+    throw new InternalServerErrorException('Unable to load campus semester parity')
   }
 }

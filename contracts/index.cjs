@@ -5,8 +5,13 @@ const SEMESTER_PARITIES = Object.freeze(['odd', 'even'])
 const ODD_SEMESTERS = Object.freeze([1, 3, 5, 7, 9])
 const EVEN_SEMESTERS = Object.freeze([2, 4, 6, 8, 10])
 const semestersForParity = parity => (parity === 'even' ? EVEN_SEMESTERS : ODD_SEMESTERS)
+const parseSemesterParity = value => (value === 'odd' || value === 'even' ? value : null)
+const RPC_BATCH_SIZE = 200
+const DEFAULT_COURSE_SEAT_LIMIT = 60
+const MIN_COURSE_ENROLLMENT = 10
 module.exports = { ROLES, ROLE_VALUES: Object.freeze(Object.values(ROLES)), ENROLLMENT_SLOT_COUNT: 8,
-  SEMESTER_PARITIES, ODD_SEMESTERS, EVEN_SEMESTERS, semestersForParity }
+  RPC_BATCH_SIZE, DEFAULT_COURSE_SEAT_LIMIT, MIN_COURSE_ENROLLMENT,
+  SEMESTER_PARITIES, ODD_SEMESTERS, EVEN_SEMESTERS, semestersForParity, parseSemesterParity }
 module.exports.HOD_COURSE_CATEGORIES = Object.freeze([
   'DSS', 'DSC', 'DSE', 'VAC', 'SEC', 'MDC', 'MOOC', 'AEC', 'INT', 'FWD', 'RPH', 'CIP',
 ])

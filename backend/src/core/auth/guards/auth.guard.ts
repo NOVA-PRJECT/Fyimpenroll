@@ -251,7 +251,7 @@ export class AuthGuard implements CanActivate {
     let verifiedCampusSettings: Record<string, any> | undefined
     if (campusId && !SKIP_CAMPUS_SETTINGS_PATHS.has(normalizedPath)) {
       const { data: term, error: termError } = await this.supabaseService.admin.from('campus_settings')
-        .select('campus_id, term_version, academic_year, deadline, min_credits, max_credits, last_promoted_at, term_started_at').eq('campus_id', campusId).maybeSingle()
+        .select('campus_id, term_version, academic_year, deadline, min_credits, max_credits, last_promoted_at, term_started_at, semester_parity').eq('campus_id', campusId).maybeSingle()
       if (termError) throw new InternalServerErrorException('Could not verify the current campus term')
       termVersion = term?.term_version
       verifiedCampusSettings = term

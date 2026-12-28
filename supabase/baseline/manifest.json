@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "release": "2026-12-release",
+  "bootstrapIncludes": [
+    "schema.sql",
+    "reference-data.sql",
+    "../migrations/20261022141208_atomic_teacher_changes.sql",
+    "../migrations/20261025044031_plain_course_prerequisites.sql",
+    "../migrations/20261025044158_retire_legacy_course_prerequisites.sql",
+    "../migrations/20261025062135_consolidate_application_schema.sql",
+    "../changes/semester_lifecycle.sql",
+    "../changes/manual_timetable.sql",
+    "../changes/data_read_optimization.sql",
+    "../changes/preferences_before_allocation.sql",
+    "../changes/review_integrity.sql",
+    "../changes/review_operations.sql",
+    "../changes/review_scheduling.sql",
+    "../changes/review_workflow_fixes.sql",
+    "../changes/review_readiness.sql",
+    "../migrations/20261208000000_student_profile_photos.sql",
+    "../migrations/20261217000000_auth_users_delete_behavior.sql",
+    "../migrations/20261218000000_manual_editor_after_any_generation.sql",
+    "../migrations/20261220000000_internal_assessment.sql",
+    "../migrations/20261220010000_assessment_book.sql",
+    "../changes/assessment_release.sql",
+    "../migrations/20261221000000_rename_cap_to_register_number.sql",
+    "../migrations/20261222053636_assessment_foreign_key_indexes.sql",
+    "../migrations/20261222053819_retire_redundant_consent_user_index.sql",
+    "../migrations/20261222162000_academic_year_integer.sql",
+    "../migrations/20261223000000_past_registration_backfill.sql",
+    "../migrations/20261223010000_reduce_disk_io.sql",
+    "../migrations/20261227000000_campus_semester_parity.sql",
+    "../migrations/20261227010000_flip_parity_on_promotion.sql",
+    "../migrations/20261227020000_course_min_enrollment.sql",
+    "../migrations/20261228000000_release_readiness_2026_12.sql",
+    "../migrations/20261228010000_validate_review_check_constraints.sql"
+  ],
+  "historicalSnapshotThrough": "20261020135038",
+  "excludedMigrations": {
+    "20261220020000_remove_redundant_register_number.sql": "Historical one-time cleanup for the original batch mark book rollout; no-op on fresh installs where cap_application_number was renamed by 20261221000000_rename_cap_to_register_number.sql."
+  }
+}

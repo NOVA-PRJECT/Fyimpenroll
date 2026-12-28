@@ -11,12 +11,13 @@ import LoadingState, { ProfilePlaceholder, LoadingIndicator } from '@/components
 
 import { Check as UiCheck, FolderOpen as UiFolderOpen, Pencil as UiPencil, Trash2 as UiTrash2, Users as UiUsers, X as UiX } from 'lucide-react'
 
+import SuccessStatusToast from '@/components/SuccessStatusToast'
 import { useDashboardEntryFetch } from '@/core/security/useDashboardEntryFetch'
 
 import { logoutPortal } from '@/core/security/logout'
 
 import dynamic from 'next/dynamic'
-import { semestersForParity, type SemesterParity } from '@fyimp/contracts'
+import { parseSemesterParity, semestersForParity, type SemesterParity } from '@fyimp/contracts'
 import SemesterFilterButtons from '@/components/SemesterFilterButtons'
 import PageLoading from '@/components/PageLoading'
 import { sessionRedirect } from '@/core/security/session-response'
@@ -180,8 +181,9 @@ export default function HodDashboard() {
         const destination = sessionRedirect(response.status, data)
         if (destination) { router.replace(destination); return }
         if (!response.ok || !data.profile) throw new Error('Your profile couldn’t be loaded. Please try again.')
+        const parity = parseSemesterParity(data.semester_parity)
+        if (!parity) throw new Error('Campus semester parity couldn’t be verified. Please try again.')
         setHodInfo({ full_name: data.profile.full_name, department_name: data.profile.departments?.name ?? 'Unknown' })
-        const parity: SemesterParity = data.semester_parity === 'even' ? 'even' : 'odd'
         setSemesterParity(parity)
         const validSems = semestersForParity(parity)
         setStudentSemester(prev => (validSems.includes(prev) ? prev : validSems[0]))
@@ -1060,16 +1062,16 @@ export default function HodDashboard() {
         {activeTab === 'manual-allocation' && <ManualAllocationTab semesterParity={semesterParity} />}
       </div>
 
-      {/* Unified Success Modal Overlay */}
-      {(uploadSuccess || studentSuccess) && (
-        <div className={styles.successModalOverlay} onClick={() => { setUploadSuccess(''); setStudentSuccess('') }}>
-          <div className={styles.successModalContent} onClick={e => e.stopPropagation()}>
-            <div className={styles.successModalIcon}><UiCheck size="1em" aria-hidden="true" className="inline-block shrink-0 align-[-0.125em]" /></div>
-            <p className={styles.successModalText}>{uploadSuccess || studentSuccess}</p>
-            <button className={styles.successModalClose} onClick={() => { setUploadSuccess(''); setStudentSuccess('') }} aria-label="Close"><UiX size="1em" aria-hidden="true" className="inline-block shrink-0 align-[-0.125em]" /></button>
-          </div>
-        </div>
-      )}
+      {/* Unified Success Status Toast */}
+      <SuccessStatusToast
+        message={uploadSuccess || studentSuccess}
+        onClose={() => { setUploadSuccess(''); setStudentSuccess('') }}
+        overlayClassName={styles.successModalOverlay}
+        contentClassName={styles.successModalContent}
+        iconClassName={styles.successModalIcon}
+        textClassName={styles.successModalText}
+        closeClassName={styles.successModalClose}
+      />
     </div>
   )
 }

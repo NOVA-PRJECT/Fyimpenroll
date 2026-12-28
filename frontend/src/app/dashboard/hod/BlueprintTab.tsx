@@ -5,6 +5,7 @@ import SectionRefreshButton from '@/components/SectionRefreshButton'
 
 import { GLOBAL_BASKET_CATEGORIES, groupBlueprintCourses } from '@/core/blueprint-options'
 import LoadingState, { LoadingIndicator } from '@/components/LoadingState'
+import SuccessStatusToast from '@/components/SuccessStatusToast'
 
 import { Check as UiCheck, Info as UiInfo, TriangleAlert as UiTriangleAlert, X as UiX, GripVertical } from 'lucide-react'
 
@@ -658,13 +659,19 @@ export default function BlueprintTab({ semester, onSemesterChange: setSemester }
                             {groupIndex > 0 && <div role="separator" style={{ borderTop: '2px solid var(--portal-border,#dde1e7)', margin: '0.25rem 0' }} />}
                             <div style={{ padding: '0.4rem 0.75rem', fontSize: '0.68rem', fontWeight: 700, color: 'var(--portal-muted,#6b7280)' }}>{group.label}</div>
                             {group.courses.map(c => (
-                          <div key={c.id}
+                          <button key={c.id}
+                            type="button"
                             onMouseDown={e => e.preventDefault()}
                             onClick={() => {
                               updateSlot(pathwayIdx, slotIdx, 'target', c.course_code)
                               setFixedOpen(prev => ({ ...prev, [fixedKey]: false }))
                             }}
                             style={{
+                              width: '100%',
+                              textAlign: 'left',
+                              background: 'transparent',
+                              border: 0,
+                              font: 'inherit',
                               padding: '0.55rem 0.75rem',
                               fontSize: '0.75rem',
                               cursor: 'pointer',
@@ -682,7 +689,7 @@ export default function BlueprintTab({ semester, onSemesterChange: setSemester }
                               <span style={{ fontWeight: 700, color: "var(--portal-brand-text,#002147)" }}>{c.category}</span>
                               {c.department_name ? ` • ${c.department_name}` : ''}
                             </div>
-                          </div>
+                          </button>
                             ))}
                           </div>
                         ))
@@ -719,15 +726,15 @@ export default function BlueprintTab({ semester, onSemesterChange: setSemester }
 
   return (
     <div className={styles.blueprintContainer}>
-      {success && (
-        <div className={styles.successModalOverlay} onClick={() => setSuccess('')}>
-          <div className={styles.successModalContent} onClick={e => e.stopPropagation()}>
-            <div className={styles.successModalIcon}><UiCheck size="1em" aria-hidden="true" className="inline-block shrink-0 align-[-0.125em]" /></div>
-            <p className={styles.successModalText}>{success}</p>
-            <button className={styles.successModalClose} onClick={() => setSuccess('')} aria-label="Close"><UiX size="1em" aria-hidden="true" className="inline-block shrink-0 align-[-0.125em]" /></button>
-          </div>
-        </div>
-      )}
+      <SuccessStatusToast
+        message={success}
+        onClose={() => setSuccess('')}
+        overlayClassName={styles.successModalOverlay}
+        contentClassName={styles.successModalContent}
+        iconClassName={styles.successModalIcon}
+        textClassName={styles.successModalText}
+        closeClassName={styles.successModalClose}
+      />
 
       {/* Semester Selector */}
       <div className={styles.semesterRow}>

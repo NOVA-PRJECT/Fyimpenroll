@@ -179,13 +179,14 @@ function makeMockRecoveryHarness(options = {}) {
   }
 }
 
-test('email template points to backend confirmation with {{ .TokenHash }} and type=recovery, and PKCE remains intact', () => {
+test('email template points to backend confirmation with {{ .TokenHash }} and type=recovery, and no browser Supabase client persists implicit sessions', () => {
   const template = readFileSync(join(__dirname, '..', 'supabase', 'templates', 'recovery.html'), 'utf8')
   assert.match(template, /\/api\/auth\/recovery\/confirm\?token_hash=\{\{\s*\.TokenHash\s*\}\}&type=recovery/)
 
-  const clientSource = readFileSync(join(__dirname, '..', 'frontend', 'src', 'core', 'supabase', 'client.ts'), 'utf8')
-  assert.match(clientSource, /flowType:\s*'pkce'/)
-  assert.doesNotMatch(clientSource, /implicit/)
+  const orphanedClientPath = join(__dirname, '..', 'frontend', 'src', 'core', 'supabase', 'client.ts')
+  assert.equal(require('node:fs').existsSync(orphanedClientPath), false)
+  const supabaseServiceSource = readFileSync(join(__dirname, '..', 'backend', 'src', 'core', 'database', 'supabase.service.ts'), 'utf8')
+  assert.doesNotMatch(supabaseServiceSource, /flowType:\s*'implicit'/)
 })
 
 test('frontend recovery helpers validate pkce_ and hex tokens and use backend endpoints', async () => {

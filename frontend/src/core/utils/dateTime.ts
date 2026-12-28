@@ -90,13 +90,3 @@ export function formatKolkataDisplay(utcIso: string | Date | null | undefined): 
     hour12: true,
   }).format(d) + ' IST';
 }
-
-/**
- * Checks whether the current time is strictly before the given UTC deadline instant.
- */
-export function isRegistrationWindowOpen(deadlineUtcIso: string | null | undefined, now = new Date()): boolean {
-  if (!deadlineUtcIso) return false;
-  const deadline = new Date(deadlineUtcIso);
-  if (isNaN(deadline.getTime())) return false;
-  return now.getTime() < deadline.getTime();
-}

@@ -1,4 +1,4 @@
-import { JoiningAcademicYear, compareByRegisterNumber, currentIstYear } from '@fyimp/contracts'
+import { DEFAULT_COURSE_SEAT_LIMIT, JoiningAcademicYear, compareByRegisterNumber, currentIstYear } from '@fyimp/contracts'
 import { teacherProvisioning } from '../../core/auth/teacher-provisioning'
 import { termOperation } from '../../core/database/term-operation'
 import {
@@ -15,8 +15,12 @@ import { StorageCleanupService } from '../../core/database/storage-cleanup.servi
 import { PROFILE_PHOTO_BUCKET } from '../student/profile-photo-eligibility'
 import { AuditLoggerService, AuditEvents } from '../../core/logging/audit-logger.service'
 import { ServerLoggerService } from '../../core/logging/server-logger.service'
+import { formatSafeError } from '../../core/logging/safe-error'
 import { AuthUser } from '../../core/auth/types'
-import { fetchAllPaginated } from '../../core/database/pagination.util'
+import { fetchAllPaginated, mapWithConcurrency } from '../../core/database/pagination.util'
+
+const COURSE_SUMMARY_COLUMNS = 'id, course_code, title, department_id, semester, credits, category, theory_hours_per_week, practical_hours_per_week, seat_limit, enforce_min_enrollment, prerequisites, departments(name, code, campus_id)'
+const BULK_STUDENT_CONCURRENCY = 4
 import { ExportService } from '../credit-ledger/export.service'
 import { SEMESTERS } from '../../core/constants/semesters'
 import { normalizeSlotTarget, validatePathwaySlots } from '../../core/utils/slotRules'
@@ -256,7 +260,7 @@ export class HodService {
     if (ownOnly) {
       let query = this.supabase.admin
         .from('courses')
-        .select('*, departments(name, code, campus_id)')
+        .select(COURSE_SUMMARY_COLUMNS)
         .eq('department_id', user.department_id)
 
       if (maxSemester !== undefined && !isNaN(maxSemester) && maxSemester > 0) {
@@ -265,8 +269,7 @@ export class HodService {
         query = query.eq('semester', semester)
       }
 
-      const { data, error } = await query.order('course_code').order('id')
-      if (error) throw new InternalServerErrorException('Failed to fetch courses')
+      const data = await fetchAllPaginated<any>(query.order('course_code').order('id'))
 
       return (data ?? []).map((c: any) => ({
         ...c,
@@ -282,13 +285,22 @@ export class HodService {
       .select('id')
       .eq('campus_id', user.campus_id)
 
-    const campusDeptIds = depts && depts.length > 0 ? depts.map((d) => d.id) : [user.department_id]
+    const campusDeptIds = depts && depts.length > 0
+      ? depts.map((d) => d.id).filter(Boolean)
+      : (user.department_id ? [user.department_id] : [])
+    const campusDeptSet = new Set(campusDeptIds)
 
     let query = this.supabase.admin
       .from('courses')
-      .select('*, departments(name, code, campus_id)')
+      .select(COURSE_SUMMARY_COLUMNS)
 
-    if (!globalScope) query = query.or(`department_id.in.(${campusDeptIds.join(',')}),category.eq.AEC`)
+    if (!globalScope) {
+      if (campusDeptIds.length > 0) {
+        query = query.or(`department_id.in.(${campusDeptIds.join(',')}),category.eq.AEC`)
+      } else {
+        query = query.eq('category', 'AEC')
+      }
+    }
 
     if (maxSemester !== undefined && !isNaN(maxSemester) && maxSemester > 0) {
       query = query.lt('semester', maxSemester)
@@ -302,7 +314,7 @@ export class HodService {
       ...c,
       department_name: c.departments?.name ?? '',
       department_code: c.departments?.code ?? '',
-      is_own_campus: campusDeptIds.includes(c.department_id),
+      is_own_campus: campusDeptSet.has(c.department_id),
       is_own_dept: c.department_id === user.department_id,
     }))
   }
@@ -317,6 +329,7 @@ export class HodService {
       practical_hours_per_week,
       category,
       seat_limit,
+      enforce_min_enrollment,
       prerequisites,
     } = body
 
@@ -329,6 +342,9 @@ export class HodService {
     }
 
     const targetDeptId = user.department_id
+    const resolvedEnforceMin = typeof enforce_min_enrollment === 'boolean'
+      ? enforce_min_enrollment
+      : !['DSC', 'DSE'].includes(String(category).toUpperCase())
 
     const { data: created, error } = await this.supabase.admin
       .from('courses')
@@ -341,27 +357,28 @@ export class HodService {
         practical_hours_per_week: practical_hours_per_week ?? 0,
         category,
         department_id: targetDeptId,
-        seat_limit: seat_limit ? Number(seat_limit) : 60,
+        seat_limit: seat_limit ? Number(seat_limit) : DEFAULT_COURSE_SEAT_LIMIT,
+        enforce_min_enrollment: resolvedEnforceMin,
         prerequisites: Array.isArray(prerequisites) ? prerequisites : [],
       })
       .select('id')
       .single()
 
     if (error) {
-      this.serverLogger.error('Failed to create course', 'HodService')
+      this.serverLogger.error(`Failed to create course: ${formatSafeError(error)}`, 'HodService')
       if (error.code === '23505') {
-        throw new ConflictException('Course code already exists')
+        throw new ConflictException({ statusCode: 409, code: 'COURSE_CODE_EXISTS', message: 'Course code already exists' })
       }
       if (error.code === '23514') {
-        throw new BadRequestException(`Course constraint violation: ${error.message || 'Check category, semester, or credit values'}`)
+        throw new BadRequestException({ statusCode: 400, code: 'COURSE_CONSTRAINT_VIOLATION', message: 'Check category, semester, hours, seat limit, or credit values.' })
       }
       if (error.code === '23503') {
-        throw new BadRequestException(`Foreign key violation: ${error.message || 'Department does not exist'}`)
+        throw new BadRequestException({ statusCode: 400, code: 'COURSE_REFERENCE_INVALID', message: 'The referenced department is unavailable.' })
       }
       if (error.code === '23502') {
-        throw new BadRequestException(`Missing required field: ${error.message || 'Required field missing'}`)
+        throw new BadRequestException({ statusCode: 400, code: 'COURSE_REQUIRED_FIELD_MISSING', message: 'A required course field is missing.' })
       }
-      throw new BadRequestException(error.message || 'Failed to add course')
+      throw new BadRequestException({ statusCode: 400, code: 'COURSE_CREATE_FAILED', message: 'Unable to add course. Please verify the details and try again.' })
     }
 
     await this.auditLogger.log({
@@ -386,6 +403,7 @@ export class HodService {
       practical_hours_per_week,
       category,
       seat_limit,
+      enforce_min_enrollment,
       prerequisites,
     } = body
 
@@ -400,7 +418,10 @@ export class HodService {
 
     if (body.semester !== undefined) updatePayload.semester = body.semester
     if (seat_limit !== undefined) {
-      updatePayload.seat_limit = seat_limit ? Number(seat_limit) : 60
+      updatePayload.seat_limit = seat_limit ? Number(seat_limit) : DEFAULT_COURSE_SEAT_LIMIT
+    }
+    if (typeof enforce_min_enrollment === 'boolean') {
+      updatePayload.enforce_min_enrollment = enforce_min_enrollment
     }
     if (prerequisites !== undefined) {
       updatePayload.prerequisites = Array.isArray(prerequisites) ? prerequisites : []
@@ -434,16 +455,27 @@ export class HodService {
     })
 
     if (error) {
-      this.serverLogger.error('Failed to update course', 'HodService')
+      this.serverLogger.error(`Failed to update course: ${formatSafeError(error)}`, 'HodService')
       if (error.code === 'P4090') {
         let references: string[] = []
         try { references = JSON.parse(error.details || '[]') } catch { /* Provider detail may be omitted. */ }
-        throw new ConflictException({ message: error.message, blocking_references: references })
+        throw new ConflictException({
+          statusCode: 409,
+          code: 'COURSE_UPDATE_CONFLICT',
+          message: 'This course cannot be changed because it is locked by a finalized cohort or active references.',
+          blocking_references: references,
+        })
       }
-      if (error.code === 'P4040') throw new NotFoundException(error.message)
-      if (error.code === '23505') throw new ConflictException('Course code already exists')
-      if (error.code === '23514') throw new BadRequestException(`Course constraint violation: ${error.message || 'Check category or credit values'}`)
-      throw new BadRequestException(error.message || 'Failed to update course')
+      if (error.code === 'P4040') {
+        throw new NotFoundException({ statusCode: 404, code: 'COURSE_NOT_FOUND', message: 'Course not found in your department.' })
+      }
+      if (error.code === '23505') {
+        throw new ConflictException({ statusCode: 409, code: 'COURSE_CODE_EXISTS', message: 'Course code already exists' })
+      }
+      if (error.code === '23514') {
+        throw new BadRequestException({ statusCode: 400, code: 'COURSE_CONSTRAINT_VIOLATION', message: 'Check category, semester, hours, seat limit, or credit values.' })
+      }
+      throw new BadRequestException({ statusCode: 400, code: 'COURSE_UPDATE_FAILED', message: 'Unable to update course. Please verify the details and try again.' })
     }
 
     await this.auditLogger.log({
@@ -540,6 +572,97 @@ export class HodService {
     catch (error) { return { data: null, error: { message: error instanceof Error ? error.message : 'Student creation failed' } } }
   }
 
+  private async rollbackProvisionedStudent(studentId: string, deleteStudentRow: boolean) {
+    if (deleteStudentRow) {
+      try {
+        const { error: rowCleanupError } = await this.supabase.admin
+          .from('students')
+          .delete()
+          .eq('id', studentId)
+        if (rowCleanupError) {
+          this.serverLogger?.error(`Failed to roll back student row: ${formatSafeError(rowCleanupError)}`, 'HodService')
+        }
+      } catch (cleanupErr) {
+        this.serverLogger?.error(`Failed to roll back student row: ${formatSafeError(cleanupErr)}`, 'HodService')
+      }
+    }
+    try {
+      const { error: authCleanupError } = await this.supabase.admin.auth.admin.deleteUser(studentId)
+      if (authCleanupError) {
+        this.serverLogger?.error(`Failed to roll back auth user: ${formatSafeError(authCleanupError)}`, 'HodService')
+      }
+    } catch (cleanupErr) {
+      this.serverLogger?.error(`Failed to roll back auth user: ${formatSafeError(cleanupErr)}`, 'HodService')
+    }
+  }
+
+  private async provisionStudentAccount(
+    input: {
+      email: string
+      password: string
+      full_name: string
+      register_number: string
+      current_semester: number
+      academic_year_joined: number
+    },
+    user: AuthUser,
+  ): Promise<{ studentId?: string; error?: string; stage?: 'auth' | 'db' | 'metadata' }> {
+    const { data: authData, error: authErr } = await this.supabase.admin.auth.admin.createUser({
+      email: input.email,
+      password: input.password,
+      email_confirm: true,
+    })
+
+    if (authErr || !authData?.user) {
+      return { stage: 'auth', error: authErr?.message || 'Auth creation failed' }
+    }
+
+    const studentId = authData.user.id
+    let inserted = false
+
+    try {
+      const { error: dbErr } = await this.insertStudentForTerm({
+        id: studentId,
+        full_name: input.full_name,
+        register_number: input.register_number,
+        current_semester: input.current_semester,
+        academic_year_joined: input.academic_year_joined,
+        department_id: user.department_id,
+        campus_id: user.campus_id,
+        must_change_password: true,
+      }, user)
+
+      if (dbErr) {
+        await this.rollbackProvisionedStudent(studentId, false)
+        return { stage: 'db', error: dbErr.message || 'Failed to insert student record' }
+      }
+      inserted = true
+
+      const { error: metaErr } = await this.supabase.admin.auth.admin.updateUserById(studentId, {
+        app_metadata: {
+          role: 'student',
+          department_id: user.department_id,
+          campus_id: user.campus_id,
+          must_change_password: true,
+        },
+      }) ?? {}
+
+      if (metaErr) {
+        await this.rollbackProvisionedStudent(studentId, true)
+        return { stage: 'metadata', error: 'Failed to finalize student account metadata' }
+      }
+
+      return { studentId }
+    } catch (err) {
+      await this.rollbackProvisionedStudent(studentId, inserted)
+      this.serverLogger?.error(`Student provisioning failed: ${formatSafeError(err)}`, 'HodService')
+      return {
+        stage: inserted ? 'metadata' : 'db',
+        error: inserted ? 'Failed to finalize student account metadata' : 'Failed to insert student record',
+      }
+    }
+  }
+
   async addStudent(
     body: {
       full_name: string
@@ -557,42 +680,20 @@ export class HodService {
       throw new BadRequestException('A temporary password (1–256 characters) is required to create a student account')
     }
 
-    const { data: authData, error: authError } = await this.supabase.admin.auth.admin.createUser({
+    const provisioned = await this.provisionStudentAccount({
       email,
       password,
-      email_confirm: true,
-    })
+      full_name,
+      register_number: register_number.trim(),
+      current_semester,
+      academic_year_joined,
+    }, user)
 
-    if (authError || !authData?.user) {
-      throw new BadRequestException(authError?.message || 'Failed to create auth user')
+    if (!provisioned.studentId) {
+      throw new BadRequestException(provisioned.error || 'Failed to create student account')
     }
 
-    const studentId = authData.user.id
-
-    const { error: insertError } = await this.insertStudentForTerm({
-        id: studentId,
-        full_name,
-        register_number: register_number.trim(),
-        current_semester,
-        academic_year_joined,
-        department_id: user.department_id,
-        campus_id: user.campus_id,
-        must_change_password: true,
-      }, user)
-
-    if (insertError) {
-      await this.supabase.admin.auth.admin.deleteUser(studentId)
-      throw new BadRequestException(insertError.message || 'Failed to insert student record')
-    }
-
-    await this.supabase.admin.auth.admin.updateUserById(studentId, {
-      app_metadata: {
-        role: 'student',
-        department_id: user.department_id,
-        campus_id: user.campus_id,
-        must_change_password: true,
-      },
-    })
+    const studentId = provisioned.studentId
 
     await this.auditLogger.log({
       eventType: AuditEvents.STUDENT_CREATED,
@@ -726,22 +827,35 @@ export class HodService {
     if (!defaultPassword || defaultPassword.length > 256) {
       throw new BadRequestException('A temporary batch password (1–256 characters) is required for bulk creation')
     }
-    const results: any[] = []
+    const results: any[] = new Array(rows.length)
+    const seenEmails = new Set<string>()
+    const seenRegNumbers = new Set<string>()
+    const timestampTag = Date.now().toString().slice(-6)
+    const workItems: Array<{
+      index: number
+      email: string
+      fullName: string
+      regNumber: string
+      semester: number
+      academicYear: number
+    }> = []
 
     for (let i = 0; i < rows.length; i++) {
-      const row = rows[i]
-      const fullName = row.full_name || row['Full Name'] || row.name
-      const email = row.email || row['Email']
+      const row = rows[i] || {}
+      const fullName = String(row.full_name || row['Full Name'] || row.name || '').trim()
+      const rawEmail = String(row.email || row['Email'] || '').trim()
+      const normalizedEmail = rawEmail.toLowerCase()
       const semester = Number(row.current_semester || row['Current Semester'] || row.semester || 1)
       const rawYear = row.academic_year_joined ?? row['Academic Year Joined']
       const parsedYear = rawYear === undefined || rawYear === null || String(rawYear).trim() === ''
         ? { success: true as const, data: currentIstYear() }
         : JoiningAcademicYear.safeParse(rawYear)
+
       if (!parsedYear.success) {
-        results.push({ row: i + 1, email: email || '', status: 'error', issues: [parsedYear.error.issues[0].message] })
+        results[i] = { row: i + 1, email: rawEmail, status: 'error', issues: [parsedYear.error.issues[0].message] }
         continue
       }
-      const academicYear = parsedYear.data
+
       const regNumber = String(
         row.register_number ||
         row['Register Number'] ||
@@ -749,62 +863,72 @@ export class HodService {
         row.cap_application_number ||
         row['CAP Number'] ||
         row['cap_number'] ||
-        `CAP${Date.now().toString().slice(-6)}${i + 1}`
+        `CAP${timestampTag}${i + 1}`
       ).trim()
+      const normalizedReg = regNumber.toLowerCase()
 
       if (!Number.isInteger(semester) || semester < 1 || semester > 10) {
-        results.push({ row: i + 1, email: email || '', status: 'error', issues: ['New students must be in semesters 1–10. Semester 11 is assigned by promotion.'] })
+        results[i] = { row: i + 1, email: rawEmail, status: 'error', issues: ['New students must be in semesters 1–10. Semester 11 is assigned by promotion.'] }
         continue
       }
-      if (!fullName || !email) {
-        results.push({ row: i + 1, email: email || '', status: 'error', issues: ['Missing name or email'] })
+      if (!fullName || !rawEmail) {
+        results[i] = { row: i + 1, email: rawEmail, status: 'error', issues: ['Missing name or email'] }
+        continue
+      }
+      if (seenEmails.has(normalizedEmail)) {
+        results[i] = { row: i + 1, email: rawEmail, status: 'error', issues: ['Duplicate email in upload batch'] }
+        continue
+      }
+      if (seenRegNumbers.has(normalizedReg)) {
+        results[i] = { row: i + 1, email: rawEmail, status: 'error', issues: ['Duplicate register number in upload batch'] }
         continue
       }
 
+      seenEmails.add(normalizedEmail)
+      seenRegNumbers.add(normalizedReg)
+      workItems.push({
+        index: i,
+        email: normalizedEmail,
+        fullName,
+        regNumber,
+        semester,
+        academicYear: parsedYear.data,
+      })
+    }
+
+    await mapWithConcurrency(workItems, BULK_STUDENT_CONCURRENCY, async (item) => {
       try {
-        const { data: authData, error: authErr } = await this.supabase.admin.auth.admin.createUser({
-          email: String(email).trim().toLowerCase(),
+        const provisioned = await this.provisionStudentAccount({
+          email: item.email,
           password: defaultPassword,
-          email_confirm: true,
-        })
-
-        if (authErr || !authData?.user) {
-          results.push({ row: i + 1, email, status: 'error', issues: [authErr?.message || 'Auth creation failed'] })
-          continue
-        }
-
-        const sid = authData.user.id
-        const { error: dbErr } = await this.insertStudentForTerm({
-          id: sid,
-          full_name: fullName,
-          register_number: regNumber,
-          current_semester: semester,
-          academic_year_joined: academicYear,
-          department_id: user.department_id,
-          campus_id: user.campus_id,
-          must_change_password: true,
+          full_name: item.fullName,
+          register_number: item.regNumber,
+          current_semester: item.semester,
+          academic_year_joined: item.academicYear,
         }, user)
 
-        if (dbErr) {
-          await this.supabase.admin.auth.admin.deleteUser(sid)
-          results.push({ row: i + 1, email, status: 'error', issues: [dbErr.message] })
-          continue
+        if (!provisioned.studentId) {
+          results[item.index] = {
+            row: item.index + 1,
+            email: item.email,
+            status: 'error',
+            issues: [provisioned.error || 'Student creation failed'],
+          }
+          return
         }
 
-        await this.supabase.admin.auth.admin.updateUserById(sid, {
-          app_metadata: {
-            role: 'student',
-            department_id: user.department_id,
-            campus_id: user.campus_id,
-            must_change_password: true,
-          },
-        })
-
-        results.push({ row: i + 1, email, status: 'success' })
+        results[item.index] = { row: item.index + 1, email: item.email, status: 'success' }
       } catch (err: any) {
-        results.push({ row: i + 1, email, status: 'error', issues: [err.message] })
+        const isRateLimited = err?.status === 429 || err?.statusCode === 429
+        this.serverLogger?.error(`Bulk student creation failed: ${formatSafeError(err)}`, 'HodService')
+        results[item.index] = {
+          row: item.index + 1,
+          email: item.email,
+          status: 'error',
+          issues: [isRateLimited ? 'Rate limit reached. Retry this row shortly.' : 'Student creation failed'],
+        }
       }
-    }
+    })
 
     const inserted_count = results.filter((row) => row.status === 'success').length
     const error_count = results.filter((row) => row.status === 'error').length

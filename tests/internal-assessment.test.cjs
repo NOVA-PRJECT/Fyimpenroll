@@ -31,19 +31,28 @@ test('API rejects old and partial schemas, and upgrade invalidates outstanding l
   const indexMig = '20261222053636_assessment_foreign_key_indexes.sql'
   const yearMig = '20261222162000_academic_year_integer.sql'
   const pastMig = '20261223000000_past_registration_backfill.sql'
-  const db = await openFinalDatabase({omitFeatures:[first,second,'assessment_release.sql','20261221000000_rename_cap_to_register_number.sql',indexMig,yearMig,pastMig]})
+  const decMigs = [
+    '20261223010000_reduce_disk_io.sql',
+    '20261227000000_campus_semester_parity.sql',
+    '20261227010000_flip_parity_on_promotion.sql',
+    '20261227020000_course_min_enrollment.sql',
+    '20261228000000_release_readiness_2026_12.sql',
+    '20261228010000_validate_review_check_constraints.sql',
+  ]
+  const db = await openFinalDatabase({omitFeatures:[first,second,'assessment_release.sql','20261221000000_rename_cap_to_register_number.sql',indexMig,yearMig,pastMig,...decMigs]})
   t.after(() => db.close())
   const health = new HealthController({admin:{rpc:async name=>{
     assert.equal(name,'production_readiness')
     return {data:(await db.query('select public.production_readiness() r')).rows[0].r}
   }}})
+  const checkDb = () => { health.lastDatabaseCheck = undefined; return health.checkDatabase() }
   for (const migration of [first,second]) {
-    assert.equal(await health.checkDatabase(),false)
+    assert.equal(await checkDb(),false)
     await assert.rejects(db.exec(release),/both assessment migrations/)
     await db.exec('rollback')
     await db.exec(read('supabase/migrations/' + migration))
   }
-  assert.equal(await health.checkDatabase(),false)
+  assert.equal(await checkDb(),false)
   const f = await fixture(db,75)
   const delivery = (await db.query('select id from current_teacher_course_assignments where teacher_id=$1',[f.teacher])).rows[0].id
   const write = async input => (await db.query('select public.write_assessment($1,$2,$3,$4::jsonb) r',
@@ -51,13 +60,13 @@ test('API rejects old and partial schemas, and upgrade invalidates outstanding l
   const {component} = await write({action:'create',name:'Quiz',type:'Exam',maximum_marks:10})
   await write({action:'save',component_id:component.id,marks:[{student_id:f.students[0],marks_obtained:6}]})
   await db.exec(release)
-  assert.equal(await health.checkDatabase(),false)
+  assert.equal(await checkDb(),false)
   await db.exec(registerMig)
-  assert.equal(await health.checkDatabase(),false)
+  assert.equal(await checkDb(),false)
   await db.exec(read('supabase/migrations/' + indexMig))
   await db.exec(read('supabase/migrations/' + yearMig))
   await db.exec('set role service_role')
-  assert.equal(await health.checkDatabase(),true)
+  assert.equal(await checkDb(),true)
   const stale = {action:'batch',components:[{...component,revision:0,deleted:false}],
     marks:[{component_id:component.id,student_id:f.students[0],marks_obtained:8}]}
   await assert.rejects(db.query('select public.save_assessment_book($1,$2,$3,$4::jsonb)',

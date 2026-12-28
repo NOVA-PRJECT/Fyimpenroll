@@ -118,21 +118,6 @@
   color: #fde68a;
 }
 
-.badgeOptional {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.25rem 0.65rem;
-  border-radius: 9999px;
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  background: rgba(147, 197, 253, 0.16);
-  border: 1px solid rgba(147, 197, 253, 0.38);
-  color: #dbeafe;
-}
-
 .title {
   margin: 0;
   font-size: 1.35rem;

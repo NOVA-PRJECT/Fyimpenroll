@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common'
 import { join } from 'node:path'
 import { DataCacheModule } from './core/cache/data-cache.module'
 import { ConfigModule } from '@nestjs/config'
+import { validateBackendEnv } from './core/config/env.schema'
 import { DatabaseModule } from './core/database/database.module'
 import { LoggingModule } from './core/logging/logging.module'
 import { SecurityModule } from './core/security/security.module'
@@ -28,6 +29,7 @@ import { ReviewWorker } from './core/jobs/review-worker'
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: join(__dirname, '..', '.env'),
+      validate: validateBackendEnv,
     }),
     DatabaseModule,
     DataCacheModule,

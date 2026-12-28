@@ -77,7 +77,10 @@ export default function CustomSelect({
           ) : (
             <>
               {placeholder && (
-                <div
+                <button
+                  type="button"
+                  aria-pressed={!value}
+                  style={{ width: '100%', textAlign: 'left', background: 'transparent', border: 0, font: 'inherit' }}
                   className={`${styles.customOption} ${!value ? styles.selected : ''}`}
                   onClick={() => {
                     onChange('')
@@ -85,18 +88,26 @@ export default function CustomSelect({
                   }}
                 >
                   <span className={styles.placeholderOption}>{placeholder}</span>
-                </div>
+                </button>
               )}
               {options.map((course) => {
                 const reason = unavailableReason?.(course)
                 return (
-                <div
+                <button
                   key={course.id}
+                  type="button"
                   className={`${styles.customOption} ${value === course.id ? styles.selected : ''}`}
-                  role="button" tabIndex={reason ? -1 : 0} aria-disabled={!!reason}
-                  style={reason ? { opacity: 0.6, cursor: 'not-allowed' } : undefined}
+                  disabled={!!reason}
+                  aria-pressed={value === course.id}
+                  style={{
+                    width: '100%',
+                    textAlign: 'left',
+                    background: 'transparent',
+                    border: 0,
+                    font: 'inherit',
+                    ...(reason ? { opacity: 0.6, cursor: 'not-allowed' } : {}),
+                  }}
                   title={reason}
-                  onKeyDown={event => { if (!reason && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onChange(course.id); setIsOpen(false) } }}
                   onClick={() => {
                     if (reason) return
                     onChange(course.id)
@@ -129,7 +140,7 @@ export default function CustomSelect({
                       )}
                     </span>
                   </div>
-                </div>
+                </button>
               )})}
             </>
           )}

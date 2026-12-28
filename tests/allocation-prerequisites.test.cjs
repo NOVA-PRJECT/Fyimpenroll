@@ -7,7 +7,7 @@ async function allocate(students, preferences, courses, existing = [], pathwaySl
   let committed
   const rows = {
     campus_settings: [{ campus_id: 'campus', deadline: '2020-01-01' }], timetable_entries: [],
-    courses: courses.map(course => ({ semester: 3, department_id: 'dept', category: 'SEC', seat_limit: 1, title: course.id, course_code: course.id, prerequisites: ['Know C.'], ...course })),
+    courses: courses.map(course => ({ semester: 3, department_id: 'dept', category: 'SEC', seat_limit: 1, enforce_min_enrollment: false, title: course.id, course_code: course.id, prerequisites: ['Know C.'], ...course })),
     students: students.map(student => ({ department_id: 'dept', current_semester: 3, departments: { code: 'CS' }, ...student })),
     registration_preferences: preferences.map((preference, i) => ({ id: `pref-${i}`, campus_id: 'campus', semester: 3, academic_year: 2026, pathway_id: 'path', ...preference })),
     semester_blueprints: [{ id: 'blueprint', department_id: 'dept', semester: 3, pathways: [{ id: 'path', name: 'Path', slots: pathwaySlots }] }],

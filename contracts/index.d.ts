@@ -7,7 +7,11 @@ export type SemesterParity = typeof SEMESTER_PARITIES[number]
 export const ODD_SEMESTERS: readonly [1, 3, 5, 7, 9]
 export const EVEN_SEMESTERS: readonly [2, 4, 6, 8, 10]
 export function semestersForParity(parity?: SemesterParity | null): readonly number[]
+export function parseSemesterParity(value: unknown): SemesterParity | null
 export const ENROLLMENT_SLOT_COUNT: 8
+export const RPC_BATCH_SIZE: 200
+export const DEFAULT_COURSE_SEAT_LIMIT: 60
+export const MIN_COURSE_ENROLLMENT: 10
 export type DataDomain = 'catalogue' | 'people' | 'settings' | 'enrollment' | 'assignments' | 'timetable' | 'attendance' | 'signin' | 'jobs' | 'logs'
 export const DATA_DOMAINS: readonly DataDomain[]
 export function dataReadDomains(path: string): DataDomain[]

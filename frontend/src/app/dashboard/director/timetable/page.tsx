@@ -1,6 +1,6 @@
 'use client'
 
-import { currentIstYear, semestersForParity, type SemesterParity } from '@fyimp/contracts';
+import { currentIstYear, parseSemesterParity, semestersForParity, type SemesterParity } from '@fyimp/contracts';
 import SemesterFilterButtons from '@/components/SemesterFilterButtons';
 import { useDataRevision } from '@/core/hooks/useDataRevision'
 import { refreshDatasets, invalidateData } from '@/core/data-cache'
@@ -316,9 +316,10 @@ export default function CampusDirectorTimetablePage() {
         const destination = sessionRedirect(res.status, data);
         if (destination) { router.replace(destination); return; }
         if (!res.ok || !data.settings) throw new Error('Campus settings couldn’t be loaded. Please try again.');
+        const savedParity = parseSemesterParity(data.settings.semester_parity);
+        if (!savedParity) throw new Error('Campus semester parity couldn’t be verified. Please try again.');
         setCurrentDeadline(data.settings.deadline ?? null);
         setRegistrationClosed(!data.settings.deadline || new Date() >= new Date(data.settings.deadline));
-        const savedParity: SemesterParity = data.settings.semester_parity === 'even' ? 'even' : 'odd';
         setSemesterParity(savedParity);
         if (!termDefaultsApplied.current) {
           termDefaultsApplied.current = true;

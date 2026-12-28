@@ -60,6 +60,7 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
+    assertAllowedMutatingOrigin(req)
     const parsed = LoginSchema.safeParse(body)
     if (!parsed.success) {
       throw new BadRequestException(parsed.error.issues[0].message)
@@ -146,6 +147,10 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
+    const refreshAuthHeader = String((req.headers as any)?.authorization || '')
+    if (!refreshAuthHeader.toLowerCase().startsWith('bearer ')) {
+      assertAllowedMutatingOrigin(req)
+    }
     if ((req as any).cookies?.session_ended) throw new UnauthorizedException('Session has been signed out')
     const token = (req as any).cookies?.refresh_token || body?.refreshToken || body?.refresh_token
     if (typeof token !== 'string' || !token || token.length > 8192) {
@@ -191,6 +196,9 @@ export class AuthController {
     const startedAt = performance.now()
     const ip = req.ip || req.socket?.remoteAddress || 'unknown'
     const authHeader = (req.headers as any).authorization as string | undefined
+    if (!authHeader?.toLowerCase().startsWith('bearer ')) {
+      assertAllowedMutatingOrigin(req)
+    }
     let token = (req as any).cookies?.auth_token || (authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : undefined)
     let user = (req as any).user as AuthUser | undefined
 

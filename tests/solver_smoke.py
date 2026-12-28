@@ -1,12 +1,28 @@
 """Check the deployed solver's JSON interface with synthetic course data."""
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import unittest
 
+import ortools
+
 
 SOLVER = Path(__file__).resolve().parents[1] / "backend/src/modules/timetable/solver/ortools_solver.py"
+REQUIREMENTS = Path(__file__).resolve().parents[1] / "requirements.txt"
+
+
+def log_runtime_versions():
+    expected = None
+    if REQUIREMENTS.exists():
+        match = re.search(r"^ortools==([^\s]+)", REQUIREMENTS.read_text(encoding="utf-8"), re.MULTILINE)
+        if match:
+            expected = match.group(1)
+    actual = ortools.__version__
+    print(f"solver_smoke: Python {sys.version.split()[0]}, ortools {actual} (requirements.txt: {expected or 'unspecified'})")
+    if expected and actual != expected:
+        print(f"WARNING: local ortools {actual} differs from pinned {expected}; verify final results in pinned CI env.")
 
 
 def solve(rules):
@@ -47,4 +63,5 @@ class SolverSmoke(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    log_runtime_versions()
     unittest.main()

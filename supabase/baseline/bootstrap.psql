@@ -25,4 +25,10 @@
 \ir ../migrations/20261222053819_retire_redundant_consent_user_index.sql
 \ir ../migrations/20261222162000_academic_year_integer.sql
 \ir ../migrations/20261223000000_past_registration_backfill.sql
+\ir ../migrations/20261223010000_reduce_disk_io.sql
+\ir ../migrations/20261227000000_campus_semester_parity.sql
+\ir ../migrations/20261227010000_flip_parity_on_promotion.sql
+\ir ../migrations/20261227020000_course_min_enrollment.sql
+\ir ../migrations/20261228000000_release_readiness_2026_12.sql
+\ir ../migrations/20261228010000_validate_review_check_constraints.sql
 SELECT public.production_readiness();

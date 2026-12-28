@@ -188,7 +188,10 @@ function CustomPaperSelect({
           ) : (
             <>
               {placeholder && (
-                <div
+                <button
+                  type="button"
+                  aria-pressed={!selectedCourseId}
+                  style={{ width: '100%', textAlign: 'left', background: 'transparent', border: 0, font: 'inherit' }}
                   className={`${styles.customOption} ${!selectedCourseId ? styles.selected : ''}`}
                   onClick={() => {
                     onSelect('')
@@ -196,11 +199,14 @@ function CustomPaperSelect({
                   }}
                 >
                   <span className={styles.placeholderOption}>{placeholder}</span>
-                </div>
+                </button>
               )}
               {courses.map(course => (
-                <div
+                <button
                   key={course.delivery_id}
+                  type="button"
+                  aria-pressed={selectedCourseId === course.delivery_id}
+                  style={{ width: '100%', textAlign: 'left', background: 'transparent', border: 0, font: 'inherit' }}
                   className={`${styles.customOption} ${selectedCourseId === course.delivery_id ? styles.selected : ''}`}
                   onClick={() => {
                     onSelect(course.delivery_id)
@@ -219,7 +225,7 @@ function CustomPaperSelect({
                       <UiUsers size="1em" aria-hidden="true" className="inline-block shrink-0 align-[-0.125em]" /> {course.enrolled_count ?? 0} registered
                     </span>
                   </div>
-                </div>
+                </button>
               ))}
             </>
           )}
