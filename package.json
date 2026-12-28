@@ -6,8 +6,7 @@
     "frontend",
     "backend",
     "mobile",
-    "contracts",
-    "vendor/decode-uri-component"
+    "contracts"
   ],
   "scripts": {
     "dev": "concurrently --kill-others -n BACKEND,FRONTEND -c blue,green \"npm run dev:backend\" \"npm run dev:frontend\"",
@@ -36,8 +35,8 @@
       "uuid": "^11.1.1",
       "unzipper": "0.12.5"
     },
-    "react": "19.2.3",
-    "decode-uri-component": "file:./vendor/decode-uri-component",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
     "xcode": {
       "uuid": "11.1.1"
     },
@@ -59,8 +58,8 @@
     "terser": "5.51.4",
     "glob": "15.0.9",
     "minimatch@10": "11.0.20",
-    "react-native-reanimated": "4.5.1",
-    "react-native-worklets": "0.10.1"
+    "react-native-reanimated": "4.7.1",
+    "react-native-worklets": "0.13.3"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.11",

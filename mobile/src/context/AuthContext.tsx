@@ -238,7 +238,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     if (signingOut.current || loggingIn.current) throw new Error('A session change is already in progress.');
     loggingIn.current = true;
     const epoch = ++authEpoch.current;
-    setIsLoading(true);
     try {
       const loginResult = await apiClient.post(API_ENDPOINTS.AUTH_LOGIN, { email: email.trim(), password }, { skipAuth: true });
       if (epoch !== authEpoch.current) throw new Error('Session changed during login.');
@@ -247,22 +246,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
       if (epoch !== authEpoch.current) throw new Error('Session changed during login.');
       activeToken.current = data.session.access_token;
-      setSession(data.session);
-      setUser(data.user);
 
       const result = await fetchProfileAndRole(data.session);
       if (epoch !== authEpoch.current) throw new Error('Session changed during login.');
       if (!result) {
+        activeToken.current = null;
         throw new Error('Could not resolve user role. Contact administration.');
       }
 
+      setSession(data.session);
+      setUser(data.user);
       setRole(result.role);
       setProfile(result.profile);
 
       return { role: result.role, redirectTo: loginResult.redirectTo };
     } finally {
       loggingIn.current = false;
-      if (epoch === authEpoch.current) setIsLoading(false);
     }
   };
 

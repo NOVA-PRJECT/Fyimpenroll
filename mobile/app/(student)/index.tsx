@@ -73,7 +73,7 @@ export default function StudentHomeScreen() {
         {completed && <Text style={[typography.body, { color: colors.textSecondary, marginTop: 12 }]}>Your academic history and credit ledger remain available while your account awaits graduation deletion. New registrations and campus sign-ins are closed.</Text>}
       </View>
 
-      <Modal visible={editRegOpen} transparent animationType="fade" onRequestClose={() => !regSaving && setEditRegOpen(false)}>
+      <Modal visible={editRegOpen} transparent animationType="fade" onRequestClose={() => { if (!regSaving) setEditRegOpen(false); }}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 24 }}>
           <View style={{ backgroundColor: colors.card, borderRadius: 16, padding: 20, gap: 12 }}>
             <Text style={[typography.h3, { color: colors.textPrimary }]}>Edit register number</Text>

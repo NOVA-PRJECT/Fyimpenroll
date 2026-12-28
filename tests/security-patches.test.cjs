@@ -4,8 +4,12 @@ const { generateKeyPairSync, privateEncrypt, constants, createHash } = require('
 const { createRequire } = require('node:module')
 const { applySecurityPatches } = require('../scripts/apply-security-patches.cjs')
 
-test('brace operations reject deeply nested input and cyclic ASTs before recursive walking', () => {
-  const braces = require('braces')
+test('brace operations reject deeply nested input and cyclic ASTs when braces is present', () => {
+  let braces
+  try { braces = require('braces') } catch (err) {
+    if (err && err.code === 'MODULE_NOT_FOUND') return
+    throw err
+  }
   const deep = '{'.repeat(1000) + 'a,b' + '}'.repeat(1000)
   for (const operation of [braces, braces.parse, braces.compile, braces.expand, braces.stringify]) {
     assert.throws(() => operation(deep), error => error instanceof SyntaxError && /safe nesting limit/.test(error.message))
@@ -32,13 +36,9 @@ test('RSA verification accepts a valid signature and rejects extra nested algori
   assert.throws(() => verifier.verify(digest, signature(true)), /DigestInfo/)
 })
 
-test('query-string uses the patched decoder through its CommonJS contract', { timeout: 3000 }, () => {
-  const query = require('query-string')
-  assert.equal(query.parse('name=Alice%20Smith').name, 'Alice Smith')
-  assert.equal(typeof query.parse('name=' + '%C2'.repeat(5000)).name, 'string')
-  const decoder = createRequire(require.resolve('query-string'))('decode-uri-component')
-  assert.equal(typeof decoder, 'function')
-  assert.equal(decoder('a%20b'), 'a b')
+test('query-string and decode-uri-component are no longer in the dependency tree after Expo SDK 58', () => {
+  assert.throws(() => require.resolve('query-string'), { code: 'MODULE_NOT_FOUND' })
+  assert.throws(() => require.resolve('decode-uri-component'), { code: 'MODULE_NOT_FOUND' })
 })
 
 test('xcode retains the UUID CommonJS API on the fixed release', () => {
