@@ -180,7 +180,7 @@ export default function AccountHomeScreen() {
         <GroupedRow
           icon="information-circle-outline"
           title="App version"
-          value="7.1.0 (SDK 58)"
+          value="8.0.0 (SDK 58)"
           showChevron={false}
         />
       </GroupedSection>

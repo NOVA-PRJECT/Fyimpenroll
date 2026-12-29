@@ -2,7 +2,7 @@
   "expo": {
     "name": "FYIMP Portal",
     "slug": "fyimp-mobile",
-    "version": "1.0.0",
+    "version": "8.0.0",
     "orientation": "portrait",
     "scheme": "fyimp",
     "userInterfaceStyle": "automatic",
