@@ -1,8 +1,11 @@
 import { z } from 'zod';
 
 export const TeacherScheduleSchema = z.object({ periods: z.array(z.object({
-  timetable_slot_id: z.string(), course_code: z.string(), course_title: z.string(),
+  timetable_slot_id: z.string(), course_id: z.string().optional(),
+  course_code: z.string(), course_title: z.string(),
   period_number: z.number(), start_time: z.string(), end_time: z.string(), is_marked: z.boolean(),
+  room_number: z.string().nullable().optional(),
+  adjacent_practical_slot_id: z.string().nullable().optional(),
 })) });
 
 const session = z.object({ status: z.enum(['on_time', 'late', 'early_leave', 'absent', 'pending']) });

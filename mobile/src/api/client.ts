@@ -54,8 +54,9 @@ export async function apiFetch<T = any>(
 
   const url = `${ENV.API_BASE_URL.replace(/\/$/, '')}/${endpoint.replace(/^\//, '')}`;
 
+  const isFormData = typeof FormData !== 'undefined' && fetchOptions.body instanceof FormData;
   const requestHeaders: Record<string, string> = {
-    'Content-Type': 'application/json',
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(headers as Record<string, string>),
   };
   if (isFreshMobileRead()) requestHeaders['X-Refresh-Data'] = '1';
@@ -161,6 +162,13 @@ export const apiClient = {
       ...options,
       method: 'POST',
       body: body ? JSON.stringify(body) : undefined,
+    }),
+
+  postFormData: <T = any>(endpoint: string, formData: FormData, options?: FetchOptions) =>
+    apiFetch<T>(endpoint, {
+      ...options,
+      method: 'POST',
+      body: formData,
     }),
 
   put: <T = any>(endpoint: string, body?: any, options?: FetchOptions) =>

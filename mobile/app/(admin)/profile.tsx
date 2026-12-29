@@ -59,7 +59,7 @@ export default function AdminProfileScreen() {
 
       <Card variant="outlined" style={styles.infoCard}>
         <Text style={[typography.h3, { color: colors.textPrimary }]}>
-          Web Portal Access Only
+          Desktop Portal Operations
         </Text>
         <Text
           style={[
@@ -67,7 +67,7 @@ export default function AdminProfileScreen() {
             { color: colors.textSecondary, marginTop: 8, lineHeight: 22 },
           ]}
         >
-          Administrative operations—including timetable solver generation, academic blueprint configuration, teacher-course assignment canvases, and campus data exports—are strictly conducted through the desktop web portal.
+          Campus registration settings, GPS attendance settings, and timetable viewing are available here. Allocation runs, semester promotion, graduation, timetable solver generation, manual editing, and bulk exports are managed on the desktop web portal.
         </Text>
       </Card>
 

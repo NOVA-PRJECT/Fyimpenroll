@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
-import { View, Text, TextInput, StyleSheet, KeyboardAvoidingView, Keyboard, Platform, ScrollView } from 'react-native';
+import { View, Text, TextInput, StyleSheet, KeyboardAvoidingView, Keyboard, Platform, ScrollView, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../src/hooks/useAuth';
 import { useTheme } from '../../src/hooks/useTheme';
@@ -9,6 +10,7 @@ import { Button } from '../../src/components/common/Button';
 import { Card } from '../../src/components/common/Card';
 
 export default function LoginScreen() {
+  const router = useRouter();
   const { login } = useAuth();
   const { colors, typography, spacing } = useTheme();
   const passwordInput = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -81,7 +83,18 @@ export default function LoginScreen() {
                 autoComplete="current-password" textContentType="password" returnKeyType="go"
                 onSubmitEditing={handleLogin} editable={!loading} leftIcon="lock-closed-outline"
               />
-              <Button title={loading ? 'Signing in…' : 'Sign in'} onPress={handleLogin} loading={loading} style={{ marginTop: spacing.sm }} />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Forgot password"
+                onPress={() => router.push('/(auth)/forgot-password')}
+                hitSlop={8}
+                style={styles.forgotLink}
+              >
+                <Text style={[typography.bodySmall, { color: colors.primary, fontWeight: '600' }]}>
+                  Forgot password?
+                </Text>
+              </Pressable>
+              <Button title={loading ? 'Signing in…' : 'Sign in'} onPress={handleLogin} loading={loading} style={{ marginTop: spacing.xs }} />
             </Card>
             <View style={styles.help}>
               <Ionicons name="help-circle-outline" size={20} color={colors.textSecondary} />
@@ -110,6 +123,7 @@ const styles = StyleSheet.create({
   brandDescription: { color: '#CBD5E1', fontSize: 15, lineHeight: 23, marginTop: 12 },
   formCard: { padding: 24, borderRadius: 24 },
   errorBanner: { padding: 14, borderRadius: 12, marginBottom: 20 },
+  forgotLink: { alignSelf: 'flex-end', minHeight: 36, justifyContent: 'center', marginTop: -8, marginBottom: 8 },
   help: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: 20, paddingHorizontal: 8 },
   helpText: { flex: 1, lineHeight: 19 },
 });

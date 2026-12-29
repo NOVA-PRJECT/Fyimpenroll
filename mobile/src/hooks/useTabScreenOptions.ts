@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from './useTheme';
+import { renderHeaderSignOut } from '../components/layout/HeaderSignOutButton';
 
 export function useTabScreenOptions() {
   const { colors, typography } = useTheme();
@@ -35,5 +36,6 @@ export function useTabScreenOptions() {
     headerTitleStyle: {
       ...typography.h3,
     },
+    headerRight: renderHeaderSignOut,
   };
 }

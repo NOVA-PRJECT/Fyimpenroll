@@ -1,6 +1,7 @@
 import React from 'react';
 import { Stack } from 'expo-router';
 import { useTheme } from '../../../src/hooks/useTheme';
+import { renderHeaderSignOut } from '../../../src/components/layout/HeaderSignOutButton';
 
 export default function CoursesStackLayout() {
   const { colors, typography } = useTheme();
@@ -15,6 +16,7 @@ export default function CoursesStackLayout() {
         headerTitleStyle: {
           ...typography.h3,
         },
+        headerRight: renderHeaderSignOut,
       }}
     >
       <Stack.Screen

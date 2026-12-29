@@ -1,10 +1,27 @@
 import React from 'react';
-import { Tabs } from 'expo-router';
+import { Pressable } from 'react-native';
+import { Tabs, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useTabScreenOptions } from '../../src/hooks/useTabScreenOptions';
+import { useTheme } from '../../src/hooks/useTheme';
 import { TabBarIcon } from '../../src/components/layout/TabBarIcon';
 
 export default function StudentLayout() {
   const screenOptions = useTabScreenOptions();
+  const router = useRouter();
+  const { colors } = useTheme();
+
+  const backButton = () => (
+    <Pressable
+      onPress={() => router.back()}
+      accessibilityRole="button"
+      accessibilityLabel="Go back"
+      hitSlop={8}
+      style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', marginLeft: 4 }}
+    >
+      <Ionicons name="chevron-back" size={24} color={colors.textPrimary} />
+    </Pressable>
+  );
 
   return (
     <Tabs screenOptions={screenOptions}>
@@ -43,6 +60,24 @@ export default function StudentLayout() {
           headerTitle: 'Credit Ledger',
           tabBarLabel: 'Credits',
           tabBarIcon: ({ color }) => <TabBarIcon name="trophy-outline" color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="register"
+        options={{
+          href: null,
+          title: 'Register',
+          headerTitle: 'Course Registration',
+          headerLeft: backButton,
+        }}
+      />
+      <Tabs.Screen
+        name="timetable"
+        options={{
+          href: null,
+          title: 'Timetable',
+          headerTitle: 'Weekly Timetable',
+          headerLeft: backButton,
         }}
       />
     </Tabs>

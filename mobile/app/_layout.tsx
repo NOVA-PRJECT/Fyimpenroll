@@ -32,6 +32,7 @@ function NavigationGuard() {
     if (isLoading) return;
 
     const inAuthGroup = segments[0] === '(auth)';
+    const inAccountGroup = (segments[0] as string) === 'account';
 
     if (!session) {
       // User is not signed in; redirect to login if not already there
@@ -40,6 +41,8 @@ function NavigationGuard() {
       }
       return;
     }
+
+    if (inAccountGroup) return;
 
     // User is signed in
     if (inAuthGroup) {
@@ -133,6 +136,7 @@ function NavigationGuard() {
         <Stack.Screen name="(teacher)" options={{ headerShown: false }} />
         <Stack.Screen name="(hod)" options={{ headerShown: false }} />
         <Stack.Screen name="(admin)" options={{ headerShown: false }} />
+        <Stack.Screen name="account" options={{ headerShown: false }} />
       </Stack>
     </>
   );

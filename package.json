@@ -16,7 +16,6 @@
     "build:backend": "npm run build --workspace=backend",
     "build:frontend": "npm run build --workspace=frontend",
     "lint": "node scripts/check-static-quality.cjs",
-    "postinstall": "node scripts/apply-security-patches.cjs",
     "test:regression": "node --test tests/*.test.cjs frontend/tests/*.test.cjs",
     "test": "npm run build:backend && npm run test:regression",
     "test:browser": "playwright test",

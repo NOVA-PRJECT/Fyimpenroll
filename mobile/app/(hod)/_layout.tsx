@@ -12,18 +12,36 @@ export default function HodLayout() {
         name="index"
         options={{
           title: 'Home',
-          headerTitle: 'HOD Department Portal',
+          headerTitle: 'HOD Portal',
           tabBarLabel: 'Home',
-          tabBarIcon: ({ color }) => <TabBarIcon name="pie-chart-outline" color={color} />,
+          tabBarIcon: ({ color }) => <TabBarIcon name="home-outline" color={color} />,
         }}
       />
       <Tabs.Screen
         name="attendance"
         options={{
           title: 'Attendance',
-          headerTitle: 'Campus Attendance Roster',
+          headerTitle: 'Attendance & Roster',
           tabBarLabel: 'Attendance',
           tabBarIcon: ({ color }) => <TabBarIcon name="people-outline" color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="courses"
+        options={{
+          title: 'Courses',
+          headerTitle: 'Department Courses',
+          tabBarLabel: 'Courses',
+          tabBarIcon: ({ color }) => <TabBarIcon name="book-outline" color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="exports"
+        options={{
+          title: 'Exports',
+          headerTitle: 'Reports & Exports',
+          tabBarLabel: 'Exports',
+          tabBarIcon: ({ color }) => <TabBarIcon name="download-outline" color={color} />,
         }}
       />
     </Tabs>

@@ -11,7 +11,12 @@ import { supabase } from '../lib/supabase';
 import { UserRole } from '../config/constants';
 import { queryClient } from '../lib/query-client';
 import { apiClient, setOnUnauthorizedCallback } from '../api/client';
-import { ProfileResponseSchema, type RegisterNumberState } from '../api/schemas/auth.schema';
+import {
+  ProfileResponseSchema,
+  type PastRegistrationState,
+  type ProfilePhotoState,
+  type RegisterNumberState,
+} from '../api/schemas/auth.schema';
 import { API_ENDPOINTS } from '../api/endpoints';
 import { ENV } from '../config/env';
 import { Alert } from 'react-native';
@@ -19,7 +24,10 @@ import { ProfileRequests, withAuthDeadline } from '../lib/auth-network';
 
 export interface UserProfile {
   must_change_password?: boolean;
+  semester_parity?: 'odd' | 'even' | null;
+  profile_photo?: ProfilePhotoState;
   register_number?: RegisterNumberState;
+  past_registration?: PastRegistrationState;
   id?: string;
   full_name?: string | null;
   current_semester?: number | null;
@@ -83,7 +91,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
               const profileData: UserProfile = {
                 id: currentSession.user.id,
                 must_change_password: parsed.data.must_change_password ?? false,
+                semester_parity: parsed.data.semester_parity ?? null,
+                profile_photo: parsed.data.profile_photo,
                 register_number: parsed.data.register_number,
+                past_registration: parsed.data.past_registration,
                 full_name: p.full_name,
                 current_semester: p.current_semester,
                 department_id: p.department_id,

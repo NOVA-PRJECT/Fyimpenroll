@@ -35,7 +35,14 @@
           "resizeMode": "contain"
         }
       ],
-      "expo-system-ui"
+      "expo-system-ui",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "FYIMP uses your photo library so students can upload a profile portrait.",
+          "cameraPermission": "FYIMP uses your camera so students can take a profile portrait."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

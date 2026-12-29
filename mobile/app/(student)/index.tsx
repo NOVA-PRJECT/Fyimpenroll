@@ -1,7 +1,7 @@
 import { usePullToRefresh } from '../../src/hooks/usePullToRefresh';
 import { freshRead } from '../../src/lib/data-refresh';
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Modal, TextInput, Button } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Modal, TextInput, Button, Pressable } from 'react-native';
 import { isValidRegisterNumber, normalizeRegisterNumber, registerNumberErrorMessage } from '@fyimp/contracts';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -18,12 +18,14 @@ import { Card } from '../../src/components/common/Card';
 import { Skeleton, SkeletonGroup } from '../../src/components/common/Skeleton';
 import { Badge } from '../../src/components/common/Badge';
 import { ErrorView } from '../../src/components/common/ErrorView';
+import { ActionSheetModal, SheetOptionRow } from '../../src/components/native/ActionSheetModal';
 
 export default function StudentHomeScreen() {
   const router = useRouter();
   const { user, profile, refreshProfile } = useAuth();
-  const { activeSemester } = useSemester();
+  const { activeSemester, availableSemesters, setActiveSemester } = useSemester();
   const { colors, typography } = useTheme();
+  const [semSheetOpen, setSemSheetOpen] = useState(false);
   const [editRegOpen, setEditRegOpen] = useState(false);
   const [regInput, setRegInput] = useState('');
   const [regSaving, setRegSaving] = useState(false);
@@ -53,7 +55,20 @@ export default function StudentHomeScreen() {
     >
       {/* Welcome Banner */}
       <View style={styles.welcomeSection}>
-        <Text style={[typography.caption, { color: colors.textSecondary, letterSpacing: 1.5, marginBottom: 8 }]}>YOUR CAMPUS AT A GLANCE</Text>
+        <View style={styles.topMetaRow}>
+          <Text style={[typography.caption, { color: colors.textSecondary, letterSpacing: 1.5 }]}>YOUR CAMPUS AT A GLANCE</Text>
+          {availableSemesters.length > 1 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Switch semester"
+              onPress={() => setSemSheetOpen(true)}
+              style={[styles.semChip, { backgroundColor: colors.card, borderColor: colors.border }]}
+            >
+              <Text style={[typography.caption, { color: colors.primary, fontWeight: '700' }]}>Sem {activeSemester}</Text>
+              <Ionicons name="chevron-down" size={13} color={colors.primary} />
+            </Pressable>
+          ) : null}
+        </View>
         <Text style={[typography.h2, { color: colors.textPrimary }]}>
           Hello, {profile?.full_name || 'Student'}
         </Text>
@@ -112,15 +127,17 @@ export default function StudentHomeScreen() {
 
       <View style={styles.quickActions}>
         {([
+          { label: 'Course registration', hint: 'Rank & swap papers', icon: 'layers-outline', path: '/(student)/register' },
+          { label: 'Weekly timetable', hint: 'Full Mon–Sat grid', icon: 'time-outline', path: '/(student)/timetable' },
           { label: 'Campus sign-in', hint: 'Verify your presence', icon: 'location-outline', path: '/(student)/attendance' },
-          { label: 'My courses', hint: 'View your subjects', icon: 'book-outline', path: '/(student)/courses' },
-        ] as const).filter(action => !completed || action.path !== '/(student)/attendance').map((action) => (
+          { label: 'My courses', hint: 'Syllabus & faculty', icon: 'book-outline', path: '/(student)/courses' },
+        ] as const).filter(action => !completed || (action.path !== '/(student)/attendance' && action.path !== '/(student)/register')).map((action) => (
           <TouchableOpacity key={action.label} accessibilityRole="button" accessibilityLabel={action.label}
-            onPress={() => router.push(action.path)} activeOpacity={0.7}
+            onPress={() => router.push(action.path as never)} activeOpacity={0.7}
             style={[styles.quickAction, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Ionicons name={action.icon} size={24} color={colors.primary} />
-            <Text style={[typography.bodyMedium, { color: colors.textPrimary, marginTop: 12 }]}>{action.label}</Text>
-            <Text style={[typography.bodySmall, { color: colors.textSecondary, marginTop: 4 }]}>{action.hint}</Text>
+            <Ionicons name={action.icon} size={22} color={colors.primary} />
+            <Text style={[typography.bodyMedium, { color: colors.textPrimary, marginTop: 10 }]}>{action.label}</Text>
+            <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 3 }]}>{action.hint}</Text>
           </TouchableOpacity>
         ))}
       </View>
@@ -214,6 +231,16 @@ export default function StudentHomeScreen() {
         <Text style={[typography.h3, { color: colors.textPrimary }]}>
           Today's classes
         </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="View full weekly timetable"
+          onPress={() => router.push('/(student)/timetable' as never)}
+          hitSlop={8}
+        >
+          <Text style={[typography.bodySmall, { color: colors.primary, fontWeight: '700' }]}>
+            Full week →
+          </Text>
+        </Pressable>
       </View>
 
       {isLoading ? (
@@ -248,13 +275,33 @@ export default function StudentHomeScreen() {
         </Card>
       )}
 
+    <ActionSheetModal
+      visible={semSheetOpen}
+      title="Select semester"
+      onClose={() => setSemSheetOpen(false)}
+    >
+      {availableSemesters.map(sem => (
+        <SheetOptionRow
+          key={sem}
+          title={`Semester ${sem}`}
+          selected={sem === activeSemester}
+          onPress={() => {
+            setActiveSemester(sem);
+            setSemSheetOpen(false);
+          }}
+        />
+      ))}
+    </ActionSheetModal>
+
     </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  quickActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 16 },
-  quickAction: { flex: 1, minWidth: 130, padding: 16, borderWidth: 1, borderRadius: 18 },
+  topMetaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+  semChip: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+  quickActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 16 },
+  quickAction: { flexBasis: '47%', flexGrow: 1, padding: 14, borderWidth: 1, borderRadius: 18 },
   progressTrack: { height: 8, borderRadius: 4, marginTop: 20, overflow: 'hidden' },
   welcomeSection: {
     marginBottom: 16,

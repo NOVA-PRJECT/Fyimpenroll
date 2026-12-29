@@ -1,9 +1,10 @@
 import { usePullToRefresh } from '../../src/hooks/usePullToRefresh';
 import { freshRead } from '../../src/lib/data-refresh';
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../src/hooks/useAuth';
 import { useTheme } from '../../src/hooks/useTheme';
 import { apiClient } from '../../src/api/client';
@@ -63,6 +64,26 @@ export default function TeacherHomeScreen() {
         />
       </Card>
 
+      <View style={styles.quickRow}>
+        {[
+          { label: 'Courses', icon: 'book-outline' as const, path: '/(teacher)/courses' },
+          { label: 'Mark', icon: 'checkbox-outline' as const, path: '/(teacher)/mark' },
+          { label: 'Marks', icon: 'stats-chart-outline' as const, path: '/(teacher)/assessments' },
+        ].map(item => (
+          <Pressable
+            key={item.label}
+            accessibilityRole="button"
+            onPress={() => router.push(item.path as never)}
+            style={[styles.quickTile, { backgroundColor: colors.card, borderColor: colors.border }]}
+          >
+            <Ionicons name={item.icon} size={20} color={colors.primary} />
+            <Text style={[typography.caption, { color: colors.textPrimary, fontWeight: '700', marginTop: 6 }]}>
+              {item.label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
       {/* Scheduled Periods List */}
       <View style={styles.sectionHeader}>
         <Text style={[typography.h3, { color: colors.textPrimary }]}>
@@ -85,31 +106,43 @@ export default function TeacherHomeScreen() {
         </SkeletonGroup>
       ) : periods && periods.length > 0 ? (
         periods.map((period: any) => (
-          <Card key={period.timetable_slot_id} variant="outlined" style={styles.periodCard}>
-            <View style={styles.row}>
-              <View style={{ flex: 1 }}>
-                <View style={styles.timeBadgeRow}>
-                  <Text style={[typography.bodyMedium, { color: colors.primary, fontWeight: '700' }]}>
-                    {period.start_time} - {period.end_time}
+          <Pressable
+            key={period.timetable_slot_id}
+            accessibilityRole="button"
+            accessibilityLabel={`Mark Period ${period.period_number} ${period.course_code}`}
+            onPress={() =>
+              router.push({
+                pathname: '/(teacher)/mark',
+                params: { slotId: period.timetable_slot_id, date: todayStr },
+              } as never)
+            }
+          >
+            <Card variant="outlined" style={styles.periodCard}>
+              <View style={styles.row}>
+                <View style={{ flex: 1 }}>
+                  <View style={styles.timeBadgeRow}>
+                    <Text style={[typography.bodyMedium, { color: colors.primary, fontWeight: '700' }]}>
+                      {period.start_time} - {period.end_time}
+                    </Text>
+                    <Badge label={`Period ${period.period_number}`} variant="primary" style={{ marginLeft: 8 }} />
+                  </View>
+
+                  <Text style={[typography.h3, { color: colors.textPrimary, marginTop: 4 }]}>
+                    {period.course_title}
                   </Text>
-                  <Badge label={`Period ${period.period_number}`} variant="primary" style={{ marginLeft: 8 }} />
+
+                  <Text style={[typography.bodySmall, { color: colors.textSecondary, marginTop: 2 }]}>
+                    Course: {period.course_code} • Room: {period.room_number || 'Room TBA'}
+                  </Text>
                 </View>
 
-                <Text style={[typography.h3, { color: colors.textPrimary, marginTop: 4 }]}>
-                  {period.course_title}
-                </Text>
-
-                <Text style={[typography.bodySmall, { color: colors.textSecondary, marginTop: 2 }]}>
-                  Course: {period.course_code} • Room: {period.room_number || 'Room TBA'}
-                </Text>
+                <Badge
+                  label={period.is_marked ? 'Marked' : 'Pending'}
+                  variant={period.is_marked ? 'success' : 'warning'}
+                />
               </View>
-
-              <Badge
-                label={period.is_marked ? 'Marked' : 'Pending'}
-                variant={period.is_marked ? 'success' : 'warning'}
-              />
-            </View>
-          </Card>
+            </Card>
+          </Pressable>
         ))
       ) : (
         <Card variant="flat" style={styles.emptyCard}>
@@ -127,7 +160,19 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   summaryCard: {
-    marginBottom: 20,
+    marginBottom: 14,
+  },
+  quickRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 16,
+  },
+  quickTile: {
+    flex: 1,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 16,
+    paddingVertical: 14,
+    alignItems: 'center',
   },
   sectionHeader: {
     marginBottom: 8,

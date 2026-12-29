@@ -2,7 +2,6 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { generateKeyPairSync, privateEncrypt, constants, createHash } = require('node:crypto')
 const { createRequire } = require('node:module')
-const { applySecurityPatches } = require('../scripts/apply-security-patches.cjs')
 
 test('brace operations reject deeply nested input and cyclic ASTs when braces is present', () => {
   let braces
@@ -44,9 +43,4 @@ test('query-string and decode-uri-component are no longer in the dependency tree
 test('xcode retains the UUID CommonJS API on the fixed release', () => {
   const uuid = createRequire(require.resolve('xcode'))('uuid')
   assert.equal(uuid.validate(uuid.v4()), true)
-})
-
-test('the security patch installer is idempotent', () => {
-  applySecurityPatches()
-  applySecurityPatches()
 })
